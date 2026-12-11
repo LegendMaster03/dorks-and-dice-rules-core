@@ -976,6 +976,7 @@ public static class NativeCompanionLifecycleReceiving
         var target = r.Operation == NativeCompanionAdvancementBindingOperation.Bind ? r.Source : selected;
         if (target is null || target.OccurrenceId != r.BindingOccurrenceId ||
             target.CharacterId != state.CharacterId || target.CharacterAcquisition is null || target.Milestone is not null ||
+            target.Retirement is not null ||
             NativeCreatureAdvancement.Read(catalog, target.DefinitionId) is not { } definition ||
             !(r.RetainFoundationAndCapabilities ||
                 r.Operation == NativeCompanionAdvancementBindingOperation.Restore && target.Suspension?.RetainedMilestone is not null

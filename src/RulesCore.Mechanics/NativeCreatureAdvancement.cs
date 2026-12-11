@@ -28,7 +28,14 @@ public sealed record NativeCreatureAdvancementSource(string DefinitionId, string
     Guid? CharacterId = null, NativeFeatureAcquisitionIdentity? CharacterAcquisition = null,
     NativeCreatureAdvancementMilestone? Milestone = null,
     NativeCreatureAdvancementSuspension? Suspension = null,
-    IReadOnlyList<NativeCreatureElectiveReceipt>? ElectiveReceipts = null);
+    IReadOnlyList<NativeCreatureElectiveReceipt>? ElectiveReceipts = null,
+    NativeCreatureAdvancementRetirement? Retirement = null);
+
+// Historical provenance only. The character acquisition no longer governs
+// development. The existing owner receives the exact loss receipt and
+// previously applied state; this is not a substitute current acquisition.
+public sealed record NativeCreatureAdvancementRetirement(string ReceiptId, long LastCharacterRevision,
+    int LastEarnedMilestone);
 
 // Retained, unavailable balances from an explicit suspension of this exact
 // binding. The existing individual owner persists this with the source.
@@ -53,7 +60,8 @@ public interface INativeCreatureAdvancementReadAuthority
 public sealed record NativeCreatureResolvedAdvancement(string DefinitionId, string OccurrenceId,
     NativeCreatureAdvancementAuthorityKind Authority, string SubjectId, long Revision,
     int CurrentMilestone, int AppliedMilestone, NativeFeatureAcquisitionIdentity? Acquisition = null,
-    bool Suspended = false, int? RetainedMilestone = null);
+    bool Suspended = false, int? RetainedMilestone = null,
+    NativeCreatureAdvancementRetirement? Retirement = null);
 
 public sealed record NativeCreatureAdvancementReadResult(string Status,
     NativeEffectiveCreatureProjection? Creature = null,
@@ -341,7 +349,31 @@ internal static class NativeCreatureAdvancement
             int value;
             string subject;
             long revision;
-            if (definition.Authority is NativeCreatureAdvancementAuthorityKind.CharacterClass or
+            if (s.Retirement is { } retirement)
+            {
+                // The prior receipt and exact parked state are checked on
+                // receiving. Reads restore that evidence, never the former
+                // character's current acquisition or a fabricated level.
+                if (!Id(retirement.ReceiptId) || retirement.LastCharacterRevision < 0 ||
+                    retirement.LastEarnedMilestone is < 1 or > 1000 ||
+                    s.Suspension is null || s.Milestone is not null ||
+                    s.CharacterId is not Guid former || former == Guid.Empty ||
+                    s.CharacterAcquisition is not { } historical ||
+                    definition.Authority is not (NativeCreatureAdvancementAuthorityKind.CharacterClass or
+                        NativeCreatureAdvancementAuthorityKind.CharacterFeature) ||
+                    NativeRecipientFeatureGrants.Read(catalog, historical)?.CreatureAdvancementIds?
+                        .Contains(s.DefinitionId, StringComparer.Ordinal) != true ||
+                    definition.Authority == NativeCreatureAdvancementAuthorityKind.CharacterClass &&
+                        (historical.NonClass is not null || historical.SourceId != definition.AuthoritySourceId) ||
+                    definition.Authority == NativeCreatureAdvancementAuthorityKind.CharacterFeature &&
+                        (historical.FeatureId != definition.AuthoritySourceId || retirement.LastEarnedMilestone != 1) ||
+                    earned.TryGetValue(former, out var now) && now.Any(acquisition => acquisition.Identity == historical))
+                    return Fail("Invalid retired advancement provenance or still-current acquisition.");
+                value = retirement.LastEarnedMilestone;
+                subject = former.ToString("D");
+                revision = retirement.LastCharacterRevision;
+            }
+            else if (definition.Authority is NativeCreatureAdvancementAuthorityKind.CharacterClass or
                 NativeCreatureAdvancementAuthorityKind.CharacterFeature)
             {
                 if (s.Milestone is not null || s.CharacterId is not Guid characterId ||
@@ -384,13 +416,16 @@ internal static class NativeCreatureAdvancement
             if (!suspended) eligibility.AddRange(definition.Eligibility ?? []);
             var row = definition.Progression.Last(r => r.Milestone <= value);
             selected.Add((new(s.DefinitionId, s.OccurrenceId, definition.Authority, subject,
-                revision, value, suspended ? 0 : row.Milestone, s.CharacterAcquisition, suspended,
-                s.Suspension?.RetainedMilestone), row));
+                revision, s.Retirement is null ? value : 0, suspended ? 0 : row.Milestone, s.CharacterAcquisition, suspended,
+                s.Suspension?.RetainedMilestone, s.Retirement), row));
         }
         if (selected.GroupBy(s => (s.Source.DefinitionId, s.Source.SubjectId, s.Source.Acquisition))
             .Any(g => g.Count() > 1))
             return Fail("Duplicate advancement binding for the same earned source.");
 
+        if (selected.Where(s => s.Source.Retirement is not null).Any(retired =>
+            selected.Count(s => s.Source.DefinitionId == retired.Source.DefinitionId) != 1))
+            return Fail("Retired development cannot be reissued as a fresh binding.");
         var synchronization = NativeCreatureSynchronization.Dependencies(catalog, [evidence]);
         if (synchronization is null) return Fail("Conflicting synchronized source revisions or milestone values.");
         var elective = NativeCreatureElectives.Resolve(catalog, scope, sources, selected.Select(s => s.Source).ToArray());

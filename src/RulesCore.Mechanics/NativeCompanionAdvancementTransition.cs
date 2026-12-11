@@ -63,6 +63,7 @@ internal static class NativeCompanionAdvancementTransition
             bool Same(NativeCreatureAdvancementSource a, NativeCreatureAdvancementSource b) =>
                 a.DefinitionId == b.DefinitionId && a.OccurrenceId == b.OccurrenceId &&
                 a.CharacterId == b.CharacterId && a.CharacterAcquisition == b.CharacterAcquisition &&
+                a.Retirement == b.Retirement &&
                 NativeCreatureAdvancement.SameSuspension(a.Suspension, b.Suspension) &&
                 NativeCreatureElectives.SameReceipts(a.ElectiveReceipts, b.ElectiveReceipts) &&
                 (a.Milestone is null && b.Milestone is null ||
@@ -70,20 +71,45 @@ internal static class NativeCompanionAdvancementTransition
                     x.SourceId == y.SourceId && x.SubjectId == y.SubjectId && x.Value == y.Value &&
                     (NativeCreatureAdvancement.Read(catalog, a.DefinitionId)?.Authority !=
                         NativeCreatureAdvancementAuthorityKind.SynchronizedProgression || x.Revision == y.Revision));
+            var retiredOccurrences = new HashSet<string>(StringComparer.Ordinal);
             foreach (var source in oldSources)
             {
-                bool survives = source.CharacterAcquisition is not { } acquired || newIds.Contains(acquired);
+                bool survives = source.Retirement is not null ||
+                    source.CharacterAcquisition is not { } acquired || newIds.Contains(acquired);
                 if (survives != nextSources.Any(n => Same(source, n))) return false;
-                if (!survives && (NativeCreatureAdvancement.Read(catalog, source.DefinitionId) is not { } definition ||
-                    !NativeCreatureAdvancement.SupportsAdditiveBinding(definition) ||
-                    source.Suspension is not null || source.ElectiveReceipts is { Count: > 0 })) return false;
+                if (survives) continue;
+                if (NativeCreatureAdvancement.Read(catalog, source.DefinitionId) is not { } definition) return false;
+                var retained = nextSources.SingleOrDefault(n => n.OccurrenceId == source.OccurrenceId);
+                if (retained is null)
+                {
+                    if (!NativeCreatureAdvancement.SupportsAdditiveBinding(definition) ||
+                        source.Suspension is not null || source.ElectiveReceipts is { Count: > 0 }) return false;
+                    continue;
+                }
+                // Explicit retirement is possible only on actual acquisition
+                // loss, using the exact pre-existing suspension. Do not invent
+                // parked balances or a new foundation during retirement.
+                if (!loss || prior is null || source.Suspension is null ||
+                    retained.DefinitionId != source.DefinitionId || retained.CharacterId != source.CharacterId ||
+                    retained.CharacterAcquisition != source.CharacterAcquisition || retained.Milestone is not null ||
+                    !NativeCreatureAdvancement.SameSuspension(source.Suspension, retained.Suspension) ||
+                    !NativeCreatureElectives.SameReceipts(source.ElectiveReceipts, retained.ElectiveReceipts))
+                    return false;
+                var applied = NativeCreatureAdvancement.ProjectEvidence(catalog, prior.Scope, prior);
+                var historical = applied.Sources?.SingleOrDefault(s => s.OccurrenceId == source.OccurrenceId);
+                if (applied.Status != "partial" || historical is null || !historical.Suspended ||
+                    retained.Retirement != new NativeCreatureAdvancementRetirement(request.EventId,
+                        request.PreviousCharacterRevision, historical.CurrentMilestone))
+                    return false;
+                retiredOccurrences.Add(source.OccurrenceId);
             }
             // A new binding is possible only for a newly earned exact
             // acquisition. No silent transfer or late acquisition of a
             // previously earned source in this bounded character event.
-            foreach (var source in nextSources.Where(n => !oldSources.Any(o => Same(o, n))))
+            foreach (var source in nextSources.Where(n => !oldSources.Any(o => Same(o, n)) &&
+                !retiredOccurrences.Contains(n.OccurrenceId)))
                 if (loss || source.CharacterId != state.CharacterId ||
-                    source.Suspension is not null || source.ElectiveReceipts is { Count: > 0 } ||
+                    source.Retirement is not null || source.Suspension is not null || source.ElectiveReceipts is { Count: > 0 } ||
                     source.CharacterAcquisition is not { } acquisition || oldIds.Contains(acquisition) ||
                     !newIds.Contains(acquisition))
                     return false;
@@ -91,7 +117,7 @@ internal static class NativeCompanionAdvancementTransition
             // Compare the actual restored tracks for bound class sources.
             // Canonical projection later verifies the authored authority.
             if (!loss)
-                foreach (var source in nextSources.Where(s => s.CharacterAcquisition is { NonClass: null } &&
+                foreach (var source in nextSources.Where(s => s.Retirement is null && s.CharacterAcquisition is { NonClass: null } &&
                     NativeCreatureAdvancement.Read(catalog, s.DefinitionId)?.Authority ==
                         NativeCreatureAdvancementAuthorityKind.CharacterClass))
                 {

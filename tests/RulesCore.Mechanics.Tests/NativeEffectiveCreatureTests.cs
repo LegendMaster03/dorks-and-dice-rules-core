@@ -2203,6 +2203,52 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         Assert.Equal(2, restored.EntitlementHealth.CurrentHitPoints);
         Assert.Equal(1, Assert.Single(restored.EntitlementResources!, r => r.Id == resource).Current);
         Assert.Equal(0, restored.EffectiveCreature!.Values["movement.walk"].Value);
+
+        // The actual earning acquisition is subsequently lost. Retire the
+        // previously suspended binding, not the established individual.
+        state = state with { CharacterRevision = 6, Acquisitions = [] };
+        var retired = next with { Scope = next.Scope with { StateRevision = next.Scope.StateRevision + 1 },
+            Characters = [], Sources = [next.Sources[0] with
+            { Retirement = new("retire-governed", 5, 1) }] };
+        var removal = new NativeCompanionAdvancementReceivingRequest(catalog.RulesetId, catalog.Fingerprint,
+            "retire-governed", 5, 6, 1,
+            new(request.OccurrenceId, state.Individual.StateRevision, state.Individual.Health.Revision),
+            [track], NextAdvancements: [retired]);
+        var disposition = new NativeCompanionAcquisitionLoss([relationship.RelationshipId],
+            new Dictionary<string, NativeCompanionEntitlementLoss>());
+        NativeCompanionLifecycleReceivingPlan Retire(NativeCreatureAdvancementEvidence candidate)
+        {
+            var selector = new NativeCompanionOwnerScope(owner, character, catalog.RulesetId, catalog.Fingerprint,
+                6, 1, removal.Individual, removal.EventId, NativeCompanionOwnerOperation.AcquisitionLoss);
+            authority.Loaded = new(selector, state, Advancement: removal with { NextAdvancements = [candidate] }, Loss: disposition);
+            return NativeCompanionLifecycleReceiving.PlanOwnerLoaded(catalog, selector, authority);
+        }
+        Assert.Equal("unresolved-advancement-evidence", Retire(retired with { Sources = [] }).Status);
+        Assert.Equal("unresolved-advancement-evidence", Retire(retired with { Sources = [retired.Sources[0] with
+        { Retirement = new("retire-governed", 5, 2) }] }).Status);
+        Assert.Equal("unresolved-advancement-evidence", Retire(retired with { Sources = [retired.Sources[0] with
+        { Suspension = retained with { HitDice = [Assert.Single(retained.HitDice) with { Remaining = 2 }] } }] }).Status);
+        authority.AllowReceive = false;
+        Assert.Equal("owner-transaction-unavailable", Retire(retired).Status);
+        authority.AllowReceive = true;
+        var departed = Retire(retired);
+        Assert.Equal("ready-for-owner-commit", departed.Status);
+        Assert.Empty(departed.Relationships!.Maintained);
+        Assert.Null(departed.EntitlementHealth);
+        Assert.Null(departed.EntitlementResources);
+        Assert.Equal(retired, Assert.Single(departed.NextAdvancements!));
+        var historicalRead = projector.ProjectOwnerLoadedAdvancement(retired.Scope, new AdvancementAuthority(retired));
+        Assert.Equal("partial", historicalRead.Status);
+        var retiredSource = Assert.Single(historicalRead.Sources!);
+        Assert.Equal(0, retiredSource.CurrentMilestone);
+        Assert.Equal(0, retiredSource.AppliedMilestone);
+        Assert.Equal(1, retiredSource.RetainedMilestone);
+        Assert.Equal(retired.Sources[0].Retirement, retiredSource.Retirement);
+        Assert.Equal(foundation, Assert.Single(historicalRead.Creature!.HitDice));
+        Assert.Equal(0, historicalRead.Creature.Values["movement.walk"].Value);
+        Assert.Empty(historicalRead.Creature.NaturalAttackAccuracy);
+        Assert.Equal("unresolved", projector.ProjectOwnerLoadedAdvancement(retired.Scope,
+            new AdvancementAuthority(retired with { Characters = [history] })).Status);
     }
 
     [Fact]

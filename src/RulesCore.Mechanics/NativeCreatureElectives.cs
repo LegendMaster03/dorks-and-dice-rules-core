@@ -101,7 +101,8 @@ internal static class NativeCreatureElectives
             foreach (var receipt in receipts.OrderBy(r => r.AcceptedRevision).ThenBy(r => r.EventId,StringComparer.Ordinal))
             {
                 if (!authored.TryGetValue(receipt.OpportunityId,out var opportunity) ||
-                    (receipt.AcceptedMilestone ?? progression.CurrentMilestone) < opportunity.MinimumMilestone ||
+                    (receipt.AcceptedMilestone ?? (progression.Retirement?.LastEarnedMilestone ??
+                        progression.CurrentMilestone)) < opportunity.MinimumMilestone ||
                     !opportunity.OptionIds.Contains(receipt.OptionId,StringComparer.Ordinal) ||
                     !options.TryGetValue(receipt.OptionId,out var option) ||
                     !option.Repeatable && used.ContainsKey(option.Id) ||
@@ -112,7 +113,7 @@ internal static class NativeCreatureElectives
                 // A historical receipt remains consumed. Stateless choices may
                 // become inactive without losing their receipt. Do not permit an
                 // implicit loss/regrant of balances or capability restrictions.
-                if (!currentlyEarned && (option.Contribution.AdditionalHitDice is not null ||
+                if (!currentlyEarned && progression.Retirement is null && (option.Contribution.AdditionalHitDice is not null ||
                     option.Contribution.Resources is not null || option.Contribution.CapabilityRules is not null))
                     return null;
                 if (currentlyEarned && !progression.Suspended)
@@ -121,7 +122,8 @@ internal static class NativeCreatureElectives
             foreach (var (id, opportunity) in authored)
             {
                 var receipt = receipts.SingleOrDefault(r => r.OpportunityId == id);
-                var status = progression.CurrentMilestone < opportunity.MinimumMilestone ? (receipt is null ? "not-earned" : "inactive") :
+                var status = progression.Retirement is not null ? "retired" :
+                    progression.CurrentMilestone < opportunity.MinimumMilestone ? (receipt is null ? "not-earned" : "inactive") :
                     progression.Suspended ? "suspended" : receipt is null ? "unspent" : "selected";
                 states.Add(new(source.DefinitionId,source.OccurrenceId,id,opportunity.Id,opportunity.MinimumMilestone,
                     opportunity.OptionIds,status,receipt?.OptionId));

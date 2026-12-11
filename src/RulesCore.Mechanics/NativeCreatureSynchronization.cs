@@ -115,7 +115,7 @@ internal static class NativeCreatureSynchronization
         {
             var later = next.Sources.SingleOrDefault(s => s.OccurrenceId == old.OccurrenceId);
             if (later is null || old.DefinitionId != later.DefinitionId || old.CharacterId != later.CharacterId ||
-                old.CharacterAcquisition != later.CharacterAcquisition ||
+                old.CharacterAcquisition != later.CharacterAcquisition || old.Retirement != later.Retirement ||
                 !NativeCreatureAdvancement.SameSuspension(old.Suspension, later.Suspension) ||
                 !NativeCreatureElectives.SameReceipts(old.ElectiveReceipts, later.ElectiveReceipts) ||
                 NativeCreatureAdvancement.Read(catalog, old.DefinitionId) is not { } definition)
