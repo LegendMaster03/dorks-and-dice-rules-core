@@ -1,0 +1,11 @@
+# Generalized creature advancement — originating attack damage riders
+
+Date: 2026-12-10. Phase 2 increment. Innate magic full CI 48680211646 passed.
+
+A native creature can explicitly declare attackDamageRiders, each a stable local ID, exact parent natural attack ID and typed originating damage dice. The existing attackDamageRider capability rule governs availability and may replace its dice, without granting a missing capability. These are unconditional originating dice on a successful ordinary attack, eligible for the existing critical damage rules, not once-only supplemental dice, a save/condition rider or separate activity. The composer appends only available dice to the exact existing contextual damage profile after parent attack availability and ordinary accuracy/anatomy requirements. A gated or unresolved parent withholds the rider; possession remains intact. Peer conflicting gates or dice are unresolved. No damage arithmetic or separate effect engine.
+
+The existing cooperative roll/hit path already verifies the entire canonical resolved natural attack profile through MatchesAttack. Its ordinary contextual damage receiver checks exact profile dice (including active riders) against verified ordinary or critical groups. Other natural attack owners must independently verify actual current/historical profile, complete scoped sources and actual rolls, as their existing contracts require; no new owner/security protocol. A gate does not authorize a successful hit or grant another action.
+
+Synthetic regression coverage includes ordinary possession, closed/open gate, stage-specific rider magnitude, parent gate, conflicting peers, existing verified damage/health receiving with the active rider, omission or early-use rejection, and critical profile coverage. No active Bestiary/class edits.
+
+Limitations: save-dependent or conditional riders, poison conditions, once-only secondary effects, additional targets, regeneration, limited-use magical payment and broad activity entitlements still need their specific owners. No implication that every imported source attack has been converted. Full branch validation pending.

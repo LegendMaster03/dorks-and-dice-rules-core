@@ -5,7 +5,7 @@ namespace RulesCore.Mechanics;
 
 // These targets reuse existing typed profile identities. Other capabilities
 // require a native owner adapter before a progression rule can govern them.
-public enum NativeCreatureCapabilityKind { NaturalAttack, Movement, Sense, DamageDefense, InnateSpell }
+public enum NativeCreatureCapabilityKind { NaturalAttack, Movement, Sense, DamageDefense, InnateSpell, AttackDamageRider }
 public enum NativeCreatureCapabilityPossession { Possessed, Absent, Unresolved }
 public enum NativeCreatureCapabilityAvailability { Available, Unavailable, Unresolved }
 
@@ -26,7 +26,8 @@ public sealed record NativeCreatureCapabilityPredicate(NativeCreatureCapabilityK
 /// authorize an activity, pay its costs, or bypass native dependencies.</summary>
 internal sealed record NativeCreatureCapabilityRule(NativeCreatureCapabilityKind? Kind,
     string TargetId, bool? Available, int? MovementSpeed = null, int? SenseRange = null,
-    NativeCreatureNaturalDamageProfile? DamageProfile = null, int? DefenseAmount = null);
+    NativeCreatureNaturalDamageProfile? DamageProfile = null, int? DefenseAmount = null,
+    IReadOnlyList<NativeContextualDamageDice>? RiderDamageDice = null);
 internal sealed record NativeCreatureCapabilityContribution(NativeCreatureCapabilityRule Rule,
     IReadOnlyList<string> SourceOccurrenceIds);
 
@@ -45,6 +46,8 @@ internal static class NativeCreatureCapabilities
                 r.SenseRange is >= 0 and <= 1000000) &&
             (r.DefenseAmount is null || kind == NativeCreatureCapabilityKind.DamageDefense &&
                 r.DefenseAmount is >= 1 and <= 1000000) &&
+            (r.RiderDamageDice is null || kind == NativeCreatureCapabilityKind.AttackDamageRider &&
+                NativeCreatureAttackDamageRiders.ValidDice(r.RiderDamageDice)) &&
             (r.DamageProfile is null || kind == NativeCreatureCapabilityKind.NaturalAttack &&
                 r.DamageProfile.DamageDice is { Count: > 0 } &&
                 NativeContextualAttackProfiles.ValidDamageDice(r.DamageProfile.DamageDice) &&
@@ -89,6 +92,9 @@ internal static class NativeCreatureCapabilities
         if (NativeCreatureInnateSpells.Valid(innate.InnateSpells) &&
             Explicit("innateSpells", JsonValueKind.Array))
             complete.Add(NativeCreatureCapabilityKind.InnateSpell);
+        if (NativeCreatureAttackDamageRiders.Valid(innate.AttackDamageRiders, innate.NaturalAttacks) &&
+            Explicit("attackDamageRiders", JsonValueKind.Array))
+            complete.Add(NativeCreatureCapabilityKind.AttackDamageRider);
         return complete.AsReadOnly();
     }
 
@@ -271,7 +277,10 @@ internal static class NativeCreatureCapabilities
         NativeEffectiveCreatureProjection effective, IReadOnlyList<NativeCreatureCapabilityContribution> contributions,
         IReadOnlyList<NativeCreatureCapabilityKind> complete)
     {
-        var groups = contributions.GroupBy(c => (c.Rule.Kind, c.Rule.TargetId)).ToArray();
+        // Riders depend on the final parent attack profile. Compose them
+        // after all ordinary attack gates, not in alphabetical gate order.
+        var groups = contributions.Where(c => c.Rule.Kind != NativeCreatureCapabilityKind.AttackDamageRider)
+            .GroupBy(c => (c.Rule.Kind, c.Rule.TargetId)).ToArray();
         if (groups.Any(g => g.Select(c => c.Rule.Available).Distinct().Count() != 1)) return null;
         var values = new Dictionary<string, NativeNumeric>(effective.Values, StringComparer.Ordinal);
         var senses = effective.Senses is null ? null :

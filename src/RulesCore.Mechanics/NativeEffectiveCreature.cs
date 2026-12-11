@@ -145,7 +145,8 @@ public sealed record NativeCreatureInnateProfile(
     IReadOnlyList<NativeResource>? Resources = null,
     string? CreatureTypeId = null, decimal? ChallengeRating = null,
     IReadOnlyList<NativeCreatureDamageDefense>? DamageDefenses = null,
-    IReadOnlyList<NativeCreatureInnateSpell>? InnateSpells = null);
+    IReadOnlyList<NativeCreatureInnateSpell>? InnateSpells = null,
+    IReadOnlyList<NativeCreatureAttackDamageRider>? AttackDamageRiders = null);
 
 /// <summary>Arithmetic inputs after the owning mechanical systems have resolved
 /// applicable contributions. Not a feature-grant or acquisition contract.
@@ -225,7 +226,9 @@ public sealed record NativeEffectiveCreatureProjection(string RulesetId, string 
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     IReadOnlyList<NativeCreatureElectiveOpportunityState>? ElectiveOpportunities = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    IReadOnlyList<NativeCreatureDamageDefense>? DamageDefenses = null);
+    IReadOnlyList<NativeCreatureDamageDefense>? DamageDefenses = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<NativeCreatureAttackDamageRider>? AttackDamageRiders = null);
 
 internal static class NativeEffectiveCreature
 {
@@ -774,9 +777,16 @@ internal static class NativeEffectiveCreature
         var gated = capabilityRules is { Count: > 0 }
             ? NativeCreatureCapabilities.Apply(innate, effectiveResult, capabilityRules, complete)
             : effectiveResult;
-        return gated is null ? Result("invalid") : gated with
+        if (gated is null) return Result("invalid");
+        var withRiders = NativeCreatureAttackDamageRiders.Compose(innate, gated, complete, capabilityRules ?? []);
+        if (withRiders is null)
         {
-            CapabilityFacts = NativeCreatureCapabilities.Facts(innate, gated, complete)
+            Issue("creature-attack-rider-unresolved", request.DefinitionId, "Malformed or conflicting native originating attack rider.");
+            return Result("invalid");
+        }
+        return withRiders with
+        {
+            CapabilityFacts = NativeCreatureCapabilities.Facts(innate, withRiders, complete)
         };
     }
 }

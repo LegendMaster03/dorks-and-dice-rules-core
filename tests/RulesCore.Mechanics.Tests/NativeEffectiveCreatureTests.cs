@@ -48,6 +48,18 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
                  "innateSpells":[{"id":"inherent-cantrip","spellId":"spell.fixture","castingAbility":"wisdom","method":"component"}],
                  "resources":[]
                }}},
+              {"id":"monster.native-test-rider","name":"Native Test Rider","kind":"monster",
+               "definition":{"nativeEffectiveProfile":{
+                 "abilityScores":{"strength":14,"dexterity":12,"constitution":12,"intelligence":3,"wisdom":10,"charisma":8},
+                 "sizeId":"size.medium","movementSpeeds":{"walk":40},
+                 "defenseContributions":{"natural-armor":2,"size":0},
+                 "hitDice":[{"poolId":"innate","sourceId":"monster.native-test-rider","faces":8,"baseHitPointGains":[4,5]}],
+                 "baseAttackBonus":3,"proficiencyBonus":2,"naturalAttacks":[
+                   {"id":"bite","delivery":"melee","governingAbility":"strength","functionalAnatomyId":"jaw",
+                    "damageProfile":{"damageDice":[{"damageTypeId":"piercing","count":1,"faces":4}],"reachFeet":5,"governingAbilityDamageGroupIndex":0}}],
+                 "attackDamageRiders":[{"id":"venom-damage","attackProfileId":"bite","damageDice":[{"damageTypeId":"poison","count":1,"faces":4}]}],
+                 "resources":[]
+               }}},
               {"id":"monster.source-only","name":"Source Only","kind":"monster",
                "definition":{"str":10,"dex":12,"hp":{"average":6},"ac":[12],"action":[{"name":"Bite","entries":["Source prose"]}]}}
             ]}
@@ -260,6 +272,17 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
                  "eligibility":[{"referencePoint":"effectiveProjection","predicate":{"capabilityPredicates":[
                    {"kind":"naturalAttack","targetId":"bite","requirement":"available"}]}}],
                  "progression":[{"milestone":1,"abilityMinimums":{"strength":14}}]}},
+              {"id":"creature-advancement.rider-fixture","kind":"creature-advancement","name":"Originating damage rider fixture",
+               "definition":{"authority":"independentCreature","authoritySourceId":"creature-advancement.rider-fixture",
+                 "progression":[{"milestone":1,"capabilityRules":[{"kind":"attackDamageRider","targetId":"venom-damage","available":false}]},
+                   {"milestone":2,"capabilityRules":[{"kind":"attackDamageRider","targetId":"venom-damage","available":true,
+                     "riderDamageDice":[{"damageTypeId":"poison","count":2,"faces":6}]}]},
+                   {"milestone":3,"capabilityRules":[{"kind":"attackDamageRider","targetId":"venom-damage","available":true},
+                     {"kind":"naturalAttack","targetId":"bite","available":false}]}]}},
+              {"id":"creature-advancement.rider-conflict","kind":"creature-advancement","name":"Conflicting rider fixture",
+               "definition":{"authority":"independentCreature","authoritySourceId":"creature-advancement.rider-conflict",
+                 "progression":[{"milestone":1,"capabilityRules":[{"kind":"attackDamageRider","targetId":"venom-damage","available":true,
+                   "riderDamageDice":[{"damageTypeId":"poison","count":3,"faces":6}]}]}]}},
               {"id":"creature-advancement.innate-magic","kind":"creature-advancement","name":"Innate magic fixture",
                "definition":{"authority":"independentCreature","authoritySourceId":"creature-advancement.innate-magic",
                  "progression":[{"milestone":1,"capabilityRules":[{"kind":"innateSpell","targetId":"inherent-cantrip","available":false}]},
@@ -1390,6 +1413,83 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         public bool Authorizes(NativeHealthState health, NativeHealthCommand command) => Allow;
         public bool AuthorizesGroupedDamage(NativeCatalogSnapshot catalog, NativeHealthState health,
             NativeVerifiedDamageRequest request, NativeGroupedCombatDamageResult mitigation, NativeTypedCriticalResult? critical) => Grouped;
+    }
+
+    private sealed class OriginatingRiderDamageOwner(NativeEffectiveCreatureProjection effective) :
+        INativeGroupedCombatDamageAuthority, INativeContextualAttackAuthority, INativeProjectedCombatAttackAuthority
+    {
+        public bool Authorizes(NativeCatalogSnapshot catalog, NativeVerifiedCombatAttackRequest request) => true;
+        public bool Authorizes(NativeHealthState state, NativeHealthCommand command) => true;
+        public bool Authorizes(NativeCatalogSnapshot catalog, NativeHealthState health, NativeVerifiedDamageRequest request) => true;
+        public bool AuthorizesProfile(NativeCatalogSnapshot catalog, NativeVerifiedCombatAttackRequest attack,
+            NativeContextualAttackProfile profile) =>
+            effective.NaturalAttackProfiles?.SingleOrDefault(p => p.ProfileId == profile.ProfileOccurrenceId)?.Matches(profile) == true;
+        public bool AuthorizesProjectedProgression(NativeCatalogSnapshot catalog, NativeVerifiedCombatAttackRequest request,
+            NativeProjectedAttackProgression progression) => progression.IndividualOccurrenceId == effective.OccurrenceId &&
+            progression.BaseAttackBonus == effective.Values["combat.base-attack-bonus"].Value &&
+            progression.ProficiencyModifier == effective.Values["proficiency.bonus"].Value;
+        public bool AuthorizesGroupedDamage(NativeCatalogSnapshot catalog, NativeHealthState health,
+            NativeVerifiedDamageRequest request, NativeGroupedCombatDamageResult mitigation, NativeTypedCriticalResult? critical) =>
+            request.Attack?.ContextualProfile?.DamageDice.Count ==
+                request.DamageGroups?.Sum(g => g.Contributions.Count); // no additional sources in this fixture
+    }
+
+    [Fact]
+    public void OriginatingDamageRidersGovernOrdinaryAndCriticalProfileThroughExistingReceivers()
+    {
+        var request = Request(definition: "monster.native-test-rider") with { VerifiedFunctionalAnatomyIds = ["jaw"] };
+        var scope = FoundationScope(request);
+        const string id = "creature-advancement.rider-fixture";
+        NativeCreatureAdvancementSource Source(string definition, int level) =>
+            new(definition, definition, Milestone: new(definition, request.OccurrenceId, scope.StateRevision, level));
+        NativeCreatureAdvancementReadResult Read(params NativeCreatureAdvancementSource[] sources) =>
+            Advance(scope, request, NativeCreatureFoundationEstablishment.Ordinary, sources);
+        var ordinary = projector.ProjectEffective(request);
+        Assert.Equal(new NativeContextualDamageDice("poison", 1, 4), Assert.Single(Assert.Single(ordinary.AttackDamageRiders!).DamageDice));
+        var early = Read(Source(id, 1)).Creature!;
+        var late = Read(Source(id, 2)).Creature!;
+        Assert.Empty(early.AttackDamageRiders!);
+        Assert.Single(Assert.Single(early.NaturalAttackProfiles!).DamageDice);
+        var rider = Assert.Single(late.AttackDamageRiders!);
+        Assert.Equal(new NativeContextualDamageDice("poison", 2, 6), Assert.Single(rider.DamageDice));
+        var resolved = Assert.Single(late.NaturalAttackProfiles!);
+        Assert.Equal(2, resolved.DamageDice.Count);
+        Assert.Equal(new NativeContextualDamageDice("piercing", 1, 4, 2), resolved.DamageDice[0]);
+        Assert.Equal(NativeCreatureCapabilityPossession.Possessed, Assert.Single(early.CapabilityStates!).Possession);
+        Assert.Equal(NativeCreatureCapabilityAvailability.Unavailable, Assert.Single(early.CapabilityStates!).Availability);
+        Assert.Equal(NativeCreatureCapabilityAvailability.Available, Assert.Single(late.CapabilityStates!).Availability);
+        var parentClosed = Read(Source(id, 3)).Creature!;
+        Assert.Empty(parentClosed.AttackDamageRiders!);
+        Assert.Null(parentClosed.NaturalAttackProfiles);
+        Assert.Equal(NativeCreatureCapabilityAvailability.Unavailable,
+            Assert.Single(parentClosed.CapabilityStates!, s => s.Kind == NativeCreatureCapabilityKind.AttackDamageRider).Availability);
+        Assert.Equal("unresolved", Read(Source(id, 2), Source("creature-advancement.rider-conflict", 1)).Status);
+        var profile = new NativeContextualAttackProfile("encounter", "attack", request.OccurrenceId, "target",
+            "bite-source", "bite", NativeContextualAttackKind.Natural, "strength", 5,
+            resolved.DamageDice, ReachFeet: 5, FunctionalAnatomyOccurrenceIds: ["jaw-instance"]);
+        var attack = new NativeVerifiedCombatAttackRequest("encounter", "attack", request.OccurrenceId, "target",
+            "bite-source", catalog.RulesetId, catalog.Fingerprint, "melee", "size.medium", "size.medium",
+            new("owner-projected", null, NativeCombatAttackSourceKind.Natural, 2, 0,
+                ProjectedProgression: new(request.OccurrenceId, 3, 2)),
+            15, null, NativeDefenseProfile.Normal, new Dictionary<string, int>(), ContextualProfile: profile);
+        var health = new NativeHealthState("target", 3, 30, 20, new("temp", 2), false, false, []);
+        var damage = new NativeVerifiedDamageRequest("encounter", "damage", "bite-source", "target", "target",
+            3, catalog.RulesetId, catalog.Fingerprint, NativeDamageOriginKind.Attack, 12,
+            Attack: attack, AttackDisposition: NativeDamageAttackDisposition.OrdinaryHit,
+            DamageGroups: [new("piercing", [5]), new("poison", [7])], ContextualProfileRolls: [[3], [3, 4]]);
+        var owner = new OriginatingRiderDamageOwner(late);
+        var actual = NativeVerifiedCombatDamage.Plan(catalog, health, damage, owner);
+        Assert.Equal("resolved", actual.Status);
+        Assert.Equal(12, actual.Mitigation!.FinalDamage);
+        Assert.Equal(10, actual.Health!.State!.CurrentHitPoints);
+        Assert.Equal("unauthorized", NativeVerifiedCombatDamage.Plan(catalog, health, damage, new OriginatingRiderDamageOwner(early)).Status);
+        Assert.Equal("invalid-input", NativeVerifiedCombatDamage.Plan(catalog, health, damage with
+        { IncomingDamage = 5, DamageGroups = [new("piercing", [5])], ContextualProfileRolls = [[3]] }, owner).Status);
+        var critical = new NativeTypedCriticalDamage(1, [
+            new("piercing", [new(1, 4, [])], 2, []), new("poison", [new(2, 6, [])], 0, [])]);
+        Assert.True(NativeContextualAttackProfiles.MatchesCriticalDamage(profile, critical));
+        Assert.False(NativeContextualAttackProfiles.MatchesCriticalDamage(profile, critical with { Groups = [critical.Groups[0]] }));
+        Assert.Equal(20, health.CurrentHitPoints);
     }
 
     [Fact]
