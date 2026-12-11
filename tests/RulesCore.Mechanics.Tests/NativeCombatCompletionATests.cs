@@ -12,8 +12,38 @@ public sealed class NativeCombatCompletionATests
         INativeSpecializedZeroAuthority, INativeCombatSurvivalResourceAuthority,
         INativeGroupedCombatDamageAuthority, INativeContextualAttackAuthority,
         INativeCombatDefeatAuthority, INativeCombatRecoveryAuthority, INativeDirectZeroAuthority, INativeDmDefeatAuthority,
-        INativeCoupDeGraceHealthExecutionAuthority
+        INativeCoupDeGraceHealthExecutionAuthority, INativeBreathWeaponActivationAuthority,
+        INativeBreathWeaponDeliveryAuthority
     {
+        public NativeBreathWeaponBasis? BreathBasis { get; set; }
+        public NativeOriginProfile? VerifiedOrigin { get; set; }
+        public NativeBreathWeaponCommitment? PaidBreath { get; set; }
+        public NativeBreathWeaponDelivery? VerifiedDelivery { get; set; }
+        public bool AuthorizesBaseline(string characterId, NativeOriginProfile profile) =>
+            characterId == BreathBasis?.CharacterId.ToString("D") && VerifiedOrigin is { } expected &&
+            System.Text.Json.JsonElement.DeepEquals(System.Text.Json.JsonSerializer.SerializeToElement(expected),
+                System.Text.Json.JsonSerializer.SerializeToElement(profile));
+        public bool AuthorizesGrant(string characterId, NativeOriginProfile profile, NativeOriginEffectiveGrant grant) =>
+            AuthorizesBaseline(characterId, profile) && VerifiedOrigin!.Underlying.InherentGrants.Any(g =>
+                System.Text.Json.JsonElement.DeepEquals(System.Text.Json.JsonSerializer.SerializeToElement(g),
+                    System.Text.Json.JsonSerializer.SerializeToElement(grant)));
+        public NativeBreathWeaponBasis? LoadBreathWeapon(NativeCatalogSnapshot catalog,
+            NativeCombatActivityState actor, NativeCombatEventState events, NativeBreathWeaponActivationRequest request) =>
+            BreathBasis;
+        public bool AuthorizesBreathWeaponActivation(NativeCatalogSnapshot catalog, NativeCombatActivityState actor,
+            NativeCombatEventState events, NativeBreathWeaponActivationRequest request,
+            NativeBreathWeaponBasis basis, NativeBreathWeaponProfile profile) => basis == BreathBasis;
+        public bool CanReceiveBreathWeaponActivationAtomically(NativeCatalogSnapshot catalog, NativeCombatActivityState actor,
+            NativeCombatEventState events, NativeBreathWeaponActivationRequest request, NativeBreathWeaponActivationPlan candidate) =>
+            AllowCommit && candidate.Commitment!.Envelope.NewReceiptIds.All(id => !Claimed.Contains(id));
+        public bool AuthorizesBreathWeaponDelivery(NativeCatalogSnapshot catalog,
+            NativeCombatHealthExecutionState state, NativeBreathWeaponTargetRequest request) =>
+            request.Delivery.Commitment == PaidBreath && request.Delivery == VerifiedDelivery &&
+            !Claimed.Contains(request.Save.EventId);
+        public bool CanReceiveBreathWeaponDeliveryAtomically(NativeCatalogSnapshot catalog,
+            NativeCombatHealthExecutionState state, NativeBreathWeaponTargetRequest request,
+            NativeCombatTargetExecutionPlan candidate) =>
+            AllowCommit && candidate.Ordinary!.Envelope!.NewReceiptIds.All(id => !Claimed.Contains(id));
         public NativeVerifiedCombatAttackRequest? HistoricalAttack { get; set; }
         public bool AllowCommit { get; set; } = true;
         public HashSet<string> Claimed { get; } = [];
@@ -854,6 +884,154 @@ public sealed class NativeCombatCompletionATests
             request with { DefensiveDamageGrant = defense with { AttackEventId = "another" } }, new Authority()).Health);
         Assert.Null(NativeVerifiedCombatDamage.Plan(f.Catalog, Health(),
             request with { DefensiveDamageGrant = defense with { DamageEventId = "other-damage" } }, new Authority()).Health);
+    }
+
+
+    private static NativeCatalogSnapshot NativeCatalog()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null)
+        {
+            var root = Path.Combine(directory.FullName, "data", "rulesets");
+            if (File.Exists(Path.Combine(root, "first-party-001", "native", "rules", "creature-origination.json")))
+                return NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(root, "first-party-001"));
+            directory = directory.Parent;
+        }
+        throw new InvalidOperationException("Native catalog unavailable.");
+    }
+
+    [Theory]
+    [InlineData("ancestry.dragonborn.red", "line", "fire", 1, 2, 1)]
+    [InlineData("ancestry.dragonborn.bronze", "cone", "lightning", 5, 3, 2)]
+    [InlineData("ancestry.dragonborn.white", "line", "cold", 11, 4, 3)]
+    [InlineData("ancestry.dragonborn.gold", "cone", "fire", 17, 6, 4)]
+    public void CanonicalBreathPaysOneAttackAndUseThenReceivesOrdinarySaveDamage(
+        string ancestry, string shape, string type, int level, int proficiency, int diceCount)
+    {
+        var c = NativeCatalog();
+        var origin = new NativeOriginConstructionEngine(c).Evaluate(new(
+            new NativeOriginProposal("breath-origin", NativeOriginIntent.Direct,
+                new("rule.creature-origination", "biological"), [], [], [], SelectedAncestryId: ancestry),
+            AutoManifestDirectDefaults: true));
+        Assert.Equal(NativeOriginConstructionStatus.Authorized, origin.Status);
+        var grant = Assert.Single(origin.Profile!.Underlying.InherentGrants,
+            x => x.Identity.MechanicalDefinitionId == "trait.breath-weapon");
+        var character = Guid.NewGuid();
+        var characterId = character.ToString("D");
+        var projection = new NativeCharacterProjection(1, c.RulesetId, c.Fingerprint,
+            "partial", new Dictionary<string, NativeNumeric>
+            {
+                ["advancement.total-level"] = new("resolved", level),
+                ["proficiency.bonus"] = new("resolved", proficiency),
+                ["ability.constitution.modifier"] = new("resolved", 2)
+            }, [], [], [], []);
+        var resource = new NativeResource("owned-breath-use", proficiency, proficiency, "long-rest");
+        var basis = new NativeBreathWeaponBasis(character, 7, origin, projection, "resources", 8,
+            resource, [new("character", characterId, 7, 7)]);
+        var authority = new Authority { BreathBasis = basis, VerifiedOrigin = origin.Profile };
+        var a = NativeCombatActivityResolution.Initialize("encounter", "attacker", NativeActionBudgetExperiment.Independent).State!;
+        a = NativeCombatActivityResolution.Plan(a, new("start", a.Revision, "encounter", "attacker",
+            "turn", "initiative", NativeCombatActivityKind.StartTurn), authority).State!;
+        var t = NativeCombatActivityResolution.Initialize("encounter", "target", NativeActionBudgetExperiment.Independent).State!;
+        var e = NativeCombatEventResolution.Initialize("encounter").State!;
+        var begin = new NativeCombatActivityCommand("attack-action", a.Revision, "encounter", "attacker",
+            a.TurnId, "ordinary-attack", NativeCombatActivityKind.BeginAttackAction,
+            NativeCombatPayment.PrimaryAction, AttackCapacityGrants: [new("extra", 2)]);
+        var begun = NativeCombatCommitmentResolution.Plan(a, e, begin,
+            new("open-attack", e.Revision, "encounter", NativeCombatEventOperation.Open, begin.EventId,
+                Opening: new(begin.EventId, "attacker", begin.SourceId, NativeCombatEventKind.Activity, "attack-opening")),
+            authority, authority);
+        Assert.Equal("resolved", begun.Status);
+        a = begun.Activity!;
+        e = NativeCombatEventResolution.Plan(begun.Events!,
+            new("attack-provisional", begun.Events!.Revision, "encounter", NativeCombatEventOperation.Provisional,
+                begin.EventId, EvidenceId: "attack-provisional-evidence"), authority).State!;
+        e = NativeCombatEventResolution.Plan(e, new("open-breath", e.Revision, "encounter",
+            NativeCombatEventOperation.Open, "breath", Opening: new("breath", "attacker", grant.Id,
+                NativeCombatEventKind.Activity, "breath-opening", ParentId: begin.EventId,
+                Timing: NativeCombatEventPhase.During)), authority).State!;
+        var request = new NativeBreathWeaponActivationRequest(
+            new("breath", a.Revision, "encounter", "attacker", a.TurnId, grant.Id,
+                NativeCombatActivityKind.ReplaceAttack, NativeCombatPayment.AttackSlot,
+                AttackSequenceId: begin.EventId, AttackOpportunityIds: ["ordinary-opportunity-1"]),
+            new("pay-breath", e.Revision, "encounter", NativeCombatEventOperation.Provisional,
+                "breath", EvidenceId: "breath-payment-evidence"));
+        NativeBreathWeaponActivationPlan Activate() => NativeBreathWeaponExecution.PlanActivation(c, a, e, request, authority);
+        authority.BreathBasis = basis with { Resource = resource with { Current = 0 } };
+        Assert.Equal("insufficient-resource", Activate().Status);
+        authority.BreathBasis = basis;
+        authority.AllowCommit = false;
+        Assert.Null(Activate().Activity);
+        authority.AllowCommit = true;
+        var paid = Activate();
+        Assert.True(paid.Status == "ready-for-owner-commit", paid.Status + ": " + paid.Reason);
+        var committed = paid.Commitment!;
+        Assert.Equal(shape, committed.Profile.Area.Shape);
+        Assert.Equal(type, committed.Profile.Damage.DamageTypeId);
+        Assert.Equal(10 + proficiency, committed.Profile.Damage.Dc);
+        Assert.Equal(diceCount, committed.Profile.Damage.DiceCount);
+        Assert.Equal(proficiency - 1, paid.Resource!.Current);
+        Assert.Equal(1, Assert.Single(paid.Activity!.AttackSequences).Remaining);
+        Assert.Equal(2, Assert.Single(a.AttackSequences).Remaining);
+        Assert.Equal(proficiency - 1, NativeResourceResolution.Recover(resource,
+            paid.Resource.Current!.Value, NativeRecoveryEvent.ShortRest).Current);
+        Assert.Equal(proficiency, NativeResourceResolution.Recover(resource,
+            paid.Resource.Current.Value, NativeRecoveryEvent.LongRest).Current);
+        authority.PaidBreath = committed;
+        authority.Claimed.UnionWith(committed.Envelope.NewReceiptIds);
+        Assert.Null(Activate().Commitment);
+
+        e = NativeCombatEventResolution.Plan(paid.Events!, new("open-delivery", paid.Events!.Revision, "encounter",
+            NativeCombatEventOperation.Open, "delivery", Opening: new("delivery", "attacker", grant.Id,
+                NativeCombatEventKind.Activity, "delivery-opening", ParentId: "breath",
+                Timing: NativeCombatEventPhase.During)), authority).State!;
+        e = NativeCombatEventResolution.Plan(e, new("delivery-provisional", e.Revision, "encounter",
+            NativeCombatEventOperation.Provisional, "delivery", EvidenceId: "delivery-roll-evidence"), authority).State!;
+        var hp = new NativeHealthState("hp-owner", 5, 50, 50, new("temp", 2), false, false, []);
+        var magic = new NativeMagicLifecycleSnapshot(c.RulesetId, c.Fingerprint, "magic", 2, 1, [], [], []);
+        var conditions = new NativeConditionOccurrenceSnapshot("encounter", c.RulesetId, c.Fingerprint, 0, []);
+        var grapples = NativeGrappleResolution.Initialize("encounter");
+        var state = new NativeCombatHealthExecutionState(hp, magic, conditions, grapples, e, [paid.Activity!, t]);
+        var mapping = new NativeCombatTargetContext(c.RulesetId, c.Fingerprint, "encounter", "roster", 4,
+            new("attacker", "combatant-model.standard", "size.medium"),
+            new("target", "combatant-model.standard", "size.medium"),
+            new("target", "target", NativeCombatTargetKind.Creature, NativeCombatDamageReceiverKind.OrdinaryHealth,
+                hp.OwnerId, hp.Revision));
+        var save = new NativeVerifiedSavingThrowRequest("encounter", "breath-save", "target", grant.Id,
+            c.RulesetId, c.Fingerprint, "dexterity", committed.Profile.Damage.Dc,
+            new("dexterity", 0, 0, false, NativeProficiencyPlaytest.PolicyId, [new("earned", 4)]),
+            20, null, false, []);
+        int amount = 9 * diceCount / 2;
+        var damage = new NativeVerifiedDamageRequest("encounter", "delivery", grant.Id, "target", hp.OwnerId,
+            hp.Revision, c.RulesetId, c.Fingerprint, NativeDamageOriginKind.Other, amount,
+            DamageGroups: [new(type, [amount])]);
+        var health = new NativeCombatHealthExecutionRequest(
+            new("settle-delivery", e.Revision, "encounter", NativeCombatEventOperation.Resolve, "delivery",
+                EvidenceId: "settled-delivery", Outcome: NativeCombatEventOutcome.Completed),
+            magic.ScopeId, magic.Revision, conditions.Revision, grapples.Revision,
+            Damage: new(damage, magic.ScopeId, magic.Revision, []));
+        var delivery = new NativeBreathWeaponDelivery(committed, [new("target", "delivery", "breath-save")]);
+        authority.VerifiedDelivery = delivery;
+        var target = new NativeBreathWeaponTargetRequest(delivery, mapping, 4, save,
+            Enumerable.Repeat(9, diceCount).ToArray(), health);
+        NativeCombatTargetExecutionPlan Receive(NativeBreathWeaponTargetRequest r) =>
+            NativeBreathWeaponExecution.PlanTarget(c, state, r, authority);
+        Assert.Null(Receive(target with { Save = save with { Dc = save.Dc + 1 } }).Ordinary);
+        Assert.Null(Receive(target with { DamageRolls = [11] }).Ordinary);
+        Assert.Null(Receive(target with { Save = save with { FirstDie = 2 } }).Ordinary);
+        authority.AllowCommit = false;
+        Assert.Null(Receive(target).Ordinary);
+        authority.AllowCommit = true;
+        var result = Receive(target);
+        Assert.True(result.Status == "ready-for-owner-commit", result.Status + ": " + result.Reason);
+        Assert.Equal(50 - Math.Max(0, amount - 2), result.Ordinary!.Health!.CurrentHitPoints);
+        Assert.Equal(amount, result.Ordinary.GroupedMitigation!.FinalDamage);
+        Assert.False(result.Ordinary.DamageTriggers!.SuccessfulHit);
+        Assert.Contains("breath-save", result.Ordinary.Envelope!.NewReceiptIds);
+        Assert.DoesNotContain("breath", result.Ordinary.Envelope.NewReceiptIds);
+        Assert.Equal(magic.Revision, result.Ordinary.Magic!.Revision);
+        authority.Claimed.UnionWith(result.Ordinary.Envelope.NewReceiptIds);
+        Assert.Null(Receive(target).Ordinary);
     }
 
 }
