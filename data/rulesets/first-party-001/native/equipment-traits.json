@@ -142,6 +142,12 @@
     "name": "Focused Strike",
     "kind": "trait",
     "traitCategory": "equipment-mastery",
+    "rollModeEffect": {
+      "mode": "advantage",
+      "window": "attack",
+      "restriction": "source-occurrence",
+      "consumption": "next-matching-roll"
+    },
     "description": "Bonus Action; Advantage on next eligible attack with the weapon before current turn ends.",
     "status": "approved-design; execution-pending"
   },
@@ -158,6 +164,12 @@
     "name": "Vex",
     "kind": "trait",
     "traitCategory": "equipment-mastery",
+    "rollModeEffect": {
+      "mode": "advantage",
+      "window": "attack",
+      "restriction": "target",
+      "consumption": "next-matching-roll"
+    },
     "description": "Damaging hit gives Advantage on wielder's next eligible attack against same target, expires at end of wielder's next turn.",
     "status": "approved-design; execution-pending"
   },
@@ -190,6 +202,12 @@
     "name": "Sap",
     "kind": "trait",
     "traitCategory": "equipment-mastery",
+    "rollModeEffect": {
+      "mode": "disadvantage",
+      "window": "attack",
+      "restriction": "any",
+      "consumption": "next-matching-roll"
+    },
     "description": "Damaging hit gives Disadvantage on target's next attack, expires at wielder's next turn start.",
     "status": "approved-design; execution-pending"
   },
@@ -206,6 +224,12 @@
     "name": "Concussive Blow",
     "kind": "trait",
     "traitCategory": "equipment-mastery",
+    "rollModeEffect": {
+      "mode": "disadvantage",
+      "window": "ability-check",
+      "restriction": "physical-ability",
+      "consumption": "next-matching-roll"
+    },
     "description": "On damaging bludgeoning hit, optional rider imposing Disadvantage on next Strength or Dexterity ability check before wielder's next start. Does not apply to saves or all attacks; reuse verified scoped roll-mode effect.",
     "status": "approved-design; execution-pending"
   },

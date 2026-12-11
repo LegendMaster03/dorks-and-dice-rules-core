@@ -96,7 +96,7 @@ public sealed partial class NativeEquipmentQualifications
             return Fail("unauthorized", "Actual item, replacement, effects and object procedure not verified.");
         var timed = NativeEquipmentTimedUse.Plan(new(events.EncounterId, roll.EventId, actor.ActorId,
             NativeEquipmentTimedUseKind.Attack, scope.Effects, AttackTargetId: target.ActorId,
-            HoldingId: item.HoldingId), authority);
+            HoldingId: item.HoldingId), authority, catalog);
         if (timed.Status != "resolved" || timed.ConsumedOccurrenceIds is null || timed.ExpiredOccurrenceIds is null)
             return Fail(timed.Status, timed.Reason ?? "Actual Sunder timed effects unresolved.");
         var composed = sunder with { Maneuver = m with { Attack = roll with {

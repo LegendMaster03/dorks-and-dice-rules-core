@@ -139,7 +139,7 @@ public sealed partial class NativeEquipmentQualifications
         if (!authority.AuthorizesDefense(catalog, actor, target, events, mappingRevision, holdingRevision, effectRevision, r))
             return Fail("unauthorized", "Actual eligible defender roll and complete effects not verified.");
         var effects = NativeEquipmentTimedUse.Plan(new(events.EncounterId, defense.EventId, target.ActorId,
-            NativeEquipmentTimedUseKind.Attack, scope.Effects, AttackTargetId: actor.ActorId), authority);
+            NativeEquipmentTimedUseKind.Attack, scope.Effects, AttackTargetId: actor.ActorId), authority, catalog);
         if (effects.Status != "resolved" || effects.ConsumedOccurrenceIds is null || effects.ExpiredOccurrenceIds is null)
             return Fail(effects.Status, effects.Reason ?? "Defender timed effects rejected.");
         var retained = defense with { AdvantageGranted = defense.AdvantageGranted || effects.Advantage,

@@ -107,9 +107,9 @@ internal static class NativeDisarmExecution
             attackerEffectRevision, defenderEffectRevision, r))
             return Reject("unauthorized", "Actual eligible opposed attacks and complete grants not verified.");
         var ae = NativeEquipmentTimedUse.Plan(new(events.EncounterId, m.Attack.EventId, actor.ActorId,
-            NativeEquipmentTimedUseKind.Attack, r.AttackerScope.Effects, AttackTargetId: target.ActorId), authority);
+            NativeEquipmentTimedUseKind.Attack, r.AttackerScope.Effects, AttackTargetId: target.ActorId), authority, catalog);
         var be = NativeEquipmentTimedUse.Plan(new(events.EncounterId, m.Defense!.EventId, target.ActorId,
-            NativeEquipmentTimedUseKind.Attack, r.DefenderScope.Effects, AttackTargetId: actor.ActorId), authority);
+            NativeEquipmentTimedUseKind.Attack, r.DefenderScope.Effects, AttackTargetId: actor.ActorId), authority, catalog);
         if (ae.Status != "resolved" || ae.ConsumedOccurrenceIds is null || ae.ExpiredOccurrenceIds is null)
             return Reject(ae.Status, ae.Reason ?? "Attacker effect use rejected.");
         if (be.Status != "resolved" || be.ConsumedOccurrenceIds is null || be.ExpiredOccurrenceIds is null)

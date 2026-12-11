@@ -2178,7 +2178,7 @@ public sealed class NativeEquipmentProfileTests
               {"id":"trait.equipment.pull","name":"pull","kind":"trait","traitCategory":"equipment-mastery"},
               {"id":"trait.equipment.topple","name":"topple","kind":"trait","traitCategory":"equipment-mastery"},
               {"id":"trait.equipment.disarming-strike","name":"disarming-strike","kind":"trait","traitCategory":"equipment-mastery"},
-              {"id":"trait.equipment.concussive-blow","name":"concussive-blow","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.concussive-blow","name":"concussive-blow","kind":"trait","traitCategory":"equipment-mastery","rollModeEffect":{"mode":"disadvantage","window":"ability-check","restriction":"physical-ability","consumption":"next-matching-roll"}},
               {"id":"item.flexible-test","name":"Flexible Test","kind":"item","equipmentTypeId":"equipment.weapon.flexible-test"},
               {"id":"trait.equipment.quick-draw","name":"quick-draw","kind":"trait","traitCategory":"equipment-mastery"},
               {"id":"trait.equipment.constant-vigilance","name":"constant-vigilance","kind":"trait","traitCategory":"equipment-mastery"},
@@ -2218,13 +2218,13 @@ public sealed class NativeEquipmentProfileTests
               {"id":"feature.shield-proficiency","name":"Shield Proficiency","kind":"feature","equipmentTrainingGrants":{"fixed":[{"id":"all","targetId":"equipment.group.shield.all","minimumLevel":1}]}},
               {"id":"trait.equipment.rapid-reload","name":"Rapid Reload","kind":"trait"},
               {"id":"trait.equipment.slow","name":"slow","kind":"trait","traitCategory":"equipment-mastery","speedEffect":{"operation":"subtract","value":10,"stacking":"strongest-same-trait"}},
-              {"id":"trait.equipment.sap","name":"sap","kind":"trait","traitCategory":"equipment-mastery"},
-              {"id":"trait.equipment.vex","name":"vex","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.sap","name":"sap","kind":"trait","traitCategory":"equipment-mastery","rollModeEffect":{"mode":"disadvantage","window":"attack","restriction":"any","consumption":"next-matching-roll"}},
+              {"id":"trait.equipment.vex","name":"vex","kind":"trait","traitCategory":"equipment-mastery","rollModeEffect":{"mode":"advantage","window":"attack","restriction":"target","consumption":"next-matching-roll"}},
               {"id":"trait.equipment.graze","name":"graze","kind":"trait","traitCategory":"equipment-mastery"},
               {"id":"trait.equipment.weak-spot","name":"weak-spot","kind":"trait","traitCategory":"equipment-mastery"},
               {"id":"trait.equipment.deadeye","name":"deadeye","kind":"trait","traitCategory":"equipment-mastery"},
               {"id":"trait.equipment.long-tether","name":"long-tether","kind":"trait","traitCategory":"equipment-mastery"},
-              {"id":"trait.equipment.focused-strike","name":"focused-strike","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.focused-strike","name":"focused-strike","kind":"trait","traitCategory":"equipment-mastery","rollModeEffect":{"mode":"advantage","window":"attack","restriction":"source-occurrence","consumption":"next-matching-roll"}},
               {"id":"trait.equipment.push","name":"push","kind":"trait","traitCategory":"equipment-mastery"},
               {"id":"trait.equipment.vicious-strike","name":"vicious-strike","kind":"trait","traitCategory":"equipment-mastery"},
               {"id":"trait.equipment.finesse","name":"Finesse","kind":"trait"},
@@ -4874,18 +4874,18 @@ public sealed class NativeEquipmentProfileTests
         var use = new NativeEquipmentTimedUseRequest("encounter", "attack", "actor",
             NativeEquipmentTimedUseKind.Attack, [Observe(NativeEffectCriterionState.Unsatisfied)],
             AttackTargetId: "target", HoldingId: "sword");
-        var applied = NativeEquipmentTimedUse.Plan(use, authority);
+        var applied = NativeEquipmentTimedUse.Plan(use, authority, f.Catalog);
         Assert.Equal("resolved", applied.Status);
         Assert.True(applied.Advantage);
         Assert.Equal("effect", Assert.Single(applied.ConsumedOccurrenceIds!));
-        applied = NativeEquipmentTimedUse.Plan(use with { HoldingId = "another" }, authority);
+        applied = NativeEquipmentTimedUse.Plan(use with { HoldingId = "another" }, authority, f.Catalog);
         Assert.False(applied.Advantage);
         Assert.Empty(applied.ConsumedOccurrenceIds!);
-        applied = NativeEquipmentTimedUse.Plan(use with { Effects = [Observe(NativeEffectCriterionState.Satisfied)] }, authority);
+        applied = NativeEquipmentTimedUse.Plan(use with { Effects = [Observe(NativeEffectCriterionState.Satisfied)] }, authority, f.Catalog);
         Assert.False(applied.Advantage);
         Assert.Equal("effect", Assert.Single(applied.ExpiredOccurrenceIds!));
         Assert.Equal("evidence-required", NativeEquipmentTimedUse.Plan(use with
-            { Effects = [Observe(NativeEffectCriterionState.Unknown)] }, authority).Status);
+            { Effects = [Observe(NativeEffectCriterionState.Unknown)] }, authority, f.Catalog).Status);
         Assert.Equal("invalid-input", engine.PlanTimedMastery(actor, e, trained, item,
             r with { Deadline = deadline with { OccurrenceId = "later" } }, authority).Status);
         var denied = engine.PlanTimedMastery(actor, e, trained, item, r, new TimedAuthority(false));
@@ -5099,22 +5099,32 @@ public sealed class NativeEquipmentProfileTests
         Assert.Equal(0m, NativeEquipmentTimedUse.Plan(r with { ApplicableSpeed = 5 }, authority,
             CanonicalEquipmentCatalog()).Speed);
         var attack = r with { Kind = NativeEquipmentTimedUseKind.Attack, ApplicableSpeed = null, AttackTargetId = "a" };
-        result = NativeEquipmentTimedUse.Plan(attack, authority);
+        result = NativeEquipmentTimedUse.Plan(attack, authority, CanonicalEquipmentCatalog());
         Assert.True(result.Advantage);
         Assert.True(result.Disadvantage);
         Assert.Equal(new[] { "sap", "vex" }, result.ConsumedOccurrenceIds);
-        result = NativeEquipmentTimedUse.Plan(attack with { AttackTargetId = "b" }, authority);
+        result = NativeEquipmentTimedUse.Plan(attack with { AttackTargetId = "b" }, authority, CanonicalEquipmentCatalog());
         Assert.False(result.Advantage);
         Assert.True(result.Disadvantage);
         Assert.Equal("sap", Assert.Single(result.ConsumedOccurrenceIds!));
         var check = r with { Kind = NativeEquipmentTimedUseKind.AbilityCheck, ApplicableSpeed = null, Ability = "strength" };
-        result = NativeEquipmentTimedUse.Plan(check, authority);
+        result = NativeEquipmentTimedUse.Plan(check, authority, CanonicalEquipmentCatalog());
         Assert.True(result.Disadvantage);
         Assert.Equal("concuss", Assert.Single(result.ConsumedOccurrenceIds!));
-        result = NativeEquipmentTimedUse.Plan(check with { Kind = NativeEquipmentTimedUseKind.SavingThrow }, authority);
+        result = NativeEquipmentTimedUse.Plan(check with { Kind = NativeEquipmentTimedUseKind.SavingThrow }, authority, CanonicalEquipmentCatalog());
         Assert.False(result.Disadvantage);
         Assert.Empty(result.ConsumedOccurrenceIds!);
         Assert.Equal("unauthorized", NativeEquipmentTimedUse.Plan(attack, new TimedAuthority(false)).Status);
+        Assert.Equal("mastery-effect-unresolved", NativeEquipmentTimedUse.Plan(attack, authority).Status);
+        var catalog = CanonicalEquipmentCatalog();
+        Assert.True(NativeTraitRollMode.TryRead(catalog, "trait.equipment.vex", out var targetComponent));
+        Assert.True(targetComponent!.Matches(NativeTraitRollWindow.Attack, null, "other", "any-source", "other", null));
+        Assert.False(targetComponent.Matches(NativeTraitRollWindow.Attack, null, "different", "any-source", "other", null));
+        Assert.True(NativeTraitRollMode.TryRead(catalog, "trait.equipment.focused-strike", out var sourceComponent));
+        Assert.True(sourceComponent!.Matches(NativeTraitRollWindow.Attack, null, "other", "fixture-source", null, "fixture-source"));
+        Assert.False(sourceComponent.Matches(NativeTraitRollWindow.Attack, null, "other", "different", null, "fixture-source"));
+        Assert.False(sourceComponent.Matches(NativeTraitRollWindow.SavingThrow, "strength", null, "fixture-source", null, "fixture-source"));
+        Assert.False(NativeTraitRollMode.TryRead(catalog, "trait.equipment.cleave", out _));
     }
 
     [Fact]

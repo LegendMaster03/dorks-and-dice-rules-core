@@ -110,6 +110,10 @@ public sealed partial class NativeEquipmentQualifications
             t.TraitId == traitId && t.Status == "available") != true)
             return Fail("mastery-trait-unavailable");
 
+        if (NativeTraitRollMode.Supports(traitId) &&
+            !NativeTraitRollMode.TryRead(catalog, traitId, out _))
+            return Fail("mastery-effect-unresolved");
+
         const string prefix = "trait.equipment.";
         if (!traitId.StartsWith(prefix, StringComparison.Ordinal)) return Fail("mastery-adapter-pending");
         var name = traitId[prefix.Length..];

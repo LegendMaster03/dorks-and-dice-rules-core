@@ -566,20 +566,31 @@ internal static class NativeEquipmentTimedUse
                 reactionsPrevented = true;
             else if (o.Effect == NativeEquipmentMasteryEffect.PreventVoluntaryMovement && r.Kind == NativeEquipmentTimedUseKind.VoluntaryMovement)
                 movementPrevented = true;
-            else if (r.Kind == NativeEquipmentTimedUseKind.Attack &&
-                (vex && r.AttackTargetId == o.RestrictedTargetId || focus && r.HoldingId == use.HoldingId))
+            else if (NativeTraitRollMode.Supports(use.TraitId) &&
+                r.Kind is NativeEquipmentTimedUseKind.Attack or NativeEquipmentTimedUseKind.AbilityCheck or
+                    NativeEquipmentTimedUseKind.SavingThrow)
             {
-                advantage = true;
-                consumed.Add(t.Id);
+                if (!NativeTraitRollMode.TryRead(catalog, use.TraitId, out var component))
+                    return Fail("mastery-effect-unresolved", "Current canonical roll-mode effect required.");
+                var window = r.Kind switch
+                {
+                    NativeEquipmentTimedUseKind.Attack => NativeTraitRollWindow.Attack,
+                    NativeEquipmentTimedUseKind.AbilityCheck => NativeTraitRollWindow.AbilityCheck,
+                    _ => NativeTraitRollWindow.SavingThrow
+                };
+                if (component.Matches(window, r.Ability, r.AttackTargetId, r.HoldingId,
+                        o.RestrictedTargetId, focus ? use.HoldingId : null))
+                {
+                    advantage |= component.Mode == NativeRollMode.Advantage;
+                    disadvantage |= component.Mode == NativeRollMode.Disadvantage;
+                    consumed.Add(t.Id);
+                }
             }
             else if (suppression && r.Kind == NativeEquipmentTimedUseKind.MovementDeparture &&
                 r.Departure is { Cause: NativeCombatMovementCause.OwnMovementOrAction } moved &&
                 moved.VacatedFootprintIds.Contains(o.ReleaseFootprintId!, StringComparer.Ordinal))
                 consumed.Add(t.Id);
-            else if (r.Kind == NativeEquipmentTimedUseKind.Attack &&
-                (o.Effect == NativeEquipmentMasteryEffect.NextAttackDisadvantage || suppression) ||
-                r.Kind == NativeEquipmentTimedUseKind.AbilityCheck && r.Ability is "strength" or "dexterity" &&
-                o.Effect == NativeEquipmentMasteryEffect.NextPhysicalCheckDisadvantage)
+            else if (r.Kind == NativeEquipmentTimedUseKind.Attack && suppression)
             {
                 disadvantage = true;
                 consumed.Add(t.Id);

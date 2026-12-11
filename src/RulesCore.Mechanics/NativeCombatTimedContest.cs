@@ -70,7 +70,7 @@ internal static class NativeCombatTimedContest
         INativeEquipmentTimedUseAuthority authority)
     {
         var timed = NativeEquipmentTimedUse.Plan(new(encounter, receipt, check.ActorId,
-            NativeEquipmentTimedUseKind.AbilityCheck, scope.Effects, Ability: check.Ability), authority);
+            NativeEquipmentTimedUseKind.AbilityCheck, scope.Effects, Ability: check.Ability), authority, catalog);
         if (timed.Status != "resolved" || timed.ConsumedOccurrenceIds is null || timed.ExpiredOccurrenceIds is null)
             return (timed.Status, null, timed.Reason);
         var mode = NativeConditionEffects.RollModeWithVerifiedGrants(catalog, check.ConditionIds,
