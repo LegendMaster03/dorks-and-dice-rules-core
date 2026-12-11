@@ -1327,9 +1327,9 @@ public static class NativeCompanionLifecycleReceiving
         var effective = Effective(r.Individual.OccurrenceId);
         foreach (var (id, individual) in individuals)
         {
-            var balances = id == r.Individual.OccurrenceId ? r.NewBalances : r.OtherNewBalances?.GetValueOrDefault(id);
+            var electiveBalances = id == r.Individual.OccurrenceId ? r.NewBalances : r.OtherNewBalances?.GetValueOrDefault(id);
             if (!NativeCreatureElectives.ReconcilesInactive(individual.Advancement, nextIndividuals[id].Advancement,
-                individual.Health, individual.Resources, balances?.HitDice, balances?.Resources))
+                individual.Health, individual.Resources, electiveBalances?.HitDice, electiveBalances?.Resources))
                 return Fail("retained-balance-required", "Inactive elective balances must be exactly retained or restored.");
         }
         var transition = ReceiveEntitlements(state.Individual, effective, r.NewBalances,
