@@ -1,0 +1,11 @@
+# Generalized creature advancement — innate magical access
+
+Date: 2026-12-10. Phase 2 increment. Prior damage-defense validation 48679255948 passed.
+
+An explicitly authored native innateSpells entry identifies a local capability, exact spell, casting ability and method. It does not establish an action, resource, spell scaling, payment allowance or automatic delivery. The existing spell access evaluator resolves actual catalog compatibility; an unconverted spell remains unresolved. Advancement can gate the exact innateSpell capability without removing possession. The stable grant identity belongs to the creature definition, individual and inherent capability. No grant is manufactured by an open gate. Innate access and separate recipient-feature grants compose without replacing either or transferring access between creatures.
+
+The existing casting authority must load a current NativeCreatureCastingBasis for monster-source access. NativeCastingLifecycle checks the exact active innate grant, capability and individual revision before native initiation or completion; interruption retains the existing separate eligibility path. The existing owner must obtain this trusted read from actual current individual/roster evidence, verify dependency revisions and receive the operation atomically; the basis is not a public command or an authentication token. The cooperative casting adapter supplies the canonical current roster projection already resolved by its binder. All ordinary casting qualifications, costs, effect and health receiving remain in place. No separate casting engine or state store.
+
+Regression tests use a synthetic inherent cantrip, closed and open capability gates, stable grant identity, absence of implicit resources, missing/stale/closed projection rejection at initiation and completion, ordinary action rejection and staged native casting success. No active Bestiary or class edits.
+
+Limitations: this is inherent spell access through existing bounded casting procedures, not a new innate limited-use spell payment route, arbitrary supernatural action, regeneration, spell scaling formula or effect conversion. Ordinary tiered casting still needs exact existing ordinary resource and progression evidence. Owner services must implement the current-basis and dependency contract; no consumer modifications. Full validation pending.

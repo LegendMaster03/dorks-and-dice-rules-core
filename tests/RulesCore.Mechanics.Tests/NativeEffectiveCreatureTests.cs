@@ -45,6 +45,7 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
                  "baseAttackBonus":1,"proficiencyBonus":1,"baseSaves":{"fortitude":0,"reflex":1,"will":0},
                  "proficientSaves":[],"skills":{},"competencies":{},
                  "naturalAttacks":[{"id":"talons","delivery":"melee","governingAbility":"dexterity","functionalAnatomyId":"talons"}],
+                 "innateSpells":[{"id":"inherent-cantrip","spellId":"spell.fixture","castingAbility":"wisdom","method":"component"}],
                  "resources":[]
                }}},
               {"id":"monster.source-only","name":"Source Only","kind":"monster",
@@ -259,6 +260,10 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
                  "eligibility":[{"referencePoint":"effectiveProjection","predicate":{"capabilityPredicates":[
                    {"kind":"naturalAttack","targetId":"bite","requirement":"available"}]}}],
                  "progression":[{"milestone":1,"abilityMinimums":{"strength":14}}]}},
+              {"id":"creature-advancement.innate-magic","kind":"creature-advancement","name":"Innate magic fixture",
+               "definition":{"authority":"independentCreature","authoritySourceId":"creature-advancement.innate-magic",
+                 "progression":[{"milestone":1,"capabilityRules":[{"kind":"innateSpell","targetId":"inherent-cantrip","available":false}]},
+                   {"milestone":2,"capabilityRules":[{"kind":"innateSpell","targetId":"inherent-cantrip","available":true}]}]}},
               {"id":"creature-advancement.defense-capabilities","kind":"creature-advancement","name":"Damage defense fixture",
                "definition":{"authority":"independentCreature","authoritySourceId":"creature-advancement.defense-capabilities",
                  "progression":[{"milestone":1,"capabilityRules":[{"kind":"damageDefense","targetId":"fire-resistance","available":true,"defenseAmount":25},
@@ -1388,6 +1393,60 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
     }
 
     [Fact]
+    public void InnateSpellAvailabilityGovernsActualCastingAndRetainsDistinctGrantIdentity()
+    {
+        var request = Request(definition: "monster.native-test-winged");
+        var scope = FoundationScope(request);
+        const string id = "creature-advancement.innate-magic";
+        NativeCreatureAdvancementEvidence Evidence(int level) =>
+            new(scope, NativeCreatureFoundationEstablishment.Ordinary, request,
+                [new(id, "magic-development", Milestone: new(id, request.OccurrenceId, scope.StateRevision, level))], []);
+        var ordinary = projector.ProjectEffective(request);
+        var original = Assert.Single(ordinary.RecipientSpellAccess!);
+        var early = projector.ProjectOwnerLoadedAdvancement(scope, new AdvancementAuthority(Evidence(1))).Creature!;
+        var late = projector.ProjectOwnerLoadedAdvancement(scope, new AdvancementAuthority(Evidence(2))).Creature!;
+        Assert.Null(early.RecipientSpellAccess);
+        var state = Assert.Single(early.CapabilityStates!);
+        Assert.Equal(NativeCreatureCapabilityPossession.Possessed, state.Possession);
+        Assert.Equal(NativeCreatureCapabilityAvailability.Unavailable, state.Availability);
+        var grant = Assert.Single(late.RecipientSpellAccess!);
+        Assert.Equal(original.Scope.GrantId, grant.Scope.GrantId);
+        Assert.Equal(request.DefinitionId, grant.Scope.SourceId);
+        Assert.Equal("inherent-cantrip", grant.InnateCapabilityId);
+        Assert.Equal("eligible", grant.Access.Status);
+        Assert.False(grant.Access.Executable);
+        Assert.Empty(late.Resources);
+        var cast = new NativeCastingRequest(new(request.OccurrenceId, "cast-innate", catalog.RulesetId, catalog.Fingerprint,
+            grant.Scope.GrantId, grant.Scope.OccurrenceId, "spell.fixture", "base", NativeCastingMethod.Component,
+            0, 0, request.OccurrenceId, null, NativeCastingPaymentRoute.AtWill), 7, NativeCastingPhase.Initiate);
+        var authority = new TestRecipientCastingAuthority(grant.Scope);
+        NativeCastingTransition Plan(NativeCastingRequest r) => NativeCastingLifecycle.Resolve(catalog, r, authority);
+        Assert.Equal("unauthorized", Plan(cast).Status);
+        authority.CreatureSpellBasis = new(6, late);
+        Assert.Equal("unauthorized", Plan(cast).Status);
+        authority.CreatureSpellBasis = new(7, early);
+        Assert.Equal("unauthorized", Plan(cast).Status);
+        authority.CreatureSpellBasis = new(7, late);
+        authority.AllowAction = false;
+        Assert.Equal("ineligible", Plan(cast).Status);
+        authority.AllowAction = true;
+        var started = Plan(cast);
+        Assert.Equal("resolved", started.Status);
+        Assert.False(started.Committed);
+        authority.Prior = started.NextEvent;
+        var completion = cast with { ExpectedRevision = 8, Phase = NativeCastingPhase.Complete };
+        authority.CreatureSpellBasis = new(8, early);
+        Assert.Equal("unauthorized", Plan(completion).Status);
+        authority.CreatureSpellBasis = new(8, late);
+        var completed = Plan(completion);
+        Assert.Equal("resolved", completed.Status);
+        Assert.NotNull(completed.CompletionHandoff);
+        Assert.Null(completed.CompletionPayment);
+        // The existing casting and effect owners still receive the handoff.
+        Assert.False(completed.Committed);
+    }
+
+    [Fact]
     public void GovernedDamageDefensesReceiveThroughOrdinaryTypedDamageAndHealth()
     {
         var request = Request();
@@ -2351,6 +2410,7 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
     {
         public bool AllowAction = true;
         public NativeCastingEvent? Prior;
+        public NativeCreatureCastingBasis? CreatureSpellBasis;
         public NativeCastingEvidence? Load(NativeCastingRequest request)
         {
             if (request.Identity.CasterId != scope.OccurrenceId ||
@@ -2362,7 +2422,7 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
                 TierAndPaymentRoute: NativeCastingGate.Allowed, Completion: NativeCastingGate.Allowed,
                 EffectHandoff: NativeCastingGate.Allowed), Prior, "cast-action", null,
                 ActionBudget: new("cast-action", scope.OccurrenceId, request.Identity.EventId, null, 0, "action", 1),
-                ConditionIds: []);
+                ConditionIds: [], CreatureSpellBasis: CreatureSpellBasis);
         }
     }
 

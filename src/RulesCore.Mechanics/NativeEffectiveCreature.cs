@@ -144,7 +144,8 @@ public sealed record NativeCreatureInnateProfile(
     IReadOnlyList<NativeCreatureNaturalAttack>? NaturalAttacks = null,
     IReadOnlyList<NativeResource>? Resources = null,
     string? CreatureTypeId = null, decimal? ChallengeRating = null,
-    IReadOnlyList<NativeCreatureDamageDefense>? DamageDefenses = null);
+    IReadOnlyList<NativeCreatureDamageDefense>? DamageDefenses = null,
+    IReadOnlyList<NativeCreatureInnateSpell>? InnateSpells = null);
 
 /// <summary>Arithmetic inputs after the owning mechanical systems have resolved
 /// applicable contributions. Not a feature-grant or acquisition contract.
@@ -760,7 +761,15 @@ internal static class NativeEffectiveCreature
             Issue("creature-damage-defense-unresolved", request.DefinitionId, "Malformed native damage defense declaration.");
             return Result("invalid");
         }
-        var effectiveResult = Result("partial");
+        if (innate.InnateSpells is not null && !NativeCreatureInnateSpells.Valid(innate.InnateSpells))
+        {
+            Issue("creature-spell-access-unresolved", request.DefinitionId, "Malformed native innate spell declaration.");
+            return Result("invalid");
+        }
+        var effectiveResult = Result("partial") with
+        {
+            RecipientSpellAccess = NativeCreatureInnateSpells.Project(catalog, request, innate.InnateSpells)
+        };
         var complete = NativeCreatureCapabilities.CompleteCategories(body, innate);
         var gated = capabilityRules is { Count: > 0 }
             ? NativeCreatureCapabilities.Apply(innate, effectiveResult, capabilityRules, complete)

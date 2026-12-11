@@ -128,7 +128,12 @@ internal static class NativeCompanionCooperativeMagicExecution
         else if (evidence.PaymentClaimId is not null)
             return Fail("unauthorized", "At-will completion must not carry a payment claim.");
         var casting = NativeCastingLifecycle.Resolve(catalog, r.Casting,
-            new ExactCastingEvidence(evidence with { Grant = access[0].Scope }));
+            new ExactCastingEvidence(evidence with
+            {
+                Grant = access[0].Scope,
+                CreatureSpellBasis = access[0].InnateCapabilityId is null ? evidence.CreatureSpellBasis :
+                    new NativeCreatureCastingBasis(s.CreatureStateRevision, effective)
+            }));
         if (casting.Status != "resolved" || casting.CompletionHandoff is null || (paid ? casting.CompletionPayment is not { Status: "resolved" } : casting.CompletionPayment is not null))
             return Fail(casting.Status == "resolved" ? "unresolved-casting" : casting.Status, casting.Reason ?? "Casting completion rejected.");
         var effects = NativeMagicEffectResolution.Resolve(catalog, cast, r.Targets, authority, authority);

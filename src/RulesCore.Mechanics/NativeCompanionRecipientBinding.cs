@@ -370,8 +370,13 @@ public static class NativeCompanionRecipientBinding
                 eligibilityConflict = true;
                 continue;
             }
+            var spellAccess = (effective.RecipientSpellAccess ?? [])
+                .Concat(resolved.SpellAccess(catalog, "companion", request.OccurrenceId) ?? []).ToArray();
+            if (spellAccess.GroupBy(s => (s.Scope.GrantId, s.Scope.SourceId, s.Access.SpellId))
+                .Any(group => group.Count() != 1))
+                return new("unresolved-spell-access", Entitlements: entitlements);
             projected.Add(request.OccurrenceId, effective.Status == "partial"
-                ? effective with { RecipientSpellAccess = resolved.SpellAccess(catalog, "companion", request.OccurrenceId) }
+                ? effective with { RecipientSpellAccess = spellAccess.Length == 0 ? null : Array.AsReadOnly(spellAccess) }
                 : effective);
         }
         return new(eligibilityConflict ? "unresolved-eligibility-composition" :

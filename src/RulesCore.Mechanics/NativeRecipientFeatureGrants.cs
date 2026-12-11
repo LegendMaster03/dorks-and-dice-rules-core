@@ -126,7 +126,9 @@ public sealed record NativeApplicableRecipientGrant(string Recipient, string Rec
 /// choosing a source does not create another spell or payment allowance.
 /// This read-only projection cannot authorize casting.</summary>
 public sealed record NativeRecipientSpellAccessProjection(NativeSpellGrantScope Scope,
-    NativeSpellAccessResult Access, IReadOnlyList<NativeRecipientGrantIdentity> Provenance);
+    NativeSpellAccessResult Access, IReadOnlyList<NativeRecipientGrantIdentity> Provenance,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? InnateCapabilityId = null);
 
 public sealed record NativeRecipientGrantResolution(
     IReadOnlyList<NativeRecipientGrantApplicability> Applicability,

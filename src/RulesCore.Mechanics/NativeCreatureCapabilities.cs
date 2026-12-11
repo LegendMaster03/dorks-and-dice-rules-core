@@ -5,7 +5,7 @@ namespace RulesCore.Mechanics;
 
 // These targets reuse existing typed profile identities. Other capabilities
 // require a native owner adapter before a progression rule can govern them.
-public enum NativeCreatureCapabilityKind { NaturalAttack, Movement, Sense, DamageDefense }
+public enum NativeCreatureCapabilityKind { NaturalAttack, Movement, Sense, DamageDefense, InnateSpell }
 public enum NativeCreatureCapabilityPossession { Possessed, Absent, Unresolved }
 public enum NativeCreatureCapabilityAvailability { Available, Unavailable, Unresolved }
 
@@ -86,6 +86,9 @@ internal static class NativeCreatureCapabilities
         if (NativeCreatureDamageDefenses.Valid(innate.DamageDefenses) &&
             Explicit("damageDefenses", JsonValueKind.Array))
             complete.Add(NativeCreatureCapabilityKind.DamageDefense);
+        if (NativeCreatureInnateSpells.Valid(innate.InnateSpells) &&
+            Explicit("innateSpells", JsonValueKind.Array))
+            complete.Add(NativeCreatureCapabilityKind.InnateSpell);
         return complete.AsReadOnly();
     }
 
@@ -120,6 +123,12 @@ internal static class NativeCreatureCapabilities
                 possessed = innate.DamageDefenses?.Any(d => d.Id == target) == true ? true :
                     complete.Contains(kind) ? false : null;
                 executable = effective.DamageDefenses?.Any(d => d.Id == target) == true ? true : null;
+                break;
+            case NativeCreatureCapabilityKind.InnateSpell:
+                possessed = innate.InnateSpells?.Any(s => s.Id == target) == true ? true :
+                    complete.Contains(kind) ? false : null;
+                executable = effective.RecipientSpellAccess?.Any(s =>
+                    s.InnateCapabilityId == target && s.Access.Status == "eligible") == true ? true : null;
                 break;
             default:
                 possessed = executable = null; break;
@@ -160,6 +169,7 @@ internal static class NativeCreatureCapabilities
             effective.Values.ContainsKey("movement." + mode + ".base")));
         Add(NativeCreatureCapabilityKind.Sense, innate.Senses?.Keys ?? []);
         Add(NativeCreatureCapabilityKind.DamageDefense, (innate.DamageDefenses ?? []).Select(d => d.Id));
+        Add(NativeCreatureCapabilityKind.InnateSpell, (innate.InnateSpells ?? []).Select(s => s.Id));
         return new(complete, Array.AsReadOnly(states.Values.OrderBy(s => s.Kind)
             .ThenBy(s => s.TargetId, StringComparer.Ordinal).ToArray()));
     }
@@ -270,6 +280,7 @@ internal static class NativeCreatureCapabilities
         var profiles = (effective.NaturalAttackProfiles ?? []).ToList();
         var issues = effective.Issues.ToList();
         var defenses = effective.DamageDefenses?.ToList();
+        var spells = effective.RecipientSpellAccess?.ToList();
         var states = new List<NativeCreatureCapabilityState>();
         foreach (var group in groups.OrderBy(g => g.Key.Kind).ThenBy(g => g.Key.TargetId, StringComparer.Ordinal))
         {
@@ -310,6 +321,9 @@ internal static class NativeCreatureCapabilities
                     case NativeCreatureCapabilityKind.DamageDefense:
                         defenses?.RemoveAll(d => d.Id == target);
                         break;
+                    case NativeCreatureCapabilityKind.InnateSpell:
+                        spells?.RemoveAll(s => s.InnateCapabilityId == target);
+                        break;
                 }
                 issues.Add(new("creature-capability-withheld", target, reason!));
             }
@@ -323,7 +337,8 @@ internal static class NativeCreatureCapabilities
             NaturalAttackProfiles = profiles.Count == 0 ? null : profiles.AsReadOnly(),
             Issues = issues.AsReadOnly(),
             CapabilityStates = states.AsReadOnly(),
-            DamageDefenses = defenses?.AsReadOnly()
+            DamageDefenses = defenses?.AsReadOnly(),
+            RecipientSpellAccess = spells is { Count: > 0 } ? spells.AsReadOnly() : null
         };
     }
 }

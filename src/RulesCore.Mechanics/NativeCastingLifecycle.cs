@@ -69,7 +69,8 @@ public sealed record NativeCastingEvidence(NativeCastingRequest Request, long Cu
     NativeOrdinaryCastingResources? Ordinary = null, NativeCastingAdjustment? Adjustment = null,
     NativeCastingActionBudget? ActionBudget = null, NativeCastingPhysicalEvidence? Physical = null,
     IReadOnlyList<string>? ConditionIds = null,
-    IReadOnlyList<NativeInventoryOccurrenceInput>? Inventory = null);
+    IReadOnlyList<NativeInventoryOccurrenceInput>? Inventory = null,
+    NativeCreatureCastingBasis? CreatureSpellBasis = null);
 
 /// <summary>In-process owner boundary. Authenticate actor/encounter; independently
 /// load event and revisions; verify grant, context, timing/trigger, components,
@@ -144,6 +145,9 @@ public static class NativeCastingLifecycle
         if (evidence.Grant is not { } grant || grant.GrantId != id.GrantId ||
             grant.OccurrenceId != id.OccurrenceId)
             return Fail("unauthorized", "exact-entitlement-unavailable");
+        if (catalog.TryGetById(grant.SourceId, out var source) && source?.Category == "monster" &&
+            !NativeCreatureInnateSpells.MatchesCastingBasis(catalog, request, grant, evidence.CreatureSpellBasis))
+            return Fail("unauthorized", "current-innate-spell-entitlement-unavailable");
         var access = NativeSpellAccess.Evaluate(catalog, grant, id.SpellId);
         if (access.Status != "eligible" || access.Facts is not { } facts)
             return Fail(access.Status == "ineligible" ? "ineligible" : "unresolved",
