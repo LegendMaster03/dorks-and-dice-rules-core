@@ -9,6 +9,18 @@ This is the consolidated controlling design and current acceptance inventory for
 
 **Disposition:** bounded generalized framework suitable for owner review. No production consumer readiness, merge approval, universal lifecycle policy or class-specific balance decision follows from Core validation. The mechanical checkpoint passed full CI; this documentation revision must also pass the branch workflow before final acceptance. The limitations below are explicit; the owner should assess whether a proposed first class application requires any of them before approving merge.
 
+## 0. Intended use and NPC class boundary — owner clarification, 2026-12-11
+
+Generalized Creature Advancement is an independent underlying mechanical system for advanced NPCs, not a subsystem that requires the Companion System. An individual's advancement belongs to that individual. Bonds, companion relationships, and character-derived progression are optional applications; standalone NPC development and Sidekicks use the same foundation. The Companion System owns relationship-specific access, capacity, lifecycle, commands, and cooperation, not general NPC development. A state owner is not necessarily an in-world creature owner.
+
+An **NPC class** is a class-like, reusable internal creature advancement definition for maintaining consistent statistical and capability progression. It is not an independently playable character class, a player-selectable class catalog entry, or a new creature category. DMs may use appropriate general-purpose advancement definitions to create and develop more interactive NPCs; Sidekick and companion mechanics may grant and govern appropriate definitions. The invoking rules determine availability, eligibility, advancement authority, and acquisition; neither the existence of a definition nor its visibility grants access.
+
+For example, the proposed Warlock Familiar NPC class is internal infrastructure accessible only through Pact of the Chain's authorized granting mechanics. It is not a class that players or DMs can independently select for a character or NPC. A player may use the resulting familiar under the Pact's rules and see its effective statistics and capabilities without acquiring or selecting its internal advancement definition as a class. DM access to general-purpose NPC development does not imply access to restricted definitions.
+
+When establishing an individual at level 1, use an explicitly authored progression-governed foundation to represent an appropriate starting stage of its creature kind, preserving defining traits and separating established development from inherent nature. A representative Bestiary statblock need not be a level-1 individual; its Hit Dice or CR do not establish an actual class level. Do not mechanically reverse an assumed universal creature level or silently reset an existing individual on bonding. The appropriate NPC class supplies subsequent authored progression.
+
+Use the existing `creature-advancement` representation and shared mechanical owners as the foundation. Add explicit NPC class classification or access enforcement only where a concrete design requires it; no parallel playable NPC class system, universal XP/level track, automatic multiclassing, or new persistence authority is implied. The Warlock Familiar is the first proposed specialized application, not an approved numerical progression or an authorization to implement Chain. This clarification documents intended use; it does not claim that an NPC class catalog, all acquisition gates, or DM-facing tools are already implemented.
+
 ## 1. Approved mechanical foundation
 
 | Decision | Implemented contract |
