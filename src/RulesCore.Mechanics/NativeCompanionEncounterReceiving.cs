@@ -85,6 +85,15 @@ public static class NativeCompanionEncounterReceiving
         var bound = NativeCompanionCooperativeBinding.ProjectTarget(catalog, current, command.RelationshipId);
         if (bound.Status != "partial" || bound.Creature is not { } creature || bound.Entitlements is not { } entitlements)
             return bound.Status == "partial" ? "unresolved-creature" : bound.Status;
+        // The owner-loaded binder already knows the exact advancement
+        // grants for this creature. A legacy activity authority may not
+        // silently omit them or provide a different projected grant set.
+        if (operation == NativeCompanionEncounterOperation.Use &&
+            loaded is NativeCompanionCommandExecutionRequest use &&
+            use.Use.Activity.Kind == NativeCombatActivityKind.BeginAttackAction &&
+            !NativeCreatureAttackCapacity.Matches(creature.AdvancementAttackCapacity ?? [],
+                use.Use.Activity.AttackCapacityGrants))
+            return "creature-attack-capacity-unresolved";
         c = c with { Facts = NativeCompanionRecipientBinding.Facts(creature), Entitlements = entitlements };
         var invalid = NativeCompanionCommandExecution.ValidateRelationshipScope(catalog, c, command, false, out _);
         if (invalid is not null) return invalid;

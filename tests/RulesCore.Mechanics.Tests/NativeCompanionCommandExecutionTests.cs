@@ -21,6 +21,9 @@ public sealed class NativeCompanionCommandExecutionTests : IDisposable
               {"id":"monster.fixture","name":"Fixture creature","kind":"monster","definition":{
                 "abilityScores":{"strength":14,"dexterity":10,"constitution":10,"intelligence":8,"wisdom":10,"charisma":8},
                 "sizeId":"size.medium","movementSpeeds":{"walk":40},"baseAttackBonus":1,"proficiencyBonus":2,"naturalAttacks":[{"id":"fixture-bite","delivery":"melee","governingAbility":"strength","functionalAnatomyId":"fixture-jaw","damageProfile":{"damageDice":[{"damageTypeId":"piercing","count":1,"faces":4}],"reachFeet":5,"governingAbilityDamageGroupIndex":0}}],"skills":{"skill.fixture":{"ability":"strength"},"skill.perception":{"ability":"wisdom"}},"resources":[]}},
+              {"id":"creature-advancement.fixture-attack-capacity","kind":"creature-advancement","name":"Attack capacity fixture",
+               "definition":{"authority":"synchronizedProgression","authoritySourceId":"creature-advancement.fixture-attack-capacity",
+                 "progression":[{"milestone":1,"attackCapacity":[{"id":"attack-total","count":2}]}]}},
               {"id":"class-feature.fixture.access","name":"Access","kind":"classFeature","parentClass":"class.fixture","classLevel":1,
                "companionInvocation":{"integration":"limited","establishesAccess":true,"eligibility":{"definitionIds":["monster.fixture","monster.owl","monster.wolf"]},
                  "commandIds":["command"],"cooperativeCapabilityIds":["fixture.delegate-skill","fixture.observe","fixture.coordinate-attack","fixture.magic","fixture.protect"],"advancementGrantSelectorIds":["fixture"]}},
@@ -66,8 +69,16 @@ public sealed class NativeCompanionCommandExecutionTests : IDisposable
         INativeCompanionBoundaryAuthority, INativeCompanionCooperativeAttackAuthority, INativeCompanionCooperativeMagicAuthority,
         INativeCompanionAutonomousMovementAuthority, INativeCompanionCooperativeMagicHealthAuthority,
         INativeGroupedCombatDamageAuthority, INativeCompanionCooperativeProtectionAuthority,
-        INativeCompanionObservationDeliveryAuthority
+        INativeCompanionObservationDeliveryAuthority, INativeCreatureAttackCapacityCommitmentAuthority
     {
+        internal NativeCreatureAttackCapacityBasis? AttackCapacityBasis;
+        internal bool AllowCapacity = true;
+        public bool RequiresCreatureAttackCapacity(NativeCombatActivityState state, NativeCombatActivityCommand command) =>
+            AttackCapacityBasis is not null && AttackCapacityBasis.ActorId == state.ActorId;
+        public NativeCreatureAttackCapacityBasis? LoadCreatureAttackCapacity(NativeCombatActivityState state,
+            NativeCombatActivityCommand command) => AttackCapacityBasis;
+        public bool CanReceiveCreatureAttackCapacityAtomically(NativeCombatActivityState activity, NativeCombatEventState events,
+            NativeCombatActivityCommand command, NativeCombatEventCommand checkpoint, NativeCombatCommitmentPlan candidate) => AllowCapacity;
         internal HashSet<string> Claims { get; } = new(StringComparer.Ordinal);
         internal bool AllowReceive = true;
         internal bool AllowIssue = true;
@@ -1341,6 +1352,86 @@ public sealed class NativeCompanionCommandExecutionTests : IDisposable
         Assert.Contains(used.Envelope!.Revisions, rev => rev.Domain == "creature-state" && rev.ExpectedRevision == 3);
         s = Apply(s, used, authority);
         Assert.Null(NativeCompanionEncounterReceiving.Use(catalog, usedInput.Scope, usedInput.Owner, authority).Envelope);
+    }
+
+    [Fact]
+    public void OwnerLoadedCommandReceivesExactAdvancementAttackCapacityAndExternalDependencies()
+    {
+        var authority = new Authority();
+        var owner = Guid.NewGuid();
+        var character = Guid.NewGuid();
+        var characterId = character.ToString("D");
+        var access = new NativeFeatureAcquisitionIdentity("class-feature.fixture.access", "class.fixture",
+            "class-occurrence", 1, NativeAutomaticClassAcquisition.DecisionId, 1);
+        NativeVerifiedRecipientAcquisitionProjection[] acquisitions = [
+            new(character, 4, catalog.RulesetId, catalog.Fingerprint, "class.fixture", "class-occurrence", 1,
+                [NativeRecipientFeatureGrants.Read(catalog, access)!]) ];
+        var canonical = NativeCompanionRecipientBinding.Entitlements(character,
+            NativeCompanionRecipientBinding.ReadAcquisitions(catalog, character, 4, acquisitions)!);
+        var entitlement = Assert.Single(canonical);
+        var creature = new NativeEffectiveCreatureRequest(catalog.RulesetId, catalog.Fingerprint,
+            "monster.fixture", "individual.fixture", []);
+        var advancementScope = new NativeCreatureFoundationScope(owner, catalog.RulesetId, catalog.Fingerprint,
+            creature.DefinitionId, creature.OccurrenceId, 3);
+        const string id = "creature-advancement.fixture-attack-capacity";
+        var advancement = new NativeCreatureAdvancementEvidence(advancementScope, NativeCreatureFoundationEstablishment.Ordinary,
+            creature, [new(id, "attack-binding", Milestone: new(id, "party", 12, 1))], []);
+        var s = Setup(NativeActionBudgetExperiment.Independent, NativeDelayInitiativeMode.Standard, authority);
+        s = WithSchedule(s with {
+            Relationships = new(characterId, 0, [
+                new(characterId, "bond", creature.DefinitionId, creature.OccurrenceId, NativeCompanionPersistence.Bonded,
+                    NativeCompanionDeployment.Deployed, [entitlement.OccurrenceId])]),
+            Facts = new(creature.DefinitionId), Entitlements = canonical
+        }, s.OwnerActivity.ActorId);
+        NativeCompanionCooperativeSkillState Current() => new(s, character, 4, acquisitions, creature, 3, 0,
+            Advancement: advancement);
+        var definition = Definition(NativeCompanionCommandWindow.SingleActivity, false) with
+        { InvocationOccurrenceId = entitlement.OccurrenceId, ActivityKind = NativeCombatActivityKind.BeginAttackAction };
+        s = Issue(s, definition, authority);
+        var prepared = PrepareUse(s, definition, authority);
+        s = prepared.State;
+        var bound = NativeCompanionCooperativeBinding.ProjectTarget(catalog, Current(), "bond");
+        Assert.Equal("partial", bound.Status);
+        var effective = bound.Creature!;
+        var grant = Assert.Single(effective.AdvancementAttackCapacity!);
+        var external = Assert.Single(NativeCreatureSynchronization.Dependencies(catalog, [advancement])!).ReadRevision;
+        var individual = new NativeCombatExecutionRevision("creature-state", creature.OccurrenceId, 3, 3);
+        authority.AttackCapacityBasis = new(s.CompanionActivity.ActorId, effective, 3, [individual, external]);
+        var activity = prepared.Request.Use.Activity with { Kind = NativeCombatActivityKind.BeginAttackAction };
+        var command = prepared.Request with { Use = prepared.Request.Use with { Activity = activity } };
+        NativeCompanionCommandExecutionPlan Plan(NativeCompanionCommandExecutionRequest request)
+        {
+            var loaded = Loaded(Current(), request, NativeCompanionEncounterOperation.Use, request.Checkpoint.CommandId);
+            var selector = loaded.Scope with { OwnerId = owner };
+            loaded.Owner.Evidence = loaded.Owner.Evidence! with { Scope = selector };
+            return NativeCompanionEncounterReceiving.Use(catalog, selector, loaded.Owner, authority);
+        }
+        // The canonical roster rejects omission before the ordinary owner
+        // is allowed to approve a capacity set for another revision.
+        Assert.Equal("creature-attack-capacity-unresolved", Plan(command).Status);
+        var exact = command with { Use = command.Use with { Activity = activity with { AttackCapacityGrants = [grant] } } };
+        authority.AttackCapacityBasis = null;
+        Assert.Equal("unauthorized", Plan(exact).Status);
+        authority.AttackCapacityBasis = new(s.CompanionActivity.ActorId, effective, 3, [individual, external with
+            { ExpectedRevision = 11, CandidateRevision = 11 }]);
+        Assert.Equal("stale-revision", Plan(exact).Status);
+        authority.AttackCapacityBasis = new(s.CompanionActivity.ActorId, effective, 3, [individual, external]);
+        authority.AllowCapacity = false;
+        Assert.Equal("owner-transaction-unavailable", Plan(exact).Status);
+        authority.AllowCapacity = true;
+        authority.AllowReceive = false;
+        Assert.Equal("owner-transaction-unavailable", Plan(exact).Status);
+        authority.AllowReceive = true;
+        var result = Plan(exact);
+        Assert.True(result.Status == "ready-for-owner-commit", result.Status + ": " + result.Reason);
+        Assert.Equal(2, Assert.Single(result.CompanionActivity!.AttackSequences).Remaining);
+        Assert.False(result.CompanionActivity.PrimaryActionAvailable);
+        Assert.True(result.CompanionActivity.Budget.BonusActionAvailable);
+        Assert.Equal(individual, Assert.Single(result.Envelope!.Revisions, r => r.Domain == "creature-state"));
+        Assert.Equal(external, Assert.Single(result.Envelope.Revisions, r => r.Domain == "creature-progression"));
+        Assert.True(Assert.Single(result.Authorizations!).Consumed);
+        Assert.True(s.CompanionActivity.PrimaryActionAvailable);
+        Assert.Empty(s.CompanionActivity.AttackSequences);
     }
 
     public void Dispose() { if (Directory.Exists(root)) Directory.Delete(root, true); }

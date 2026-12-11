@@ -9,3 +9,7 @@ The effective projection exposes AdvancementAttackCapacity, including explicit e
 Regression fixture verifies no early grant, stable increasing total, actual elective receipt for an additional opportunity, no health/resource changes, ordinary and cumulative composition, mapped revision and missing/incorrect grant rejection, refusal without final atomic gate, paid primary action and exhaustion of exactly three attack opportunities. Values are test data, not proposed Chain rules.
 
 Limits: this supports additional ordinary Attack Action opportunities, not arbitrary additional actions/reactions, creature-specific Multiattack procedures with fixed attack types/targets, or autonomous permission to execute any attack. Those remain separate existing activity/grant or source-specific receiving contracts. No active class/Bestiary edits. Full validation pending.
+
+## Companion command receiving
+
+The owner-loaded encounter binder checks the exact advancement capacity set for an ordinary BeginAttackAction before receiving the command. The enclosing command envelope merges the ordinary commitment's read dependencies with the complete roster reads, rejects inconsistent revisions, and retains only one read per dependency. A regression exercises an actual synchronized creature's paid companion Attack Action with missing grants, unavailable owner, stale external revision, nested and final atomic gate refusal and exact two-slot capacity. Unchanged-recipient comparisons also include advancement attack capacity.

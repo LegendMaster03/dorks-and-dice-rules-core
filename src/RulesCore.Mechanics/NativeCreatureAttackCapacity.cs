@@ -41,6 +41,16 @@ internal static class NativeCreatureAttackCapacity
             NativeCreatureAdvancement.Id(g.Id) && g.Count is >= 1 and <= 1000000) &&
         grants.Select(g => g.Id).Distinct(StringComparer.Ordinal).Count() == grants.Count;
 
+    private static bool IsNative(NativeCombatAttackCapacityGrant? g) =>
+        g?.OccurrenceId?.StartsWith(GrantPrefix, StringComparison.Ordinal) == true;
+
+    internal static bool Matches(IReadOnlyList<NativeCombatAttackCapacityGrant> expected,
+        IReadOnlyList<NativeCombatAttackCapacityGrant>? supplied)
+    {
+        var actual = (supplied ?? []).Where(IsNative).ToArray();
+        return expected.All(IsNative) && actual.Length == expected.Count && actual.ToHashSet().SetEquals(expected);
+    }
+
     internal static NativeCreatureAttackCapacityEvidenceResult Receive(NativeCombatActivityState state,
         NativeCombatActivityCommand command, INativeCombatActivityAuthority authority)
     {
@@ -48,8 +58,6 @@ internal static class NativeCreatureAttackCapacity
         var owner = authority as INativeCreatureAttackCapacityActivityAuthority;
         var supplied = command.AttackCapacityGrants ?? [];
         var required = owner?.RequiresCreatureAttackCapacity(state, command) == true;
-        bool IsNative(NativeCombatAttackCapacityGrant? g) =>
-            g?.OccurrenceId?.StartsWith(GrantPrefix, StringComparison.Ordinal) == true;
         var actual = supplied.Where(IsNative).ToArray();
         if (!required)
             return actual.Length == 0 ? new("resolved") :
@@ -58,9 +66,8 @@ internal static class NativeCreatureAttackCapacity
             { Creature: { Status: "partial", AdvancementAttackCapacity: { } expected } creature } basis ||
             basis.ActorId != state.ActorId || basis.CreatureStateRevision < 0 ||
             !NativeCreatureAdvancement.Id(creature.OccurrenceId) ||
-            expected.Any(g => !IsNative(g)) ||
             NativeCombatActivityResolution.ResolveAttackCapacity(expected).Status != "resolved" ||
-            actual.Length != expected.Count || !actual.ToHashSet().SetEquals(expected) ||
+            !Matches(expected, supplied) ||
             basis.ReadRevisions is not { Count: > 0 and <= 1000 } reads ||
             reads.Any(r => r is null || !NativeCreatureAdvancement.Id(r.Domain) || !NativeCreatureAdvancement.Id(r.OwnerId) ||
                 r.ExpectedRevision < 0 || r.ExpectedRevision != r.CandidateRevision) ||
