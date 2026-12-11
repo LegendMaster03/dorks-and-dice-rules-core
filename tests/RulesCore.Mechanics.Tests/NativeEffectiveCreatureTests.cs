@@ -615,11 +615,13 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         Assert.Equal(new[] { "progression-gate" }, state.SourceOccurrenceIds);
         Assert.Single(effective.PassiveLightTraits!);
         Assert.Equal(60, effective.Senses!["sense.darkvision"]);
+        Assert.Equal("unresolved", NativePassiveLightTrait.PerceiveCreature(effective, "dim").Status);
         Assert.False(NativeCreatureCapabilities.ValidRules([rule with { SenseRange = 60 }]));
         var opened = NativeEffectiveCreature.Resolve(pinned, request, capabilityRules:
             [new(rule with { Available = true }, ["progression-gate"])]);
         Assert.Equal(NativeCreatureCapabilityAvailability.Available, Assert.Single(
             opened.CapabilityFacts!.States, x => x.TargetId == rule.TargetId).Availability);
+        Assert.Equal("bright", NativePassiveLightTrait.PerceiveCreature(opened, "dim").PerceivedLightLevel);
     }
 
     [Fact]

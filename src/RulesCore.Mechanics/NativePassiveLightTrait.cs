@@ -48,6 +48,20 @@ internal static class NativePassiveLightTrait
         return true;
     }
 
+    // Also used with the already owner-loaded, gated effective projection.
+    // Retained possession alone is not permission to apply the light mapping.
+    internal static NativeLightPerception PerceiveCreature(
+        NativeEffectiveCreatureProjection creature, string actualLightLevel)
+    {
+        if (creature.Status != "partial" ||
+            creature.PassiveLightTraits is not { Count: > 0 } traits ||
+            creature.CapabilityFacts?.States.SingleOrDefault(s =>
+                s.Kind == NativeCreatureCapabilityKind.Sense && s.TargetId == SenseId)?.Availability !=
+                NativeCreatureCapabilityAvailability.Available)
+            return new("unresolved", null);
+        return Perceive(actualLightLevel, traits[0].ActualLightLevel, traits[0].PerceivedLightLevel);
+    }
+
     internal static NativeLightPerception Perceive(string actualLightLevel,
         string? affectedLightLevel, string? perceivedLightLevel)
     {

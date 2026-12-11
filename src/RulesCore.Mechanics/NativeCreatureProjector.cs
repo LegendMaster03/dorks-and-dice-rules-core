@@ -28,18 +28,7 @@ public sealed class NativeCreatureProjector(NativeCatalogSnapshot catalog)
     public NativeLightPerception ProjectInherentLightPerception(
         NativeEffectiveCreatureRequest request, string actualLightLevel)
     {
-        var creature = ProjectEffective(request);
-        if (creature.Status != "partial" ||
-            creature.PassiveLightTraits is not { Count: > 0 } traits ||
-            creature.CapabilityFacts?.States.SingleOrDefault(s =>
-                s.Kind == NativeCreatureCapabilityKind.Sense &&
-                s.TargetId == NativePassiveLightTrait.SenseId)?.Availability !=
-                NativeCreatureCapabilityAvailability.Available)
-            return new("unresolved", null);
-        // Identical effects are composed once; every source remains visible
-        // on the effective projection. Do not infer other senses.
-        return NativePassiveLightTrait.Perceive(actualLightLevel,
-            traits[0].ActualLightLevel, traits[0].PerceivedLightLevel);
+        return NativePassiveLightTrait.PerceiveCreature(ProjectEffective(request), actualLightLevel);
     }
 
     /// <summary>Read an established foundation from the trusted individual owner.
