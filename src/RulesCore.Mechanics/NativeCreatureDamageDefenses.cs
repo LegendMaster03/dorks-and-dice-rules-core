@@ -29,6 +29,26 @@ public interface INativeCreatureDamageAuthority : INativeGroupedCombatDamageAuth
     NativeCreatureDamageTargetEvidence? LoadCreatureDefenseTarget(NativeCreatureDamageTargetScope scope);
 }
 
+/// <summary>Current personal acquisition and applicability evidence restored by the
+/// existing damage owner. Other defenses (Origin, equipment, form and effects)
+/// remain in the ordinary owner-filtered groups, excluding these acquired terms.
+/// Read revisions include the character and all applicability dependencies.</summary>
+public sealed record NativePersonalTraitDamageEvidence(NativeVerifiedDamageRequest Request,
+    NativeHealthState Health, Guid CharacterId, long CharacterRevision,
+    NativeCharacterProjection Projection, IReadOnlyList<string> ApplicableGrantIds,
+    IReadOnlyList<NativeCombatExecutionRevision> ReadRevisions);
+
+/// <summary>Opt-in extension of the ordinary grouped damage owner, not another
+/// health or acquisition authority. The owner verifies the target mapping,
+/// complete applicability and dependencies, and revalidates them at settlement.</summary>
+public interface INativePersonalTraitDamageAuthority : INativeGroupedCombatDamageAuthority
+{
+    bool RequiresPersonalTraitDamage(NativeCatalogSnapshot catalog, NativeHealthState health,
+        NativeVerifiedDamageRequest request);
+    NativePersonalTraitDamageEvidence? LoadPersonalTraitDamage(NativeCatalogSnapshot catalog,
+        NativeHealthState health, NativeVerifiedDamageRequest request);
+}
+
 internal sealed record NativeCreatureDamageDefenseReceivingResult(string Status,
     IReadOnlyList<NativeCombatDamageGroup>? Groups = null,
     IReadOnlyList<NativeCombatExecutionRevision>? Revisions = null, string? Reason = null);
@@ -59,6 +79,13 @@ internal static class NativeCreatureDamageDefenses
         var scope = request.CreatureDefenseTarget;
         var owner = authority as INativeCreatureDamageAuthority;
         bool required = owner?.RequiresCreatureDefenseTarget(catalog, health, request) == true;
+        if (authority is INativePersonalTraitDamageAuthority personal &&
+            personal.RequiresPersonalTraitDamage(catalog, health, request))
+        {
+            if (required || scope is not null)
+                return Fail("invalid-input", "A damage target cannot use both personal and creature defense bases.");
+            return ReceivePersonal(catalog, health, request, personal);
+        }
         if (scope is null)
             return required ? Fail("creature-defense-target-required", "Actual typed creature defense target required.") : new("resolved");
         if (!required || owner is null)
@@ -116,6 +143,43 @@ internal static class NativeCreatureDamageDefenses
             effective?.DamageDefenses is not { } defenses || !Valid(defenses) ||
             effective.CapabilityFacts?.CompleteCategories.Contains(NativeCreatureCapabilityKind.DamageDefense) != true)
             return Fail("unresolved-creature-defense", "Actual health and complete authored native defense coverage required.");
+        return Compose(groups, defenses, revisions);
+    }
+
+    private static NativeCreatureDamageDefenseReceivingResult ReceivePersonal(NativeCatalogSnapshot catalog,
+        NativeHealthState health, NativeVerifiedDamageRequest request, INativePersonalTraitDamageAuthority owner)
+    {
+        NativeCreatureDamageDefenseReceivingResult Fail(string reason) =>
+            new("personal-trait-defense-required", Reason: reason);
+        if (request.DamageGroups is not { } groups ||
+            owner.LoadPersonalTraitDamage(catalog, health, request) is not { } evidence ||
+            evidence.Request != request || evidence.Health != health ||
+            !NativeAcquiredPassiveTraits.TryReadPersonalDefenses(catalog, evidence.CharacterId,
+                evidence.CharacterRevision, evidence.Projection, out var possessed) ||
+            evidence.ApplicableGrantIds is not { Count: <= 100 } applicable ||
+            applicable.Distinct(StringComparer.Ordinal).Count() != applicable.Count ||
+            applicable.Any(id => !possessed.Any(g => g.GrantId == id)) ||
+            evidence.ReadRevisions is not { Count: > 0 and <= 100 } revisions ||
+            revisions.Any(v => v is null || !NativeCreatureAdvancement.Id(v.Domain) ||
+                !NativeCreatureAdvancement.Id(v.OwnerId) || v.ExpectedRevision < 0 ||
+                v.CandidateRevision != v.ExpectedRevision) ||
+            revisions.Select(v => (v.Domain, v.OwnerId)).Distinct().Count() != revisions.Count ||
+            !revisions.Any(v => v.Domain == "character" &&
+                v.OwnerId == evidence.CharacterId.ToString("D") &&
+                v.ExpectedRevision == evidence.CharacterRevision))
+            return Fail("Exact current personal damage, applicable grants and read dependencies required.");
+        var defenses = possessed.Where(g => applicable.Contains(g.GrantId, StringComparer.Ordinal))
+            .GroupBy(g => g.TraitId, StringComparer.Ordinal)
+            .Select(g => new NativeCreatureDamageDefense(g.Key, g.First().Resistance!.DamageTypeId,
+                "resistance", g.First().Resistance!.Percent)).ToArray();
+        return Compose(groups, defenses, revisions.ToArray());
+    }
+
+    private static NativeCreatureDamageDefenseReceivingResult Compose(
+        IReadOnlyList<NativeCombatDamageGroup> groups, IReadOnlyList<NativeCreatureDamageDefense> defenses,
+        IReadOnlyList<NativeCombatExecutionRevision> revisions)
+    {
+        NativeCreatureDamageDefenseReceivingResult Fail(string status, string reason) => new(status, Reason: reason);
         var result = new List<NativeCombatDamageGroup>();
         foreach (var group in groups)
         {

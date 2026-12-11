@@ -49,45 +49,6 @@ internal static class NativePassiveTraitSavingThrows
                 grant.TraitId, grant.GrantId, "companion");
     }
 
-    private static bool ReadPersonal(NativeCatalogSnapshot catalog,
-        NativePersonalPassiveTraitSaveBasis basis, out IReadOnlyList<string> possessed)
-    {
-        possessed = [];
-        if (basis.CharacterId == Guid.Empty || basis.CharacterRevision < 0 ||
-            basis.Projection is not { Status: "partial" or "resolved" } projection ||
-            projection.RulesetId != catalog.RulesetId || projection.Fingerprint != catalog.Fingerprint)
-            return false;
-        var grants = projection.AcquiredPassiveTraits ?? [];
-        if (grants.Count > 100 || grants.Any(g => g is null ||
-            g.RecipientOccurrenceId != basis.CharacterId.ToString("D") ||
-            !NativeAcquiredPassiveTraits.VerifiedSource(catalog, g.Acquisition,
-                g.TraitId, g.GrantId, "character")) ||
-            grants.Select(g => g.GrantId).Distinct(StringComparer.Ordinal).Count() != grants.Count)
-            return false;
-        var ids = new List<string>();
-        foreach (var grant in grants)
-        {
-            if (!catalog.TryGetById(grant.TraitId, out var definition) ||
-                !NativeTraitDefinitionCatalog.IsTrait(definition) ||
-                !definition.Definition.TryGetProperty("trait", out var effect) ||
-                !JsonElement.DeepEquals(effect, grant.CompleteEffect))
-                return false;
-            if (!NativePassiveResistanceTrait.TryReadPoisonResilience(effect, out var resistance, out var against))
-            {
-                if (grant.Resistance is not null) return false;
-                continue;
-            }
-            if (grant.Resistance is not { } term || term.DamageTypeId != resistance.DamageTypeId ||
-                term.Percent != resistance.Percent ||
-                term.SavingThrowAdvantageAgainst is null ||
-                !term.SavingThrowAdvantageAgainst.SequenceEqual(against, StringComparer.Ordinal))
-                return false;
-            ids.Add(grant.GrantId);
-        }
-        possessed = ids.AsReadOnly();
-        return true;
-    }
-
     internal static NativePassiveTraitSaveRead Read(NativeCatalogSnapshot catalog,
         NativeVerifiedSavingThrowRequest request, INativeSavingThrowAuthority authority)
     {
@@ -105,8 +66,9 @@ internal static class NativePassiveTraitSavingThrows
         if (evidence.Personal is { } personal)
         {
             if (evidence.Individual is not null || evidence.Projection is not null ||
-                !ReadPersonal(catalog, personal, out var personalGrants) ||
-                applicable.Any(id => !personalGrants.Contains(id, StringComparer.Ordinal)))
+                !NativeAcquiredPassiveTraits.TryReadPersonalDefenses(catalog, personal.CharacterId,
+                    personal.CharacterRevision, personal.Projection, out var personalGrants) ||
+                applicable.Any(id => !personalGrants.Any(g => g.GrantId == id)))
                 return Fail("Exact current personal trait evidence required.");
             return Match(applicable, evidence.IsPoisonEffect);
         }

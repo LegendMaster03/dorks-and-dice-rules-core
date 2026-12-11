@@ -100,6 +100,46 @@ internal static class NativeAcquiredPassiveTraits
         source.Grants.Any(g => g.Identity == acquisition && g.Recipient == recipient &&
             g.EffectKind == "trait" && g.EffectId == traitId);
 
+    internal static bool TryReadPersonalDefenses(NativeCatalogSnapshot catalog,
+        Guid characterId, long characterRevision, NativeCharacterProjection projection,
+        out IReadOnlyList<NativeAcquiredPassiveTrait> possessed)
+    {
+        possessed = [];
+        if (characterId == Guid.Empty || characterRevision < 0 ||
+            projection is not { Status: "partial" or "resolved" } ||
+            projection.RulesetId != catalog.RulesetId || projection.Fingerprint != catalog.Fingerprint)
+            return false;
+        var grants = projection.AcquiredPassiveTraits ?? [];
+        if (grants.Count > 100 || grants.Any(g => g is null ||
+            g.RecipientOccurrenceId != characterId.ToString("D") ||
+            !NativeAcquiredPassiveTraits.VerifiedSource(catalog, g.Acquisition,
+                g.TraitId, g.GrantId, "character")) ||
+            grants.Select(g => g.GrantId).Distinct(StringComparer.Ordinal).Count() != grants.Count)
+            return false;
+        var ids = new List<NativeAcquiredPassiveTrait>();
+        foreach (var grant in grants)
+        {
+            if (!catalog.TryGetById(grant.TraitId, out var definition) ||
+                !NativeTraitDefinitionCatalog.IsTrait(definition) ||
+                !definition.Definition.TryGetProperty("trait", out var effect) ||
+                !JsonElement.DeepEquals(effect, grant.CompleteEffect))
+                return false;
+            if (!NativePassiveResistanceTrait.TryReadPoisonResilience(effect, out var resistance, out var against))
+            {
+                if (grant.Resistance is not null) return false;
+                continue;
+            }
+            if (grant.Resistance is not { } term || term.DamageTypeId != resistance.DamageTypeId ||
+                term.Percent != resistance.Percent ||
+                term.SavingThrowAdvantageAgainst is null ||
+                !term.SavingThrowAdvantageAgainst.SequenceEqual(against, StringComparer.Ordinal))
+                return false;
+            ids.Add(grant);
+        }
+        possessed = ids.AsReadOnly();
+        return true;
+    }
+
     // Same rule reader as Origin and creature perception. This is the effect
     // of an owner-selected applicable grant only, not ordinary sight coverage.
     internal static NativeLightPerception Perceive(IReadOnlyList<NativeAcquiredPassiveTrait> applicable,
