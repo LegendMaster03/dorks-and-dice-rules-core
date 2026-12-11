@@ -62,14 +62,22 @@ public sealed class NativeMovementSpeedResolutionTests
         Assert.Equal(12m, Plan(r with { Adjustments = [add, factor, cap] }).EffectiveSpeed);
         // A second source of the same already-active canonical trait does
         // not stack with equipment. Existing timing/receipt ownership is retained.
+        var dependency = new NativeCombatExecutionRevision("effect-source", "other-owner", 7, 7);
         var otherSlow = new NativeMovementSpeedTraitOccurrence(NativeMovementSpeedTrait.Slow,
-            "fixture.effect-source", "other-slow");
+            "fixture.effect-source", "other-slow", [dependency]);
         var otherHalf = new NativeMovementSpeedTraitOccurrence(NativeMovementSpeedTrait.Hamstring,
-            "fixture.effect-source", "other-half");
+            "fixture.effect-source", "other-half", [dependency]);
         var shared = Plan(r with { TraitSpeedEffects = [otherSlow, otherHalf] });
         Assert.Equal("resolved", shared.Status);
         Assert.Equal(result.EffectiveSpeed, shared.EffectiveSpeed);
+        Assert.Equal(dependency, Assert.Single(shared.TraitReadRevisions!));
         Assert.Empty(shared.Timed!.ConsumedOccurrenceIds!);
+        Assert.Equal("invalid-input", Plan(r with { TraitSpeedEffects = [otherSlow with
+            { ReadRevisions = [] }] }).Status);
+        Assert.Equal("invalid-input", Plan(r with { TraitSpeedEffects = [otherSlow with
+            { ReadRevisions = [dependency with { CandidateRevision = 8 }] }] }).Status);
+        Assert.Equal("stale-revision", Plan(r with { TraitSpeedEffects = [otherSlow, otherHalf with
+            { ReadRevisions = [dependency with { ExpectedRevision = 8, CandidateRevision = 8 }] }] }).Status);
         var noEquipment = Plan(r with { Scope = scope with { Effects = [] },
             TraitSpeedEffects = [otherSlow, otherHalf] });
         Assert.Equal(result.EffectiveSpeed, noEquipment.EffectiveSpeed);

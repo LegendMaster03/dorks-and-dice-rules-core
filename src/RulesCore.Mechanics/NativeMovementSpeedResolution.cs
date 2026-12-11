@@ -113,7 +113,10 @@ internal static class NativeMovementSpeedResolution
         var otherSpeedEffects = r.TraitSpeedEffects ?? [];
         if (otherSpeedEffects.Count > 100 ||
             otherSpeedEffects.Any(e => e is null || !Id(e.TraitId) || !Id(e.SourceId) ||
-                !Id(e.OccurrenceId)) ||
+                !Id(e.OccurrenceId) || e.ReadRevisions is not { Count: > 0 and <= 100 } ||
+                e.ReadRevisions.Any(v => v is null || !Id(v.Domain) || !Id(v.OwnerId) ||
+                    v.ExpectedRevision < 0 || v.CandidateRevision != v.ExpectedRevision) ||
+                e.ReadRevisions.Select(v => (v.Domain, v.OwnerId)).Distinct().Count() != e.ReadRevisions.Count) ||
             otherSpeedEffects.Select(e => e.OccurrenceId).Distinct(StringComparer.Ordinal).Count() !=
                 otherSpeedEffects.Count ||
             otherSpeedEffects.Any(e => scope.Effects.Any(t => t?.Occurrence?.Timing?.Id == e.OccurrenceId)) ||
@@ -124,6 +127,10 @@ internal static class NativeMovementSpeedResolution
             if (!NativeMovementSpeedTrait.TryRead(catalog, effect.TraitId, out var component))
                 return Fail("unsupported", "The active Speed trait component is not supported by this receiver.");
             otherSpeedComponents.Add(component);
+            var merged = NativeCombatTimedActivity.MergeMovementReads(traitReads ?? [], effect.ReadRevisions);
+            if (merged is null)
+                return Fail("stale-revision", "Active Speed trait dependencies disagree.");
+            traitReads = merged;
         }
 
         var condition = NativeConditionEffects.MovementSpeedFactors(catalog,

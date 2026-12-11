@@ -8,7 +8,8 @@ namespace RulesCore.Mechanics;
 /// admitted canonical Speed trait. Not acquisition, activation or payment.
 /// The receiving owner verifies the complete applicable current occurrences
 /// and excludes these contributions from ordinary adjustments.</summary>
-public sealed record NativeMovementSpeedTraitOccurrence(string TraitId, string SourceId, string OccurrenceId);
+public sealed record NativeMovementSpeedTraitOccurrence(string TraitId, string SourceId, string OccurrenceId,
+    IReadOnlyList<NativeCombatExecutionRevision> ReadRevisions);
 
 internal enum NativeMovementSpeedTraitOperation { Subtract, Multiply }
 internal sealed record NativeMovementSpeedTraitComponent(string TraitId,
@@ -29,6 +30,7 @@ internal static class NativeMovementSpeedTrait
         if (traitId is not (Slow or Hamstring) || catalog is null ||
             !catalog.TryGetById(traitId, out var definition) ||
             !NativeTraitDefinitionCatalog.IsTrait(definition) ||
+            definition.Definition.EnumerateObject().Count(p => p.Name == "speedEffect") != 1 ||
             !definition.Definition.TryGetProperty("speedEffect", out var effect) ||
             effect.ValueKind != JsonValueKind.Object ||
             effect.EnumerateObject().Count() != 3 ||
