@@ -94,10 +94,20 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             expertiseSelections, null, ct, resolved.Contributions.Where(g => g.Recipient == "character" &&
                 g.RecipientOccurrenceId == ownerId).Select(g => g.Statistics())
                 .OfType<NativeCreatureStatisticInputs>().ToArray(), ownerId);
-        return projected.Status != "invalid" &&
-            projected.Values.GetValueOrDefault("advancement.total-level")?.Status == "resolved"
-            ? projected with { RecipientSpellAccess = resolved.SpellAccess(catalog, "character", ownerId) }
-            : projected;
+        if (projected.Status == "invalid" ||
+            projected.Values.GetValueOrDefault("advancement.total-level")?.Status != "resolved")
+            return projected;
+        var traits = resolved.Contributions.Where(g => g.Recipient == "character" &&
+            g.RecipientOccurrenceId == ownerId && g.EffectKind == "trait").ToArray();
+        if (!NativeAcquiredPassiveTraits.TryRead(catalog, "character", ownerId, traits, out var acquired))
+            return projected with { Status = "invalid", Issues = projected.Issues.Append(
+                new NativeIssue("recipient-passive-trait-unresolved", ownerId,
+                    "Exact applicable canonical passive trait acquisitions required.")).ToArray() };
+        return projected with
+        {
+            RecipientSpellAccess = resolved.SpellAccess(catalog, "character", ownerId),
+            AcquiredPassiveTraits = acquired.Count == 0 ? null : acquired
+        };
     }
 
     private NativeCharacterProjection ProjectCore(NativeCharacterRequest request,

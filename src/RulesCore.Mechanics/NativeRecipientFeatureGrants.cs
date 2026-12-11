@@ -356,13 +356,15 @@ internal static class NativeRecipientFeatureGrants
             }
             else if (kind == "trait")
             {
-                // Initially only the existing creature passive receiver has
-                // complete typed support. No generic character, learned,
-                // repeatable or active trait execution is implied.
-                if (recipient != "companion" || amount is not null || executor is not null ||
+                // Independent personal entitlements and eligible companion
+                // entitlements share the canonical passive definition reader.
+                // Personal relationship-dependent receiving is not yet wired.
+                if (recipient is not ("character" or "companion") ||
+                    recipient == "character" && (eligibility is not null || persistence != "entitlement") ||
+                    amount is not null || executor is not null ||
                     provider is not null || repeatable.GetBoolean() ||
                     persistence is not ("entitlement" or "relationship-dependent") ||
-                    !NativeCreaturePassiveTraits.Supports(catalog, effectId))
+                    !NativeAcquiredPassiveTraits.Supports(catalog, effectId))
                     return null;
             }
             else if (kind == "capability")

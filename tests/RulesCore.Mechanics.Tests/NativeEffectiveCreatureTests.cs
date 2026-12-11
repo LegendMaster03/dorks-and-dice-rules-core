@@ -920,6 +920,98 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         Assert.Null(new NativeCreatureProjector(pinned).ProjectEffective(input).PassiveDefenseTraits);
     }
 
+    [Fact]
+    public void RestoredPersonalClassAndFeatUseTheSharedCanonicalPassiveTraitReaderAndSaveReceiver()
+    {
+        _ = PassiveTraitCatalog("[]");
+        var native = Path.Combine(root, "first-party-001", "native");
+        File.WriteAllText(Path.Combine(native, "personal-trait-fixtures.json"), """
+            [
+              {"id":"class.personal-trait-fixture","name":"Personal trait fixture","kind":"class",
+               "definition":{"verifiedFeatureAcquisition":"automatic-progression-v1",
+                 "hitDie":{"number":1,"faces":8},"progression":[
+                   {"level":1,"proficiencyBonus":2,"featureGrants":["class-feature.personal-trait-fixture.passives"]}]}},
+              {"id":"class-feature.personal-trait-fixture.passives","name":"Passives","kind":"classFeature",
+               "parentClass":"class.personal-trait-fixture","classLevel":1,"recipientGrants":[
+                 {"id":"climb","recipient":"character","effectKind":"trait","effectId":"trait.natural-climber",
+                  "persistence":"entitlement","repeatable":false},
+                 {"id":"light","recipient":"character","effectKind":"trait","effectId":"trait.low-light-vision",
+                  "persistence":"entitlement","repeatable":false},
+                 {"id":"poison","recipient":"character","effectKind":"trait","effectId":"trait.poison-resilience",
+                  "persistence":"entitlement","repeatable":false}]},
+              {"id":"feat.personal-trait-fixture","name":"Personal trait feat","kind":"feat","recipientGrants":[
+                 {"id":"poison","recipient":"character","effectKind":"trait","effectId":"trait.poison-resilience",
+                  "persistence":"entitlement","repeatable":false}]}
+            ]
+            """);
+        var pinned = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(root, "first-party-001"));
+        var character = Guid.NewGuid();
+        var owner = Guid.NewGuid();
+        var characterId = character.ToString("D");
+        var featScope = new NativeRecipientFeatScope(owner, character, 6, pinned.RulesetId, pinned.Fingerprint);
+        var featOwner = new FeatOwner(new(featScope, [], [], []));
+        var command = new NativeRecipientFeatCommand(featScope, "personal-receipt", "feat.personal-trait-fixture",
+            "personal-opportunity", "earned-opportunity-source");
+        var plan = NativeRecipientFeatAcquisition.Plan(pinned, command, featOwner);
+        Assert.Equal("ready-for-owner-commit", plan.Status);
+        featOwner.Receive(plan);
+        var restored = NativeRecipientFeatAcquisition.Restore(pinned, featOwner.Current.Scope, featOwner).Restored!;
+        var request = new NativeCharacterRequest(pinned.RulesetId, pinned.Fingerprint,
+            new Dictionary<string, int> { ["strength"] = 10, ["dexterity"] = 12, ["constitution"] = 12,
+                ["intelligence"] = 10, ["wisdom"] = 10, ["charisma"] = 10 },
+            [new("class.personal-trait-fixture", 1, "personal-track")], BaseWalkSpeed: 30);
+        var projector = new NativeCharacterProjector(pinned);
+        var ordinary = projector.Project(request);
+        Assert.NotEqual("invalid", ordinary.Status);
+        Assert.Null(ordinary.AcquiredPassiveTraits);
+        var candidate = Assert.Single(ordinary.RecipientFeatureAcquisitions!);
+        var track = new NativeVerifiedRecipientAcquisitionProjection(character, 7, pinned.RulesetId,
+            pinned.Fingerprint, "class.personal-trait-fixture", "personal-track", 1, [candidate]);
+        var projection = projector.ProjectWithRestoredRecipients(request, character, 7,
+            [track], restoredFeats: restored);
+        Assert.NotNull(projection);
+        Assert.NotEqual("invalid", projection.Status);
+        var acquired = Assert.IsAssignableFrom<IReadOnlyList<NativeAcquiredPassiveTrait>>(projection.AcquiredPassiveTraits);
+        Assert.Equal(4, acquired.Count);
+        Assert.Equal(15, Assert.Single(acquired, g => g.Movement is not null).Movement!.BaseSpeedFeet);
+        Assert.Equal("bright", NativeAcquiredPassiveTraits.Perceive(acquired, "dim").PerceivedLightLevel);
+        Assert.Equal("darkness", NativeAcquiredPassiveTraits.Perceive(acquired, "darkness").PerceivedLightLevel);
+        Assert.Equal(2, acquired.Count(g => g.Resistance is not null));
+        Assert.All(acquired, grant =>
+        {
+            Assert.Equal(characterId, grant.RecipientOccurrenceId);
+            Assert.True(pinned.TryGetById(grant.TraitId, out var definition));
+            Assert.True(System.Text.Json.JsonElement.DeepEquals(
+                definition!.Definition.GetProperty("trait"), grant.CompleteEffect));
+        });
+        Assert.Contains(acquired, g => g.Acquisition.Acquisition.NonClass?.OccurrenceId == "personal-receipt");
+        Assert.Equal(ordinary.Values["movement.walk"], projection.Values["movement.walk"]);
+        Assert.Equal(ordinary.Values["ability.constitution.score"], projection.Values["ability.constitution.score"]);
+        // No fabricated effective special speed or complete defense coverage.
+        Assert.False(projection.Values.ContainsKey("movement.climb"));
+
+        var save = new NativeVerifiedSavingThrowRequest("encounter", "personal-save", "mapped-actor", "source",
+            pinned.RulesetId, pinned.Fingerprint, "fortitude", 13,
+            new("constitution", 1, 0, ExtendedSaveModifier: 0), 5, 15, false, []);
+        var applicable = acquired.Where(g => g.Resistance is not null).Select(g => g.GrantId).ToArray();
+        var evidence = new NativePassiveTraitSavingThrowEvidence(save, null, null, applicable, true,
+            new(character, 7, projection));
+        var saveOwner = new PassiveSaveOwner(evidence);
+        var resolved = NativeVerifiedSavingThrow.Resolve(pinned, save, saveOwner);
+        Assert.Equal("resolved", resolved.Status);
+        Assert.Equal(NativeRollMode.Advantage, resolved.Mode);
+        Assert.Equal(15, resolved.NaturalFace);
+        saveOwner.Evidence = evidence with { Personal = new(Guid.NewGuid(), 7, projection) };
+        Assert.Equal("trait-save-evidence-required", NativeVerifiedSavingThrow.Resolve(pinned, save, saveOwner).Status);
+        saveOwner.Evidence = evidence with { ApplicableGrantIds = ["unknown"] };
+        Assert.Equal("trait-save-evidence-required", NativeVerifiedSavingThrow.Resolve(pinned, save, saveOwner).Status);
+        Assert.Null(projector.ProjectWithRestoredRecipients(request, character, 8,
+            [track], restoredFeats: restored));
+        Assert.Null(projector.ProjectWithRestoredRecipients(request, character, 7,
+            [track, track], restoredFeats: restored));
+        Assert.Null(projector.Project(request).AcquiredPassiveTraits);
+    }
+
     private NativeEffectiveCreatureRequest Request(string occurrence = "runner-a",
         string definition = "monster.native-test-runner") =>
         new(catalog.RulesetId, catalog.Fingerprint, definition, occurrence, [],

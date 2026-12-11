@@ -15,24 +15,6 @@ internal static class NativeCreaturePassiveTraits
     private sealed record Candidate(string Id, string TraitId, string SourceDefinitionId,
         NativeRecipientGrantIdentity? Acquisition = null);
 
-    internal static bool Supports(NativeCatalogSnapshot catalog, string traitId) =>
-        catalog.TryGetById(traitId, out var definition) &&
-        NativeTraitDefinitionCatalog.IsTrait(definition) &&
-        definition.Definition.TryGetProperty("trait", out var effect) &&
-        effect.ValueKind == JsonValueKind.Object &&
-        effect.EnumerateObject().Select(p => p.Name).Distinct(StringComparer.Ordinal).Count() ==
-            effect.EnumerateObject().Count() &&
-        (NativePassiveMovementTrait.TryRead(effect, false, out var movement) &&
-            movement.Mode == "climb" && NativePassiveMovementTrait.SupportsOrdinaryClimb(effect) ||
-         NativePassiveLightTrait.TryRead(catalog, effect, out _) ||
-         NativePassiveResistanceTrait.TryReadPoisonResilience(effect, out _, out _));
-
-    // Only the verified existing recipient binder can supply acquired
-    // contributions. Preserve each exact acquisition, not a chosen source.
-    internal static string AcquisitionKey(NativeRecipientGrantIdentity identity) =>
-        "acquired-trait:" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
-            System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(identity))));
-
     private static IReadOnlyList<Candidate>? Candidates(NativeCatalogSnapshot catalog,
         string definitionId, string occurrenceId, NativeCreatureInnateProfile innate,
         IReadOnlyList<NativeApplicableRecipientGrant>? acquired)
@@ -43,28 +25,14 @@ internal static class NativeCreaturePassiveTraits
             if (grant is null) return null;
             result.Add(new(grant.Id, grant.TraitId, definitionId));
         }
-        foreach (var grant in acquired ?? [])
-        {
-            if (grant is null || grant.Recipient != "companion" ||
-                grant.RecipientOccurrenceId != occurrenceId || grant.EffectKind != "trait" ||
-                grant.Amount is not null || grant.ExecutorOccurrenceId is not null ||
-                grant.ResourceProviderOccurrenceId is not null ||
-                grant.Provenance is not { Count: > 0 and <= 100 })
-                return null;
-            foreach (var source in grant.Provenance)
-            {
-                if (source is null || source.EffectKind != "trait" ||
-                    source.Recipient != "companion" || source.EffectId != grant.EffectId ||
-                    source.Repeatable ||
-                    NativeRecipientFeatureGrants.Read(catalog, source.Identity.Acquisition) is not { } canonical ||
-                    !canonical.Grants.Contains(source))
-                    return null;
-                result.Add(new(AcquisitionKey(source.Identity), source.EffectId,
-                    source.Identity.Acquisition.FeatureId, source.Identity));
-            }
-        }
+        if (!NativeAcquiredPassiveTraits.TryRead(catalog, "companion", occurrenceId,
+                acquired ?? [], out var resolved))
+            return null;
+        result.AddRange(resolved.Select(g => new Candidate(g.GrantId, g.TraitId,
+            g.Acquisition.Acquisition.FeatureId, g.Acquisition)));
         return result;
     }
+
     internal static bool TryCompose(NativeCatalogSnapshot catalog,
         string definitionId, string occurrenceId, NativeCreatureInnateProfile innate,
         IReadOnlyList<NativeApplicableRecipientGrant>? acquired,
