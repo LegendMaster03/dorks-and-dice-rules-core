@@ -468,6 +468,91 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         return NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(root, "first-party-001"));
     }
 
+    // The creature is deliberately a fixture, not a new ruling about an SRD
+    // creature. Its trait definition is the actual native Dragonborn gene.
+    private NativeCatalogSnapshot PassiveTraitCatalog(string grants, int? climb = null)
+    {
+        var native = Path.Combine(root, "first-party-001", "native");
+        DirectoryInfo? source = new(AppContext.BaseDirectory);
+        const string relative = "data/rulesets/first-party-001/native/origination/biological/genes";
+        while (source is not null && !Directory.Exists(Path.Combine(source.FullName, relative)))
+            source = source.Parent;
+        if (source is null) throw new InvalidOperationException("Canonical movement traits unavailable.");
+        foreach (var name in new[] { "natural-climber", "sand-burrower", "draconic-wings" })
+            File.Copy(Path.Combine(source.FullName, relative, "trait." + name + ".json"),
+                Path.Combine(native, "trait." + name + ".json"), overwrite: true);
+        var speeds = climb is int feet ? new Dictionary<string, int> { ["walk"] = 30, ["climb"] = feet }
+            : new Dictionary<string, int> { ["walk"] = 30 };
+        using var document = System.Text.Json.JsonDocument.Parse(grants);
+        File.WriteAllText(Path.Combine(native, "passive-creature.json"),
+            System.Text.Json.JsonSerializer.Serialize(new
+            {
+                id = "monster.passive-trait-fixture", name = "Passive Trait Fixture", kind = "monster",
+                definition = new { nativeEffectiveProfile = new
+                {
+                    movementSpeeds = speeds,
+                    abilityScores = new Dictionary<string, int> { ["strength"] = 12 },
+                    passiveTraitGrants = document.RootElement
+                }}
+            }));
+        return NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(root, "first-party-001"));
+    }
+
+    [Fact]
+    public void InherentCanonicalClimbUsesExistingCreatureSpeedProjectionAndRetainsAllSources()
+    {
+        var pinned = PassiveTraitCatalog("""
+            [{"id":"first","traitId":"trait.natural-climber"},
+             {"id":"second","traitId":"trait.natural-climber"}]
+            """);
+        var receiver = new NativeCreatureProjector(pinned);
+        var request = new NativeEffectiveCreatureRequest(pinned.RulesetId, pinned.Fingerprint,
+            "monster.passive-trait-fixture", "individual-a", []);
+        var effective = receiver.ProjectEffective(request);
+        Assert.Equal("partial", effective.Status);
+        Assert.Equal(15, effective.Values["movement.climb.base"].Value);
+        Assert.Equal(15, effective.Values["movement.climb"].Value);
+        Assert.Equal(30, effective.Values["movement.walk"].Value);
+        Assert.Equal(12, effective.Values["ability.strength.score"].Value);
+        Assert.Equal(2, effective.PassiveMovementTraits!.Count);
+        Assert.True(pinned.TryGetById("trait.natural-climber", out var canonical));
+        Assert.All(effective.PassiveMovementTraits, grant =>
+        {
+            Assert.Equal(request.OccurrenceId, grant.RecipientOccurrenceId);
+            Assert.Equal(request.DefinitionId, grant.SourceDefinitionId);
+            Assert.Equal("trait.natural-climber", grant.TraitId);
+            Assert.True(System.Text.Json.JsonElement.DeepEquals(
+                canonical!.Definition.GetProperty("trait"), grant.CompleteEffect));
+        });
+        Assert.Equal(new[] { "first", "second" }, effective.PassiveMovementTraits.Select(x => x.GrantId));
+        var other = receiver.ProjectEffective(request with { OccurrenceId = "individual-b" });
+        Assert.All(other.PassiveMovementTraits!, grant => Assert.Equal("individual-b", grant.RecipientOccurrenceId));
+        var replaced = receiver.ProjectEffective(request with
+        {
+            Temporary = new(MovementSpeeds: new Dictionary<string, int> { ["climb"] = 25 })
+        });
+        Assert.Equal(25, replaced.Values["movement.climb"].Value);
+        Assert.All(replaced.PassiveMovementTraits!, grant => Assert.Equal(15, grant.BaseSpeedFeet));
+        Assert.Equal("invalid", receiver.ProjectEffective(request with { Fingerprint = "stale" }).Status);
+    }
+
+    [Theory]
+    [InlineData("""[{"id":"x","traitId":"trait.sand-burrower"}]""", null)]
+    [InlineData("""[{"id":"x","traitId":"trait.draconic-wings"}]""", null)]
+    [InlineData("""[{"id":"x","traitId":"trait.unknown"}]""", null)]
+    [InlineData("""[{"id":"x","traitId":"trait.natural-climber"},{"id":"x","traitId":"trait.natural-climber"}]""", null)]
+    [InlineData("""[{"id":"x","traitId":"trait.natural-climber"}]""", 30)]
+    public void UnsupportedOrConflictingPassiveTraitDoesNotBecomeUnrestrictedMovement(string grants, int? climb)
+    {
+        var pinned = PassiveTraitCatalog(grants, climb);
+        var result = new NativeCreatureProjector(pinned).ProjectEffective(new(
+            pinned.RulesetId, pinned.Fingerprint, "monster.passive-trait-fixture", "individual-a", []));
+        Assert.Equal("invalid", result.Status);
+        Assert.Null(result.PassiveMovementTraits);
+        Assert.Empty(result.Values);
+        Assert.Contains(result.Issues, issue => issue.Code == "creature-passive-trait-unresolved");
+    }
+
     private NativeEffectiveCreatureRequest Request(string occurrence = "runner-a",
         string definition = "monster.native-test-runner") =>
         new(catalog.RulesetId, catalog.Fingerprint, definition, occurrence, [],

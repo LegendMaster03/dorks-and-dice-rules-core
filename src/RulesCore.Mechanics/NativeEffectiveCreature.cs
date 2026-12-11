@@ -148,7 +148,8 @@ public sealed record NativeCreatureInnateProfile(
     IReadOnlyList<NativeCreatureInnateSpell>? InnateSpells = null,
     IReadOnlyList<NativeCreatureAttackDamageRider>? AttackDamageRiders = null,
     IReadOnlyList<NativeCreatureAttackConditionRider>? AttackConditionRiders = null,
-    IReadOnlyList<NativeCreatureRegenerationProfile>? Regeneration = null);
+    IReadOnlyList<NativeCreatureRegenerationProfile>? Regeneration = null,
+    IReadOnlyList<NativeCreaturePassiveTraitGrant>? PassiveTraitGrants = null);
 
 /// <summary>Arithmetic inputs after the owning mechanical systems have resolved
 /// applicable contributions. Not a feature-grant or acquisition contract.
@@ -236,7 +237,9 @@ public sealed record NativeEffectiveCreatureProjection(string RulesetId, string 
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     IReadOnlyList<NativeCreatureRegenerationProfile>? Regeneration = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    IReadOnlyList<NativeCombatAttackCapacityGrant>? AdvancementAttackCapacity = null);
+    IReadOnlyList<NativeCombatAttackCapacityGrant>? AdvancementAttackCapacity = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<NativeCreaturePassiveMovementContribution>? PassiveMovementTraits = null);
 
 internal static class NativeEffectiveCreature
 {
@@ -368,6 +371,16 @@ internal static class NativeEffectiveCreature
                 return Result("invalid");
             }
         }
+        // Only the native definition, never the occurrence request, can supply
+        // inherent trait declarations. Compose before existing advancement gates.
+        if (!NativePassiveMovementTrait.TryComposeCreature(catalog, request.DefinitionId,
+                request.OccurrenceId, innate, out var withMovement, out var passiveMovement))
+        {
+            Issue("creature-passive-trait-unresolved", request.DefinitionId,
+                "Unknown, conflicting or unsupported inherent passive trait declaration.");
+            return Result("invalid");
+        }
+        innate = withMovement!;
         IReadOnlyDictionary<string, int>? capabilitySpeeds = null;
         if (capabilityRules is { Count: > 0 })
         {
@@ -806,7 +819,8 @@ internal static class NativeEffectiveCreature
         }
         return withRegeneration with
         {
-            CapabilityFacts = NativeCreatureCapabilities.Facts(innate, withRegeneration, complete)
+            CapabilityFacts = NativeCreatureCapabilities.Facts(innate, withRegeneration, complete),
+            PassiveMovementTraits = passiveMovement
         };
     }
 }

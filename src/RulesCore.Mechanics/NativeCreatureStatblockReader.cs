@@ -38,7 +38,7 @@ internal static class NativeCreatureStatblockReader
     [
         "abilityScores", "movementSpeeds", "sizeId", "senses", "defenseContributions",
         "hitDice", "baseAttackBonus", "proficiencyBonus", "baseSaves", "proficientSaves",
-        "skills", "competencies", "naturalAttacks", "resources", "creatureTypeId", "challengeRating", "damageDefenses", "innateSpells", "attackDamageRiders", "attackConditionRiders", "regeneration"
+        "skills", "competencies", "naturalAttacks", "resources", "creatureTypeId", "challengeRating", "damageDefenses", "innateSpells", "attackDamageRiders", "attackConditionRiders", "regeneration", "passiveTraitGrants"
     ];
     private static readonly (string Short, string Long)[] Abilities =
     [
@@ -337,7 +337,8 @@ internal static class NativeCreatureStatblockReader
             InnateSpells=Has("innateSpells")?x.InnateSpells:basis.InnateSpells,
             AttackDamageRiders=Has("attackDamageRiders")?x.AttackDamageRiders:basis.AttackDamageRiders,
             AttackConditionRiders=Has("attackConditionRiders")?x.AttackConditionRiders:basis.AttackConditionRiders,
-            Regeneration=Has("regeneration")?x.Regeneration:basis.Regeneration
+            Regeneration=Has("regeneration")?x.Regeneration:basis.Regeneration,
+            PassiveTraitGrants=Has("passiveTraitGrants")?x.PassiveTraitGrants:basis.PassiveTraitGrants
         };
     }
 

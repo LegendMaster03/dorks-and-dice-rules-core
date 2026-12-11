@@ -76,7 +76,7 @@ public static class NativeOriginMovementModeProjector
             // Ordinary walking and special movement share the projection and
             // authorization path, but use different authored speed fields.
             var walking = canonical.TryGetProperty("walkingSpeedFeet", out _);
-            var special = canonical.TryGetProperty("movementMode", out var mode);
+            var special = canonical.TryGetProperty("movementMode", out _);
             if (!walking && !special && !submittedMovement)
                 continue;
 
@@ -95,15 +95,9 @@ public static class NativeOriginMovementModeProjector
                     candidate.OfferedValue is { } offered &&
                     effective is { } effectiveValue &&
                     JsonElement.DeepEquals(offered, effectiveValue));
-            var hasSpeed = canonical.TryGetProperty(
-                walking ? "walkingSpeedFeet" : "speedFeet", out var speed);
             if (!sourceVerified || !candidateVerified ||
                 !submittedMovement || walking == special ||
-                (special && (mode.ValueKind != JsonValueKind.String ||
-                    string.IsNullOrWhiteSpace(mode.GetString()))) ||
-                !hasSpeed || speed.ValueKind != JsonValueKind.Number ||
-                !speed.TryGetInt32(out var feet) ||
-                feet is <= 0 or > 1_000_000 ||
+                !NativePassiveMovementTrait.TryRead(canonical, allowWalking: true, out var movement) ||
                 effective is not { } value ||
                 !JsonElement.DeepEquals(canonical, value))
                 return Unresolved("construct-movement-mode-not-verified:" + definitionId);
@@ -111,7 +105,7 @@ public static class NativeOriginMovementModeProjector
             // Disabled or power-starved movement parts retain their
             // construction identity but grant no active movement speed.
             if (!active.Contains(grant.Id)) continue;
-            modes.Add(new(walking ? "walk" : mode.GetString()!, feet, grant.Id,
+            modes.Add(new(movement!.Mode, movement.SpeedFeet, grant.Id,
                 definitionId, source.Id,
                 grant.Identity.Occurrence.OccurrencePath, canonical.Clone()));
         }
@@ -167,16 +161,11 @@ public static class NativeOriginMovementModeProjector
             if (!authoredMovement || !submittedMovement ||
                 effective is not { ValueKind: JsonValueKind.Object } value ||
                 !JsonElement.DeepEquals(canonical, value) ||
-                !canonical.TryGetProperty("movementMode", out var mode) ||
-                mode.ValueKind != JsonValueKind.String ||
-                string.IsNullOrWhiteSpace(mode.GetString()) ||
-                !canonical.TryGetProperty("speedFeet", out var speed) ||
-                speed.ValueKind != JsonValueKind.Number ||
-                !speed.TryGetInt32(out var feet) || feet is <= 0 or > 1_000_000 ||
+                !NativePassiveMovementTrait.TryRead(canonical, allowWalking: false, out var movement) ||
                 !VerifiedNativeGrant(grant))
                 return Unresolved("movement-mode-not-verified:" + definitionId);
 
-            modes.Add(new(mode.GetString()!, feet, grant.Id, definitionId!,
+            modes.Add(new(movement!.Mode, movement.SpeedFeet, grant.Id, definitionId!,
                 grant.Identity.Occurrence.Source.Id,
                 grant.Identity.Occurrence.OccurrencePath, canonical.Clone()));
         }
