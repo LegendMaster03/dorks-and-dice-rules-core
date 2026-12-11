@@ -111,8 +111,11 @@ public sealed class NativeEquipmentManeuverResolutionTests
             ObjectDamage = c.ObjectDamage! with { CriticalEvidenceId = "critical" } }).Status);
     }
 
-    private sealed class ExecutionAuthority : INativeDisarmExecutionAuthority
+    private sealed class ExecutionAuthority : INativeDisarmExecutionAuthority, INativeActiveTraitRollAuthority
     {
+        public Func<NativeActiveTraitRollScope, NativeActiveTraitRollEvidence?> ActiveEffects { get; set; } =
+            scope => new(scope, []);
+        public NativeActiveTraitRollEvidence? LoadActiveTraitRoll(NativeActiveTraitRollScope scope) => ActiveEffects(scope);
         public NativeDisarmRollPlan? History { get; set; }
         public bool Receive { get; set; } = true;
         public bool Authorizes(NativeCombatActivityState a, NativeCombatActivityCommand c) => true;
@@ -197,6 +200,36 @@ public sealed class NativeEquipmentManeuverResolutionTests
         authority.Receive = true;
         Assert.Equal("adjudication-required", Roll(roll with { Holding = holding with { Secured = true },
             Maneuver = m with { Secured = true } }).Status);
+        NativeActiveTraitRollEvidence Active(NativeActiveTraitRollScope scope, bool alias = false)
+        {
+            // Opposed grants cancel without changing the original dice.
+            // This fixture is restricted to the ordinary-grip tie case.
+            NativeActiveTraitRollObservation Entry(string trait, string id, string? target = null) =>
+                new(trait, new(id, "encounter", "feature.fixture", "source", scope.Roll.ActorId,
+                    "activation", 0, [new("deadline", NativeEffectCriterionKind.FixedTime, Duration: 12)]),
+                    new("encounter", scope.Roll.EventId, 6, []), RestrictedTargetId: target);
+            var prefix = alias ? "alias" : scope.Roll.ActorId;
+            return new(scope, [Entry("trait.equipment.sap", prefix + "-sap"),
+                Entry("trait.equipment.vex", prefix + "-vex", scope.Roll.AttackTargetId)]);
+        }
+        if (scenario == "tie")
+        {
+            authority.ActiveEffects = scope => Active(scope);
+            var mixed = Roll(roll);
+            Assert.Equal("ready-for-owner-commit", mixed.Status);
+            Assert.Equal(new[] { "actor-sap", "actor-vex" }, mixed.AttackerEffects!.ConsumedOccurrenceIds);
+            Assert.Equal(new[] { "target-sap", "target-vex" }, mixed.DefenderEffects!.ConsumedOccurrenceIds);
+            Assert.Contains(new NativeCombatExecutionRevision("timed-effects", "actor-effects", 0, 1),
+                mixed.Envelope!.Revisions);
+            Assert.Contains(new NativeCombatExecutionRevision("timed-effects", "target-effects", 0, 1),
+                mixed.Envelope.Revisions);
+            authority.ActiveEffects = scope => Active(scope, true);
+            Assert.Equal("invalid-input", Roll(roll with { DefenderScope = roll.DefenderScope with
+                { EffectOwnerId = "actor-effects" } }).Status);
+            authority.ActiveEffects = _ => null;
+            Assert.Equal("active-trait-roll-evidence-required", Roll(roll).Status);
+            authority.ActiveEffects = scope => new(scope, []);
+        }
         var recorded = Roll(roll);
         Assert.Equal("ready-for-owner-commit", recorded.Status);
         authority.History = recorded;
