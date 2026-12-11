@@ -1722,6 +1722,49 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         Assert.Contains(newRead, dismissed.Revisions!);
         Assert.Null(dismissed.EntitlementHealth);
         Assert.Null(dismissed.EntitlementResources);
+
+        // Explicit late binding is received against this same complete roster.
+        // The earlier dismissal candidate was not committed.
+        const string extraId = "creature-advancement.sync-fixture";
+        var extra = new NativeCreatureAdvancementSource(extraId, "late-extra",
+            Milestone: new(extraId, "second-external", 4, 3));
+        var boundA = nextA with { Scope = nextA.Scope with { StateRevision = 9 },
+            Sources = nextA.Sources.Append(extra).ToArray() };
+        var bind = new NativeCreatureSynchronizedBindingChange(NativeCreatureSynchronizedBindingOperation.Bind, extra.OccurrenceId);
+        var binding = new NativeCompanionSynchronizationReceivingRequest(catalog.RulesetId, catalog.Fingerprint, "bind-extra",
+            4, 2, new("runner-a", 8, a.Health.Revision), [boundA],
+            OtherIndividualRevisions: [new("runner-b", 8, b.Health.Revision)], BindingChange: bind);
+        NativeCompanionLifecycleReceivingPlan PlanBinding(NativeCompanionSynchronizationReceivingRequest r)
+        {
+            var bindingScope = selector with { Individual = r.Individual, EventId = r.EventId };
+            authority.Loaded = new(bindingScope, state, Synchronization: r);
+            return NativeCompanionLifecycleReceiving.PlanOwnerLoaded(catalog, bindingScope, authority);
+        }
+        Assert.Equal("synchronization-transition-unresolved", PlanBinding(binding with { BindingChange = null }).Status);
+        var bound = PlanBinding(binding);
+        Assert.Equal("ready-for-owner-commit", bound.Status);
+        Assert.Equal(18, bound.EffectiveCreature!.Values["ability.strength.score"].Value);
+        Assert.Equal(2, bound.Revisions!.Count(r => r.Domain == "creature-progression"));
+        Assert.Contains(newRead, bound.Revisions!);
+        var extraRead = Assert.Single(bound.Revisions!, r => r.Domain == "creature-progression" && r != newRead);
+        Assert.Equal(4, extraRead.ExpectedRevision);
+        Assert.Equal(8, Assert.Single(bound.Revisions!, r => r.Domain == "creature-state" && r.OwnerId == "runner-b").CandidateRevision);
+        Assert.Null(bound.EntitlementHealth);
+        Assert.Null(bound.EntitlementResources);
+        Assert.Null(Assert.Single(bound.OtherEntitlements!).Health);
+        Assert.Null(Assert.Single(bound.OtherEntitlements!).Resources);
+        a = a with { StateRevision = 9, Advancement = Assert.Single(bound.NextAdvancements!) };
+        state = state with { Individual = a };
+        var removedA = nextA with { Scope = nextA.Scope with { StateRevision = 10 } };
+        var removed = PlanBinding(binding with { EventId = "remove-extra", Individual = new("runner-a", 9, a.Health.Revision),
+            NextAdvancements = [removedA], BindingChange = bind with { Operation = NativeCreatureSynchronizedBindingOperation.Remove } });
+        Assert.Equal("ready-for-owner-commit", removed.Status);
+        Assert.Contains(extraRead, removed.Revisions!);
+        Assert.Contains(newRead, removed.Revisions!);
+        Assert.Equal(14, removed.EffectiveCreature!.Values["ability.strength.score"].Value);
+        Assert.Null(removed.EntitlementHealth);
+        Assert.Null(removed.EntitlementResources);
+        Assert.Equal(8, Assert.Single(removed.Revisions!, r => r.Domain == "creature-state" && r.OwnerId == "runner-b").CandidateRevision);
     }
 
     [Fact]
