@@ -1069,6 +1069,50 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         Assert.Equal("personal-trait-movement-required", Speed(movement with { EventId = "wrong-event" }).Status);
         movementOwner.Current = null;
         Assert.Equal("personal-trait-movement-required", Speed(movement).Status);
+        // The restored acquisition must reach actual spatial movement receiving,
+        // with character and position reads retained in the atomic envelope.
+        var mover = NativeCombatActivityResolution.Plan(actor, new("start-climb", actor.Revision,
+            "encounter", actor.ActorId, "turn", "initiative", NativeCombatActivityKind.StartTurn), movementOwner).State!;
+        var events = new NativeCombatEventState("encounter", 1, [
+            new(new("climb", mover.ActorId, "movement", NativeCombatEventKind.Activity, "opening"),
+                NativeCombatEventPhase.Before)]);
+        var structured = movement with { ExpectedActivityRevision = mover.Revision };
+        var timed = new NativeCombatTimedMovementRequest(structured.Scope,
+            new("climb", mover.Revision, "encounter", mover.ActorId, "turn", "movement",
+                NativeCombatActivityKind.Move, MovementCost: 5, MovementLimit: 20),
+            new("climb-commit", 1, "encounter", NativeCombatEventOperation.Provisional, "climb",
+                EvidenceId: structured.EventId),
+            15, new(NativeCombatMovementCause.OwnMovementOrAction, structured.EventId, []), structured);
+        var positionRead = new NativeCombatExecutionRevision("position", "positions", 8, 8);
+        var spatialEvidence = movementEvidence with { Request = structured, ReadRevisions = [dependency, positionRead] };
+        movementOwner.Current = spatialEvidence;
+        var spatial = new NativeMovementSpatialRequest("positions", 8, 4, 2, 3, "size.medium", timed,
+            [new("segment", 5, 5, true, [])], true, [], [], []);
+        NativeMovementSpatialPlan Traverse(NativeMovementSpatialRequest r) =>
+            NativeMovementSpatialExecution.Plan(pinned, mover, events,
+                new("encounter", 4, []), new("encounter", 2, []),
+                new("encounter", pinned.RulesetId, pinned.Fingerprint, 3, []), [mover], 8, 3, r, movementOwner);
+        var traversal = Traverse(spatial);
+        Assert.Equal("ready-for-owner-commit", traversal.Status);
+        Assert.Equal(5m, traversal.Movement!.Activity!.MovementSpent);
+        Assert.Equal(20m, traversal.Movement.Effects!.Speed);
+        Assert.Contains(dependency, traversal.Envelope!.Revisions);
+        Assert.Equal(positionRead with { CandidateRevision = 9 },
+            Assert.Single(traversal.Envelope.Revisions, v => v.Domain == "position"));
+        Assert.Equal(0m, mover.MovementSpent);
+        Assert.Equal("personal-trait-movement-required", Traverse(spatial with {
+            TimedMovement = timed with { StructuredSpeed = null } }).Status);
+        movementOwner.Current = spatialEvidence with { ReadRevisions = [dependency,
+            positionRead with { ExpectedRevision = 7, CandidateRevision = 7 }] };
+        Assert.Equal("stale-revision", Traverse(spatial).Status);
+        movementOwner.Current = spatialEvidence;
+        movementOwner.AllowSpatialReceive = false;
+        var rejected = Traverse(spatial);
+        Assert.Equal("owner-transaction-unavailable", rejected.Status);
+        Assert.Null(rejected.Envelope);
+        Assert.Null(rejected.Movement);
+        Assert.Equal(0m, mover.MovementSpent);
+
         var lightGrant = Assert.Single(acquired, g => g.Light is not null);
         var lightScope = new NativePersonalLightScope(character, 7, pinned.RulesetId,
             pinned.Fingerprint, "observation", "dim");
@@ -3674,7 +3718,7 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
     }
 
     private sealed class PersonalTraitMovementOwner(NativePersonalTraitMovementEvidence evidence)
-        : INativePersonalTraitMovementAuthority
+        : INativePersonalTraitMovementAuthority, INativeMovementSpatialAuthority
     {
         internal NativePersonalTraitMovementEvidence? Current = evidence;
         public bool RequiresPersonalTraitMovement(NativeCatalogSnapshot catalog, NativeCombatActivityState actor,
@@ -3685,6 +3729,35 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
             long revision, NativeMovementSpeedRequest request) => true;
         public bool Authorizes(NativeEquipmentTimedUseRequest request) => true;
         public bool Authorizes(NativeEffectTimingOccurrence occurrence, NativeEffectTimingObservation observation) => true;
+        internal bool AllowSpatialReceive = true;
+        public bool Authorizes(NativeCombatActivityState s, NativeCombatActivityCommand c) => true;
+        public bool Authorizes(NativeCombatEventState s, NativeCombatEventCommand c) => true;
+        public bool Authorizes(NativeGrappleState s, NativeCombatActivityState a, NativeGrappleCommand c) => true;
+        public bool Authorizes(NativePhysicalContestRequest r) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeConditionOccurrenceSnapshot s,
+            NativeConditionOccurrenceCommand r, NativeConditionOccurrencePlan p) => true;
+        public bool Authorizes(NativeCombatActivityState m, NativeCombatActivityState r,
+            NativeCombatMovementResponseRequest c) => true;
+        public bool Authorizes(NativeCombatActivityState m, NativeCombatActivityState r,
+            NativeCombatEventState e, NativeMovementInterruptionRequest c) => true;
+        public bool Authorizes(NativeCombatActivityState m, NativeCombatEventState e,
+            NativeCombatActivityCommand c, NativeCombatEventCommand cp) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState m,
+            NativeCombatEventState e, long revision, NativeCombatTimedMovementRequest r, decimal speed) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatActivityState m, NativeCombatActivityState a,
+            NativeCombatEventState e, long revision, NativeCombatTimedReactionRequest r) => true;
+        public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeCombatActivityState m,
+            NativeCombatEventState e, long revision, NativeCombatTimedMovementRequest r, NativeCombatTimedActivityPlan p) => true;
+        public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeCombatActivityState m, NativeCombatActivityState a,
+            NativeCombatEventState e, long revision, NativeCombatTimedReactionRequest r, NativeCombatTimedActivityPlan p) => true;
+        public bool AuthorizesSpatial(NativeCatalogSnapshot c, NativeCombatActivityState mover,
+            NativeCombatEventState e, NativeMountedState mounted, NativeGrappleState g,
+            NativeConditionOccurrenceSnapshot conditions, IReadOnlyList<NativeCombatActivityState> activities,
+            long pos, long effects, NativeMovementSpatialRequest r) => true;
+        public bool CanReceiveSpatialAtomically(NativeCatalogSnapshot c, NativeCombatActivityState mover,
+            NativeCombatEventState e, NativeMountedState mounted, NativeGrappleState g,
+            NativeConditionOccurrenceSnapshot conditions, IReadOnlyList<NativeCombatActivityState> activities,
+            long pos, long effects, NativeMovementSpatialRequest r, NativeMovementSpatialPlan candidate) => AllowSpatialReceive;
     }
 
     private sealed class PersonalTraitDamageOwner(NativePersonalTraitDamageEvidence evidence) : INativePersonalTraitDamageAuthority
