@@ -1037,6 +1037,42 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         damageOwner.Current = damageEvidence;
         damageOwner.Grouped = false;
         Assert.Equal("unauthorized", Receive().Status);
+
+        var actor = NativeCombatActivityResolution.Initialize("encounter", "mapped-actor",
+            NativeActionBudgetExperiment.Independent).State!;
+        var movement = new NativeMovementSpeedRequest("encounter", actor.ActorId, "climb-event", "movement.climb",
+            actor.Revision, new(pinned.RulesetId, pinned.Fingerprint, "effects", 3, []), 15,
+            [new("feature.speed-bonus", "bonus", NativeMovementSpeedOperation.Add, 5)], []);
+        var climbGrant = Assert.Single(acquired, g => g.Movement is not null);
+        var movementEvidence = new NativePersonalTraitMovementEvidence(movement, character, 7, projection,
+            [climbGrant.GrantId], null, [dependency]);
+        var movementOwner = new PersonalTraitMovementOwner(movementEvidence);
+        NativeMovementSpeedPlan Speed(NativeMovementSpeedRequest r) =>
+            NativeMovementSpeedResolution.Plan(pinned, actor, 3, r, movementOwner);
+        var actualSpeed = Speed(movement);
+        Assert.Equal("resolved", actualSpeed.Status);
+        Assert.Equal(20m, actualSpeed.EffectiveSpeed);
+        Assert.Equal(dependency, Assert.Single(actualSpeed.TraitReadRevisions!));
+        movementOwner.Current = movementEvidence with { OtherBaseSpeed = 15 };
+        Assert.Equal(20m, Speed(movement).EffectiveSpeed);
+        movementOwner.Current = movementEvidence with { OtherBaseSpeed = 30 };
+        Assert.Equal("unresolved-personal-movement", Speed(movement).Status);
+        movementOwner.Current = movementEvidence with { ApplicableGrantIds = [] };
+        Assert.Equal("unresolved-personal-movement", Speed(movement).Status);
+        movementOwner.Current = movementEvidence with { ApplicableGrantIds = [], OtherBaseSpeed = 15 };
+        Assert.Equal(20m, Speed(movement).EffectiveSpeed);
+        movementOwner.Current = movementEvidence with { ApplicableGrantIds = ["wrong-grant"] };
+        Assert.Equal("personal-trait-movement-required", Speed(movement).Status);
+        movementOwner.Current = movementEvidence with { CharacterRevision = 8 };
+        Assert.Equal("personal-trait-movement-required", Speed(movement).Status);
+        movementOwner.Current = movementEvidence;
+        Assert.Equal("personal-trait-movement-required", Speed(movement with { EventId = "wrong-event" }).Status);
+        movementOwner.Current = null;
+        Assert.Equal("personal-trait-movement-required", Speed(movement).Status);
+        var write = dependency with { CandidateRevision = 8 };
+        Assert.Equal(write, Assert.Single(NativeCombatTimedActivity.MergeMovementReads([write], [dependency])!));
+        Assert.Null(NativeCombatTimedActivity.MergeMovementReads([write], [dependency with
+            { ExpectedRevision = 6, CandidateRevision = 6 }]));
         Assert.Null(projector.ProjectWithRestoredRecipients(request, character, 8,
             [track], restoredFeats: restored));
         Assert.Null(projector.ProjectWithRestoredRecipients(request, character, 7,
@@ -3590,6 +3626,20 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
                 Milestone: new(id, "different-subject", scope.StateRevision, 1))] }
         }] };
         Assert.Equal("unresolved-advancement-evidence", Read().Status);
+    }
+
+    private sealed class PersonalTraitMovementOwner(NativePersonalTraitMovementEvidence evidence)
+        : INativePersonalTraitMovementAuthority
+    {
+        internal NativePersonalTraitMovementEvidence? Current = evidence;
+        public bool RequiresPersonalTraitMovement(NativeCatalogSnapshot catalog, NativeCombatActivityState actor,
+            string eventId) => true;
+        public NativePersonalTraitMovementEvidence? LoadPersonalTraitMovement(NativeCatalogSnapshot catalog,
+            NativeCombatActivityState actor, NativeMovementSpeedRequest request) => Current;
+        public bool AuthorizesSpeed(NativeCatalogSnapshot catalog, NativeCombatActivityState actor,
+            long revision, NativeMovementSpeedRequest request) => true;
+        public bool Authorizes(NativeEquipmentTimedUseRequest request) => true;
+        public bool Authorizes(NativeEffectTimingOccurrence occurrence, NativeEffectTimingObservation observation) => true;
     }
 
     private sealed class PersonalTraitDamageOwner(NativePersonalTraitDamageEvidence evidence) : INativePersonalTraitDamageAuthority

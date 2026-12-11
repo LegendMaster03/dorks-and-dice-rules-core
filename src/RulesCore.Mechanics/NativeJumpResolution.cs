@@ -229,13 +229,19 @@ public sealed partial class NativeEquipmentQualifications
         var movement = NativeCombatTimedActivity.PlanMovement(catalog, mover, events, effectRevision, r.Movement, authority);
         if (movement.Status != "ready-for-owner-commit" || movement.Envelope is not { } envelope)
             return Fail(movement.Status, movement.Reason ?? "Ordinary jump movement receiving rejected.");
-        var revisions = envelope.Revisions.Concat(new NativeCombatExecutionRevision[] {
+        var revisions = new NativeCombatExecutionRevision[] {
             new("position", geometry.PositionOwnerId, positionRevision, positionRevision + 1),
             new("grapples", grapples.EncounterId, grapples.Revision, grapples.Revision)
-        }).ToList();
+        }.ToList();
         if (r.Pole is { } held)
             revisions.Add(new("equipment-holding", held.Item.HoldingId, held.Item.Revision, held.Item.Revision));
-        envelope = envelope with { Revisions = Array.AsReadOnly(revisions.ToArray()) };
+        var baseKeys = revisions.Select(v => (v.Domain, v.OwnerId)).ToHashSet();
+        var combined = NativeCombatTimedActivity.MergeMovementReads(
+            envelope.Revisions.Where(v => !baseKeys.Contains((v.Domain, v.OwnerId))).Concat(revisions),
+            envelope.Revisions.Where(v => baseKeys.Contains((v.Domain, v.OwnerId))));
+        if (combined is null)
+            return Fail("stale-revision", "Movement dependency conflicts with the jump receiving read set.");
+        envelope = envelope with { Revisions = combined };
         var candidate = new NativeJumpExecutionPlan("ready-for-owner-commit", envelope, movement, automatic, dc,
             AchievableDistanceFeet: achieved);
         return authority.CanReceiveAtomically(catalog, mover, events, grapples, positionRevision,

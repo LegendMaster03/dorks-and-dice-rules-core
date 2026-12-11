@@ -105,6 +105,17 @@ internal static class NativeAcquiredPassiveTraits
         out IReadOnlyList<NativeAcquiredPassiveTrait> possessed)
     {
         possessed = [];
+        if (!TryReadPersonal(catalog, characterId, characterRevision, projection, out var grants))
+            return false;
+        possessed = grants.Where(g => g.Resistance is not null).ToArray();
+        return true;
+    }
+
+    internal static bool TryReadPersonal(NativeCatalogSnapshot catalog,
+        Guid characterId, long characterRevision, NativeCharacterProjection projection,
+        out IReadOnlyList<NativeAcquiredPassiveTrait> possessed)
+    {
+        possessed = [];
         if (characterId == Guid.Empty || characterRevision < 0 ||
             projection is not { Status: "partial" or "resolved" } ||
             projection.RulesetId != catalog.RulesetId || projection.Fingerprint != catalog.Fingerprint)
@@ -116,29 +127,37 @@ internal static class NativeAcquiredPassiveTraits
                 g.TraitId, g.GrantId, "character")) ||
             grants.Select(g => g.GrantId).Distinct(StringComparer.Ordinal).Count() != grants.Count)
             return false;
-        var ids = new List<NativeAcquiredPassiveTrait>();
         foreach (var grant in grants)
         {
-            if (!catalog.TryGetById(grant.TraitId, out var definition) ||
-                !NativeTraitDefinitionCatalog.IsTrait(definition) ||
-                !definition.Definition.TryGetProperty("trait", out var effect) ||
-                !JsonElement.DeepEquals(effect, grant.CompleteEffect))
+            if (!TryDecode(catalog, grant.TraitId, out var effect, out var movement,
+                    out var light, out var resistance) ||
+                grant.CompleteEffect.ValueKind != JsonValueKind.Object ||
+                !JsonElement.DeepEquals(effect, grant.CompleteEffect) ||
+                grant.Movement != movement || grant.Light != light)
                 return false;
-            if (!NativePassiveResistanceTrait.TryReadPoisonResilience(effect, out var resistance, out var against))
+            if (resistance is null)
             {
                 if (grant.Resistance is not null) return false;
-                continue;
             }
-            if (grant.Resistance is not { } term || term.DamageTypeId != resistance.DamageTypeId ||
-                term.Percent != resistance.Percent ||
+            else if (grant.Resistance is not { } term ||
+                term.DamageTypeId != resistance.DamageTypeId || term.Percent != resistance.Percent ||
                 term.SavingThrowAdvantageAgainst is null ||
-                !term.SavingThrowAdvantageAgainst.SequenceEqual(against, StringComparer.Ordinal))
+                !term.SavingThrowAdvantageAgainst.SequenceEqual(resistance.SavingThrowAdvantageAgainst, StringComparer.Ordinal))
                 return false;
-            ids.Add(grant);
         }
-        possessed = ids.AsReadOnly();
+        possessed = grants.ToArray();
         return true;
     }
+
+    internal static bool ValidPersonalReadRevisions(Guid characterId, long revision,
+        IReadOnlyList<NativeCombatExecutionRevision>? revisions) =>
+        revisions is { Count: > 0 and <= 100 } &&
+        revisions.All(v => v is not null && NativeCreatureAdvancement.Id(v.Domain) &&
+            NativeCreatureAdvancement.Id(v.OwnerId) && v.ExpectedRevision >= 0 &&
+            v.CandidateRevision == v.ExpectedRevision) &&
+        revisions.Select(v => (v.Domain, v.OwnerId)).Distinct().Count() == revisions.Count &&
+        revisions.Any(v => v.Domain == "character" && v.OwnerId == characterId.ToString("D") &&
+            v.ExpectedRevision == revision);
 
     // Same rule reader as Origin and creature perception. This is the effect
     // of an owner-selected applicable grant only, not ordinary sight coverage.
