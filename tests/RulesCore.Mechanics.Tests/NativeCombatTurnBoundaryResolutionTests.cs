@@ -11,8 +11,19 @@ public sealed class NativeCombatTurnBoundaryResolutionTests
         INativeCombatBoundaryExecutionAuthority, INativeCombatEventAuthority, INativeConditionOccurrenceAuthority,
         INativeCombatAttackActionCompletionAuthority, INativeCombatTargetExecutionAuthority,
         INativeCombatTimedRollAuthority, INativeContextualAttackAuthority, INativeGroupedCombatDamageAuthority,
-        INativeCriticalAuthority, INativeMovementSpatialAuthority, INativePositionTimedRollAuthority
+        INativeCriticalAuthority, INativeMovementSpatialAuthority, INativePositionTimedRollAuthority,
+        INativeCreatureBreathRechargeAuthority
     {
+        internal IReadOnlyList<NativeCreatureBreathBasis>? RechargeBases { get; set; }
+        internal bool RechargeAllowed { get; set; } = true;
+        internal HashSet<string> ClaimedRecharge { get; } = [];
+        public bool RequiresCreatureBreathRecharge(NativeCatalogSnapshot c, NativeCombatBoundaryExecutionState s,
+            NativeCombatBoundaryExecutionRequest r) => RechargeBases is not null;
+        public IReadOnlyList<NativeCreatureBreathBasis>? LoadCreatureBreathRecharge(NativeCatalogSnapshot c,
+            NativeCombatBoundaryExecutionState s, NativeCombatBoundaryExecutionRequest r) => RechargeBases;
+        public bool AuthorizesCreatureBreathRecharge(NativeCatalogSnapshot c, NativeCombatBoundaryExecutionState s,
+            NativeCombatBoundaryExecutionRequest r, NativeCreatureBreathBasis basis,
+            NativeCreatureBreathRechargeDecision decision) => RechargeAllowed && !ClaimedRecharge.Contains(decision.EventId);
         internal NativePositionAttackGeometry? Geometry { get; set; }
         internal bool ReceivePositionRoll { get; set; } = true;
         public NativePositionAttackGeometry? Load(NativeCatalogSnapshot c, NativePositionAttackRequest r) => Geometry;
@@ -845,6 +856,69 @@ public sealed class NativeCombatTurnBoundaryResolutionTests
         // the save neither pays an activity nor independently applies damage.
         Assert.False(actor.Budget.OnTurn);
         Assert.True(actor.Budget.ReactionAvailable);
+    }
+
+
+    [Theory]
+    [InlineData(4, 0)]
+    [InlineData(5, 1)]
+    [InlineData(6, 1)]
+    public void ExpendedCreatureBreathRechargesOnlyAtActualOriginalStart(int roll, int expected)
+    {
+        using var f = new NativeCreatureBreathFixture();
+        var c = f.Catalog;
+        var a = NativeCombatActivityResolution.Initialize("encounter", "actor", NativeActionBudgetExperiment.Independent).State!;
+        var ready = NativeReadyResolution.Initialize("encounter", "actor").State!;
+        var delay = NativeDelayResolution.Initialize("encounter", "actor").State!;
+        var events = NativeCombatEventResolution.Initialize("encounter").State!;
+        var magic = new NativeMagicLifecycleSnapshot(c.RulesetId, c.Fingerprint, "magic", 2, 1, [], [], []);
+        var state = new NativeCombatBoundaryExecutionState(a, ready, delay, events, magic);
+        var boundary = new NativeEffectBoundary("actor", "original-turn", NativeEffectBoundaryPhase.Start);
+        var command = Command(a, ready, delay, boundary, "start");
+        var basis = f.Basis(0);
+        var owner = new Authority { RechargeBases = [basis] };
+        var decision = new NativeCreatureBreathRechargeDecision(basis.TraitId, "actual-recharge-roll", roll);
+        var request = new NativeCombatBoundaryExecutionRequest(c.RulesetId, c.Fingerprint,
+            NativeDelayInitiativeMode.Standard, "schedule", 3, events.Revision, "effects", 4, magic.Revision,
+            command, BreathRecharge: new(boundary.OccurrenceId, [decision]));
+        NativeCombatBoundaryExecutionPlan Plan(NativeCombatBoundaryExecutionRequest r, Authority? authority = null) =>
+            NativeCombatBoundaryExecution.Plan(c, state, 3, 4, r, authority ?? owner);
+        Assert.Equal("recharge-evidence-required", Plan(request with { BreathRecharge = null }).Status);
+        Assert.Equal("recharge-evidence-required", Plan(request with {
+            BreathRecharge = request.BreathRecharge! with { Decisions = [decision with { Roll = 7 }] } }).Status);
+        Assert.Equal("recharge-evidence-required", Plan(request with {
+            BreathRecharge = request.BreathRecharge! with { Decisions = [] } }).Status);
+        owner.RechargeBases = [f.Basis(1)];
+        Assert.Equal("recharge-evidence-required", Plan(request).Status);
+        var full = Plan(request with { BreathRecharge = request.BreathRecharge! with { Decisions = [] } });
+        Assert.Equal("ready-for-owner-commit", full.Status);
+        Assert.Empty(full.BreathRechargeOutcomes!);
+        owner.RechargeBases = [basis];
+        owner.RechargeAllowed = false;
+        Assert.Equal("unauthorized", Plan(request).Status);
+        owner.RechargeAllowed = true;
+        var blocked = Plan(request, new Authority(receive: false) { RechargeBases = [basis] });
+        Assert.Equal("owner-transaction-unavailable", blocked.Status);
+        Assert.Null(blocked.BreathRechargeOutcomes);
+        var result = Plan(request);
+        Assert.True(result.Status == "ready-for-owner-commit", result.Status + ": " + result.Reason);
+        var outcome = Assert.Single(result.BreathRechargeOutcomes!);
+        Assert.Equal(expected, outcome.Change.Current);
+        Assert.Equal(0, outcome.Before.Current);
+        Assert.Contains(decision.EventId, result.Envelope!.NewReceiptIds);
+        Assert.Contains(new NativeCombatExecutionRevision("resource", basis.ResourceOwnerId, 8, 8 + expected),
+            result.Envelope.Revisions);
+        Assert.Contains(new NativeCombatExecutionRevision("creature-state", basis.CreatureOccurrenceId, 7, 7),
+            result.Envelope.Revisions);
+        owner.ClaimedRecharge.Add(decision.EventId);
+        Assert.Equal("unauthorized", Plan(request).Status);
+        // The same receiving adapter is called by the actual scheduler at
+        // Delay's destination. Its due set must not manufacture a second roll.
+        var destination = request with { Boundary = command with { DelayOperation = NativeDelayOperation.DestinationStart } };
+        Assert.Equal("recharge-evidence-required",
+            NativeCreatureBreathRechargeReceiving.Receive(c, state, destination, owner).Status);
+        Assert.Equal("resolved", NativeCreatureBreathRechargeReceiving.Receive(c, state,
+            destination with { BreathRecharge = destination.BreathRecharge! with { Decisions = [] } }, owner).Status);
     }
 
 }

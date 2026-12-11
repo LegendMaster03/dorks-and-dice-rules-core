@@ -13,8 +13,18 @@ public sealed class NativeCombatCompletionATests
         INativeGroupedCombatDamageAuthority, INativeContextualAttackAuthority,
         INativeCombatDefeatAuthority, INativeCombatRecoveryAuthority, INativeDirectZeroAuthority, INativeDmDefeatAuthority,
         INativeCoupDeGraceHealthExecutionAuthority, INativeBreathWeaponActivationAuthority,
-        INativeBreathWeaponDeliveryAuthority, INativeBreathWeaponCompletionAuthority
+        INativeBreathWeaponDeliveryAuthority, INativeBreathWeaponCompletionAuthority,
+        INativeCreatureBreathActivationAuthority
     {
+        public NativeCreatureBreathBasis? CreatureBreath { get; set; }
+        public NativeCreatureBreathBasis? LoadCreatureBreath(NativeCatalogSnapshot catalog, NativeCombatActivityState actor,
+            NativeCombatEventState events, NativeBreathWeaponActivationRequest request) => CreatureBreath;
+        public bool AuthorizesCreatureBreathActivation(NativeCatalogSnapshot catalog, NativeCombatActivityState actor,
+            NativeCombatEventState events, NativeBreathWeaponActivationRequest request, NativeCreatureBreathBasis basis,
+            NativeCreatureBreathTerms terms) => basis == CreatureBreath;
+        public bool CanReceiveCreatureBreathActivationAtomically(NativeCatalogSnapshot catalog, NativeCombatActivityState actor,
+            NativeCombatEventState events, NativeBreathWeaponActivationRequest request, NativeBreathWeaponActivationPlan candidate) =>
+            AllowCommit && candidate.Commitment!.Envelope.NewReceiptIds.All(id => !Claimed.Contains(id));
         public NativeBreathWeaponBasis? BreathBasis { get; set; }
         public NativeOriginProfile? VerifiedOrigin { get; set; }
         public NativeBreathWeaponCommitment? PaidBreath { get; set; }
@@ -1150,4 +1160,150 @@ public sealed class NativeCombatCompletionATests
         Assert.Equal(proficiency - 1, paid.Resource!.Current);
     }
 
+
+    [Fact]
+    public void IndependentCreatureBreathUsesOwnActionAndSameOrdinaryAreaReceiving()
+    {
+        using var f = new NativeCreatureBreathFixture();
+        var c = f.Catalog;
+        var basis = f.Basis();
+        var owner = new Authority { CreatureBreath = basis };
+        var a = NativeCombatActivityResolution.Initialize("encounter", "attacker", NativeActionBudgetExperiment.Independent).State!;
+        a = NativeCombatActivityResolution.Plan(a, new("start", a.Revision, "encounter", a.ActorId,
+            "turn", "initiative", NativeCombatActivityKind.StartTurn), owner).State!;
+        var t = NativeCombatActivityResolution.Initialize("encounter", "target", NativeActionBudgetExperiment.Independent).State!;
+        var e = NativeCombatEventResolution.Initialize("encounter").State!;
+        e = NativeCombatEventResolution.Plan(e, new("open-dragon-breath", e.Revision, "encounter",
+            NativeCombatEventOperation.Open, "dragon-breath", Opening: new("dragon-breath", a.ActorId,
+                basis.TraitId, NativeCombatEventKind.Activity, "breath-opening")), owner).State!;
+        var r = new NativeBreathWeaponActivationRequest(
+            new("dragon-breath", a.Revision, "encounter", a.ActorId, a.TurnId, basis.TraitId,
+                NativeCombatActivityKind.Action, NativeCombatPayment.PrimaryAction),
+            new("pay-dragon-breath", e.Revision, "encounter", NativeCombatEventOperation.Provisional,
+                "dragon-breath", EvidenceId: "breath-payment"));
+        NativeBreathWeaponActivationPlan Activate() => NativeCreatureBreathExecution.PlanActivation(c, a, e, r, owner);
+        owner.CreatureBreath = basis with { Resource = basis.Resource with { Current = 0 } };
+        Assert.Equal("insufficient-resource", Activate().Status);
+        owner.CreatureBreath = basis with { TraitId = "trait.not-granted" };
+        Assert.Null(Activate().Commitment);
+        owner.CreatureBreath = basis with { Resource = basis.Resource with { Recovery = "long-rest" } };
+        Assert.Null(Activate().Commitment);
+        owner.CreatureBreath = basis with { ReadRevisions = [] };
+        Assert.Null(Activate().Commitment);
+        owner.CreatureBreath = basis;
+        owner.AllowCommit = false;
+        Assert.Null(Activate().Activity);
+        owner.AllowCommit = true;
+        var paid = Activate();
+        Assert.True(paid.Status == "ready-for-owner-commit", paid.Status + ": " + paid.Reason);
+        Assert.False(paid.Activity!.PrimaryActionAvailable);
+        Assert.Empty(paid.Activity.AttackSequences);
+        Assert.True(a.PrimaryActionAvailable);
+        Assert.Equal(0, paid.Resource!.Current);
+        Assert.Equal(1, NativeResourceResolution.Recover(basis.Resource, 0, NativeRecoveryEvent.ShortRest).Current);
+        Assert.Equal(1, NativeResourceResolution.Recover(basis.Resource, 0, NativeRecoveryEvent.LongRest).Current);
+        var commitment = paid.Commitment!;
+        Assert.Equal(basis.DefinitionId, commitment.CreatureDefinitionId);
+        Assert.Equal(new NativeBreathArea("cone", 60, null), commitment.Profile.Area);
+        Assert.Equal(new NativeSaveDamageProfile("dexterity", 21, "fire", 17, 6), commitment.Profile.Damage);
+        owner.PaidBreath = commitment;
+        owner.Claimed.UnionWith(commitment.Envelope.NewReceiptIds);
+        Assert.Null(Activate().Commitment);
+        e = NativeCombatEventResolution.Plan(paid.Events!, new("open-target", paid.Events!.Revision, "encounter",
+            NativeCombatEventOperation.Open, "delivery", Opening: new("delivery", a.ActorId, basis.TraitId,
+                NativeCombatEventKind.Activity, "delivery-opening", ParentId: "dragon-breath",
+                Timing: NativeCombatEventPhase.During)), owner).State!;
+        e = NativeCombatEventResolution.Plan(e, new("target-roll", e.Revision, "encounter",
+            NativeCombatEventOperation.Provisional, "delivery", EvidenceId: "target-roll-evidence"), owner).State!;
+        var hp = new NativeHealthState("hp-owner", 5, 100, 100, null, false, false, []);
+        var magic = new NativeMagicLifecycleSnapshot(c.RulesetId, c.Fingerprint, "magic", 2, 1, [], [], []);
+        var conditions = new NativeConditionOccurrenceSnapshot("encounter", c.RulesetId, c.Fingerprint, 0, []);
+        var grapples = NativeGrappleResolution.Initialize("encounter");
+        var state = new NativeCombatHealthExecutionState(hp, magic, conditions, grapples, e, [paid.Activity!, t]);
+        var mapping = new NativeCombatTargetContext(c.RulesetId, c.Fingerprint, "encounter", "roster", 4,
+            new("attacker", "combatant-model.complex", "size.medium"),
+            new("target", "combatant-model.standard", "size.medium"),
+            new("target", "target", NativeCombatTargetKind.Creature, NativeCombatDamageReceiverKind.OrdinaryHealth,
+                hp.OwnerId, hp.Revision));
+        var save = new NativeVerifiedSavingThrowRequest("encounter", "dragon-save", "target", basis.TraitId,
+            c.RulesetId, c.Fingerprint, "dexterity", 21,
+            new("dexterity", 0, 0, false, NativeProficiencyPlaytest.PolicyId, [new("earned", 4)]),
+            20, null, false, []);
+        var damage = new NativeVerifiedDamageRequest("encounter", "delivery", basis.TraitId, "target", hp.OwnerId,
+            hp.Revision, c.RulesetId, c.Fingerprint, NativeDamageOriginKind.Other, 51,
+            DamageGroups: [new("fire", [51])]);
+        var health = new NativeCombatHealthExecutionRequest(
+            new("settle-delivery", e.Revision, "encounter", NativeCombatEventOperation.Resolve, "delivery",
+                EvidenceId: "settled-delivery", Outcome: NativeCombatEventOutcome.Completed),
+            magic.ScopeId, magic.Revision, conditions.Revision, grapples.Revision,
+            Damage: new(damage, magic.ScopeId, magic.Revision, []));
+        var delivery = new NativeBreathWeaponDelivery(commitment, [new("target", "delivery", "dragon-save")]);
+        owner.VerifiedDelivery = delivery;
+        owner.BreathReads = [new("target-mapping", "roster", 4, 4), new("creature-state", "individual-dragon", 7, 7)];
+        var request = new NativeBreathWeaponTargetRequest(delivery, mapping, 4, save,
+            Enumerable.Repeat(3, 17).ToArray(), health);
+        var result = NativeBreathWeaponExecution.PlanTarget(c, state, request, owner);
+        Assert.True(result.Status == "ready-for-owner-commit", result.Status + ": " + result.Reason);
+        Assert.Equal(51, result.Ordinary!.GroupedMitigation!.FinalDamage);
+        Assert.Equal(49, result.Ordinary.Health!.CurrentHitPoints);
+        Assert.False(result.Ordinary.DamageTriggers!.SuccessfulHit);
+        Assert.Contains("dragon-save", result.Ordinary.Envelope!.NewReceiptIds);
+        Assert.DoesNotContain("dragon-breath", result.Ordinary.Envelope.NewReceiptIds);
+        owner.Claimed.UnionWith(result.Ordinary.Envelope.NewReceiptIds);
+        Assert.Null(NativeBreathWeaponExecution.PlanTarget(c, state, request, owner).Ordinary);
+        var close = new NativeCombatEventCommand("close-target", result.Ordinary.Events!.Revision, "encounter",
+            NativeCombatEventOperation.Close, "delivery", EvidenceId: "target-closed");
+        var closed = NativeCombatEventResolution.Plan(result.Ordinary.Events, close, owner);
+        Assert.Equal("resolved", closed.Status);
+        owner.Claimed.Add(close.CommandId);
+        e = NativeCombatEventResolution.Plan(closed.State!, new("resume-breath", closed.State!.Revision,
+            "encounter", NativeCombatEventOperation.Reevaluate, "dragon-breath",
+            EvidenceId: "breath-reevaluation", Reevaluation: NativeCombatReevaluation.Continue), owner).State!;
+        var history = new NativeCombatConstituentHistory(["delivery"], NativeCombatConstituentDisposition.Completed,
+            "settled-delivery", "delivery", closed.ClosedEvent!, close.CommandId);
+        var completion = new NativeBreathWeaponCompletionRequest(delivery, new(a.ActorId, basis.TraitId,
+            ["delivery"], [history], new("resolve-breath", e.Revision, "encounter",
+                NativeCombatEventOperation.Resolve, "dragon-breath", EvidenceId: "breath-resolved",
+                Outcome: NativeCombatEventOutcome.Completed)));
+        var complete = NativeBreathWeaponExecution.PlanCompletion(c, e, completion, owner);
+        Assert.True(complete.Status == "ready-for-owner-commit", complete.Status + ": " + complete.Reason);
+        Assert.Equal(NativeCombatEventPhase.After, complete.Events!.Stack[^1].Phase);
+    }
+
+}
+
+// Deliberately synthetic native source matching the retained SRD52 reference
+// terms. This is not a production creature or authorization to convert one.
+internal sealed class NativeCreatureBreathFixture : IDisposable
+{
+    private readonly string root = Path.Combine(Path.GetTempPath(), "creature-breath-" + Guid.NewGuid().ToString("N"));
+    internal const string Trait = "trait.fixture-fire-breath";
+    internal const string Definition = "monster.fixture-dragon";
+    internal NativeCatalogSnapshot Catalog { get; }
+    internal NativeCreatureBreathFixture()
+    {
+        var pkg = Path.Combine(root, "first-party-001");
+        Directory.CreateDirectory(Path.Combine(pkg, "native"));
+        File.WriteAllText(Path.Combine(pkg, "manifest.json"),
+            """{"id":"first-party-001","kind":"ruleset-package","schemaVersion":1,"nativeRoot":"native/","runtimeContentRoot":"native/","workingRoot":"working/"}""");
+        File.WriteAllText(Path.Combine(pkg, "native", "trait.json"),
+            """
+            {"id":"trait.fixture-fire-breath","name":"Fixture Fire Breath","kind":"trait",
+             "trait":{"id":"fixture-fire-breath","areaDamage":{"activation":"action",
+             "area":{"shape":"cone","lengthFeet":60},"damage":{"saveId":"dexterity","dc":21,
+             "damageTypeId":"fire","diceCount":17,"dieFaces":6},"resourceId":"fire-breath-use","rechargeMinimum":5}}}
+            """);
+        File.WriteAllText(Path.Combine(pkg, "native", "monster.json"),
+            """
+            {"id":"monster.fixture-dragon","name":"Fixture Dragon","kind":"monster",
+             "traitGrants":[{"traitId":"trait.fixture-fire-breath"}],
+             "definition":{"resources":[{"id":"fire-breath-use","maximum":1,"recovery":"short-or-long-rest"}]}}
+            """);
+        Catalog = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(root, "first-party-001"));
+    }
+    internal NativeCreatureBreathBasis Basis(int current = 1) =>
+        new("individual-dragon", Definition, 7, Trait, "dragon-resources", 8,
+            new("fire-breath-use", 1, current, "short-or-long-rest"),
+            [new("creature-state", "individual-dragon", 7, 7)]);
+    public void Dispose() => Directory.Delete(root, true);
 }

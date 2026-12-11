@@ -19,7 +19,8 @@ public sealed record NativeBreathWeaponActivationRequest(NativeCombatActivityCom
     NativeCombatEventCommand Checkpoint);
 
 public sealed record NativeBreathWeaponCommitment(NativeBreathWeaponActivationRequest Activation,
-    NativeBreathWeaponProfile Profile, NativeCombatExecutionEnvelope Envelope);
+    NativeBreathWeaponProfile Profile, NativeCombatExecutionEnvelope Envelope,
+    string? CreatureDefinitionId = null);
 public sealed record NativeBreathWeaponActivationPlan(string Status,
     NativeCombatActivityState? Activity = null, NativeCombatEventState? Events = null,
     NativeResourceChange? Resource = null, NativeBreathWeaponCommitment? Commitment = null,
@@ -179,18 +180,38 @@ public static class NativeBreathWeaponExecution
             !NativeAcquiredPassiveTraits.ValidPersonalReadRevisions(basis.CharacterId, basis.CharacterRevision, basis.ReadRevisions) ||
             !authority.AuthorizesBreathWeaponActivation(catalog, actor, events, request, basis, profile))
             return Fail("unauthorized", "Exact applicable canonical trait, current statistics and verified use pool required.");
+        var candidate = StageActivation(catalog, actor, events, request, profile, resource,
+            basis.ResourceOwnerId, basis.ResourceRevision, basis.ReadRevisions, authority, authority);
+        if (candidate.Status != "ready-for-owner-commit") return candidate;
+        return authority.CanReceiveBreathWeaponActivationAtomically(catalog, actor, events, request, candidate)
+            ? candidate : Fail("owner-transaction-unavailable", "Attack slot, use and activation receipt must commit together.");
+    }
+
+    // Shared payment composition; the source-specific adapters establish
+    // the actual acquired profile, eligibility and payment kind first.
+    internal static NativeBreathWeaponActivationPlan StageActivation(NativeCatalogSnapshot catalog,
+        NativeCombatActivityState actor, NativeCombatEventState events, NativeBreathWeaponActivationRequest request,
+        NativeBreathWeaponProfile profile, NativeResource resource, string resourceOwnerId, long resourceRevision,
+        IReadOnlyList<NativeCombatExecutionRevision> reads, INativeCombatActivityAuthority activityAuthority,
+        INativeCombatEventAuthority eventAuthority, string? creatureDefinitionId = null)
+    {
+        NativeBreathWeaponActivationPlan Fail(string status, string reason) => new(status, Reason: reason);
+        var payment = request.Payment;
+        var cp = request.Checkpoint;
+        if (resource.Current is not int balance)
+            return Fail("invalid-input", "Actual current resource balance required.");
         var spend = NativeResourceResolution.Spend(resource, balance, 1);
         if (spend.Status != "resolved") return Fail(spend.Status, "Breath Weapon use unavailable.");
-        var paid = NativeCombatCommitmentResolution.Plan(actor, events, payment, cp, authority, authority);
+        var paid = NativeCombatCommitmentResolution.Plan(actor, events, payment, cp, activityAuthority, eventAuthority);
         if (paid.Status != "resolved" || paid.Activity is not { } next || paid.Events is not { } advanced)
-            return Fail(paid.Status, paid.Reason ?? "Attack replacement rejected.");
+            return Fail(paid.Status, paid.Reason ?? "Activity payment rejected.");
         var revisions = new List<NativeCombatExecutionRevision>
         {
             new("activity", actor.ActorId, actor.Revision, next.Revision),
             new("events", events.EncounterId, events.Revision, advanced.Revision),
-            new("resource", basis.ResourceOwnerId, basis.ResourceRevision, basis.ResourceRevision + 1)
+            new("resource", resourceOwnerId, resourceRevision, resourceRevision + 1)
         };
-        foreach (var read in basis.ReadRevisions.Concat(paid.AttackCapacityReadRevisions ?? []))
+        foreach (var read in reads.Concat(paid.AttackCapacityReadRevisions ?? []))
         {
             var existing = revisions.SingleOrDefault(v => v.Domain == read.Domain && v.OwnerId == read.OwnerId);
             if (read.ExpectedRevision != read.CandidateRevision ||
@@ -203,10 +224,8 @@ public static class NativeBreathWeaponExecution
             payment.EventId, cp.CommandId,
             Array.AsReadOnly(new[] { payment.EventId, cp.CommandId, cp.EvidenceId! }),
             Array.AsReadOnly(revisions.ToArray()));
-        var candidate = new NativeBreathWeaponActivationPlan("ready-for-owner-commit", next, advanced,
-            spend, new(request, profile, envelope));
-        return authority.CanReceiveBreathWeaponActivationAtomically(catalog, actor, events, request, candidate)
-            ? candidate : Fail("owner-transaction-unavailable", "Attack slot, use and activation receipt must commit together.");
+        return new("ready-for-owner-commit", next, advanced, spend,
+            new(request, profile, envelope, creatureDefinitionId));
     }
 
     private static bool ValidDelivery(NativeCatalogSnapshot catalog, NativeCombatEventState events,
@@ -215,9 +234,12 @@ public static class NativeBreathWeaponExecution
         if (delivery is not { Commitment: { } commitment, Targets: { Count: > 0 and <= 100 } targets } ||
             commitment.Profile is not { } profile || !NativeSaveDamageReceiving.Valid(profile.Damage) ||
             commitment.Envelope is not { } envelope ||
-            commitment.Activation is not { Payment: { Kind: NativeCombatActivityKind.ReplaceAttack,
-                Payment: NativeCombatPayment.AttackSlot } payment,
+            commitment.Activation is not { Payment: { } payment,
                 Checkpoint: { Operation: NativeCombatEventOperation.Provisional } activation } ||
+            (commitment.CreatureDefinitionId is null
+                ? payment.Kind != NativeCombatActivityKind.ReplaceAttack || payment.Payment != NativeCombatPayment.AttackSlot
+                : !Id(commitment.CreatureDefinitionId) || payment.Kind != NativeCombatActivityKind.Action ||
+                    payment.Payment != NativeCombatPayment.PrimaryAction) ||
             envelope.RulesetId != catalog.RulesetId || envelope.Fingerprint != catalog.Fingerprint ||
             envelope.EncounterId != events.EncounterId || envelope.ActorId != payment.ActorId ||
             envelope.SourceId != profile.GrantId || envelope.SourceId != payment.SourceId ||
