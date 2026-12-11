@@ -20,6 +20,11 @@
     "name": "Hamstring",
     "kind": "trait",
     "traitCategory": "equipment-mastery",
+    "speedEffect": {
+      "operation": "multiply",
+      "value": 0.5,
+      "stacking": "once-same-trait"
+    },
     "description": "Replace one attack. Ordinary damage; damaging hit halves target Speed until wielder's next turn start. No multiplicative stacking with itself.",
     "status": "approved-design; execution-pending"
   },
@@ -84,6 +89,11 @@
     "name": "Slow",
     "kind": "trait",
     "traitCategory": "equipment-mastery",
+    "speedEffect": {
+      "operation": "subtract",
+      "value": 10,
+      "stacking": "strongest-same-trait"
+    },
     "description": "Damaging hit reduces target Speed by 10 ft, floor zero, until wielder's next turn starts; strongest applicable Slow rather than additive occurrences.",
     "status": "approved-design; execution-pending"
   },

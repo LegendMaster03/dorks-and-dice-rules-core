@@ -177,7 +177,7 @@ internal static class NativeCombatTimedActivity
         else
         {
             // Existing callers retain the verified pre-equipment input.
-            speed = NativeEquipmentTimedUse.Plan(observation, authority);
+            speed = NativeEquipmentTimedUse.Plan(observation, authority, catalog);
             if (speed.Status != "resolved" || speed.Speed is not decimal legacySpeed)
                 return Fail(speed.Status, speed.Reason ?? "Effective movement Speed unresolved.");
             effectiveSpeed = legacySpeed;

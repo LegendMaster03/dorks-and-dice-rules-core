@@ -60,6 +60,26 @@ public sealed class NativeMovementSpeedResolutionTests
         Assert.Equal(15m, result.EffectiveSpeed);
         Assert.Empty(result.Timed.ConsumedOccurrenceIds!);
         Assert.Equal(12m, Plan(r with { Adjustments = [add, factor, cap] }).EffectiveSpeed);
+        // A second source of the same already-active canonical trait does
+        // not stack with equipment. Existing timing/receipt ownership is retained.
+        var otherSlow = new NativeMovementSpeedTraitOccurrence(NativeMovementSpeedTrait.Slow,
+            "fixture.effect-source", "other-slow");
+        var otherHalf = new NativeMovementSpeedTraitOccurrence(NativeMovementSpeedTrait.Hamstring,
+            "fixture.effect-source", "other-half");
+        var shared = Plan(r with { TraitSpeedEffects = [otherSlow, otherHalf] });
+        Assert.Equal("resolved", shared.Status);
+        Assert.Equal(result.EffectiveSpeed, shared.EffectiveSpeed);
+        Assert.Empty(shared.Timed!.ConsumedOccurrenceIds!);
+        var noEquipment = Plan(r with { Scope = scope with { Effects = [] },
+            TraitSpeedEffects = [otherSlow, otherHalf] });
+        Assert.Equal(result.EffectiveSpeed, noEquipment.EffectiveSpeed);
+        Assert.Equal("invalid-input", Plan(r with { TraitSpeedEffects = [otherSlow, otherSlow] }).Status);
+        Assert.Equal("invalid-input", Plan(r with { TraitSpeedEffects = [otherSlow with
+            { OccurrenceId = "slow" }] }).Status);
+        Assert.Equal("unsupported", Plan(r with { TraitSpeedEffects = [otherSlow with
+            { TraitId = "trait.equipment.cleave" }] }).Status);
+        Assert.Equal("unauthorized", Plan(r with { TraitSpeedEffects = [otherSlow] },
+            new Authority(false)).Status);
         Assert.Equal(0m, Plan(r with { EffectiveConditionIds = ["condition.grappled", "condition.blinded"] }).EffectiveSpeed);
         Assert.Equal(7.5m, Plan(r with { EffectiveConditionIds = ["condition.blinded", "condition.exhaustion"],
             ExhaustionLevel = 2 }).EffectiveSpeed);

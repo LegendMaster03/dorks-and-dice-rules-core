@@ -299,6 +299,9 @@ public sealed partial class NativeEquipmentQualifications
         var staged = StageTechniqueOutcome(r.Commitment.Technique!, context);
         if (staged.Status != "staged" || staged.Use is not { } use)
             return Fail(staged.Status, "Technique outcome rejected.");
+        if (child.TraitId == NativeMovementSpeedTrait.Hamstring &&
+            !NativeMovementSpeedTrait.TryRead(catalog, child.TraitId, out _))
+            return Fail("mastery-effect-unresolved", "Current canonical Speed effect required.");
         var effect = child.TraitId == "trait.equipment.hamstring"
             ? NativeEquipmentMasteryEffect.HalfSpeed : NativeEquipmentMasteryEffect.PreventReactions;
         if (staged.Effect != (effect == NativeEquipmentMasteryEffect.HalfSpeed
@@ -471,7 +474,8 @@ internal static class NativeEquipmentTimedUse
 {
     private static bool Id(string? s) => !string.IsNullOrWhiteSpace(s) && s.Length <= 160;
     internal static NativeEquipmentTimedUsePlan Plan(NativeEquipmentTimedUseRequest request,
-        INativeEquipmentTimedUseAuthority authority)
+        INativeEquipmentTimedUseAuthority authority, NativeCatalogSnapshot? catalog = null,
+        IReadOnlyList<NativeMovementSpeedTraitComponent>? verifiedOtherSpeedComponents = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(authority);
@@ -497,8 +501,10 @@ internal static class NativeEquipmentTimedUse
         var consumed = new List<string>();
         var expired = new List<string>();
         bool advantage = false, disadvantage = false;
-        int slow = 0;
-        bool halfSpeed = false, reactionsPrevented = false, movementPrevented = false;
+        var speedComponents = (verifiedOtherSpeedComponents ?? []).ToList();
+        if (r.Kind != NativeEquipmentTimedUseKind.Speed && speedComponents.Count != 0)
+            return Fail("invalid-input", "Speed components require a Speed observation.");
+        bool reactionsPrevented = false, movementPrevented = false;
         foreach (var item in r.Effects)
         {
             var o = item.Occurrence;
@@ -549,10 +555,13 @@ internal static class NativeEquipmentTimedUse
             }
             if (timing.Status != "retain")
                 return Fail(timing.Status, timing.Reason ?? "Mastery timing unresolved.");
-            if (o.Effect == NativeEquipmentMasteryEffect.SpeedReduction && r.Kind == NativeEquipmentTimedUseKind.Speed)
-                slow = Math.Max(slow, o.Magnitude!.Value);
-            else if (o.Effect == NativeEquipmentMasteryEffect.HalfSpeed && r.Kind == NativeEquipmentTimedUseKind.Speed)
-                halfSpeed = true;
+            if (r.Kind == NativeEquipmentTimedUseKind.Speed &&
+                o.Effect is NativeEquipmentMasteryEffect.SpeedReduction or NativeEquipmentMasteryEffect.HalfSpeed)
+            {
+                if (!NativeMovementSpeedTrait.TryRead(catalog, use.TraitId, out var component))
+                    return Fail("mastery-effect-unresolved", "Current canonical Speed effect required.");
+                speedComponents.Add(component);
+            }
             else if (o.Effect == NativeEquipmentMasteryEffect.PreventReactions && r.Kind == NativeEquipmentTimedUseKind.Reaction)
                 reactionsPrevented = true;
             else if (o.Effect == NativeEquipmentMasteryEffect.PreventVoluntaryMovement && r.Kind == NativeEquipmentTimedUseKind.VoluntaryMovement)
@@ -576,9 +585,9 @@ internal static class NativeEquipmentTimedUse
                 consumed.Add(t.Id);
             }
         }
-        // Apply the strongest additive Slow before the single Hamstring multiplier.
+        // The shared component receiver preserves subtraction before multiplication.
         return new("resolved", advantage, disadvantage,
-            r.ApplicableSpeed is decimal speed ? Math.Max(0m, speed - slow) / (halfSpeed ? 2m : 1m) : null,
+            r.ApplicableSpeed is decimal speed ? NativeMovementSpeedTrait.Apply(speed, speedComponents) : null,
             Array.AsReadOnly(consumed.ToArray()), Array.AsReadOnly(expired.ToArray()),
             ReactionsPrevented: reactionsPrevented, VoluntaryMovementPrevented: movementPrevented);
     }

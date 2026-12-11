@@ -152,7 +152,9 @@ public sealed partial class NativeEquipmentQualifications
                 return Stage(NativeEquipmentMasteryEffect.DisarmContest, context.TargetId,
                     targetItem: context.EligibleHeldTargetItemId);
             case "slow" when damaging:
-                return Stage(NativeEquipmentMasteryEffect.SpeedReduction, context.TargetId, 10,
+                if (!NativeMovementSpeedTrait.TryRead(catalog, traitId, out var speedEffect))
+                    return Fail("mastery-effect-unresolved");
+                return Stage(NativeEquipmentMasteryEffect.SpeedReduction, context.TargetId, (int)speedEffect.Value,
                     deadline: NativeEquipmentMasteryDeadline.WielderNextStart);
             case "sap" when damaging:
                 return Stage(NativeEquipmentMasteryEffect.NextAttackDisadvantage, context.TargetId,

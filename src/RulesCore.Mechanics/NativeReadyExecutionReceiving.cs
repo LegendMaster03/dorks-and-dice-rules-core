@@ -172,7 +172,7 @@ internal static class NativeReadyExecutionReceiving
         if (prepared.Kind == NativeReadyActivityKind.Movement)
         {
             var speed = NativeEquipmentTimedUse.Plan(observation with { Kind = NativeEquipmentTimedUseKind.Speed,
-                ApplicableSpeed = r.UnmodifiedSpeed }, authority);
+                ApplicableSpeed = r.UnmodifiedSpeed }, authority, catalog);
             var guard = NativeEquipmentTimedUse.Plan(observation with { Kind = NativeEquipmentTimedUseKind.VoluntaryMovement }, authority);
             if (speed.Status != "resolved") return Fail(speed.Status, speed.Reason ?? "Speed unresolved.");
             if (guard.Status != "resolved") return Fail(guard.Status, guard.Reason ?? "Movement restriction unresolved.");

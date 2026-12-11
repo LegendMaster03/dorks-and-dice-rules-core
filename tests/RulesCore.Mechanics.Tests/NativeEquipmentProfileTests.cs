@@ -2192,7 +2192,7 @@ public sealed class NativeEquipmentProfileTests
               {"id":"item.mixed","name":"Mixed","kind":"item","equipmentTypeId":"equipment.weapon.mixed"},
               {"id":"trait.equipment.battery-strike","name":"battery-strike","kind":"trait","traitCategory":"equipment-mastery"},
               {"id":"trait.equipment.flurry","name":"flurry","kind":"trait","traitCategory":"equipment-mastery"},
-              {"id":"trait.equipment.hamstring","name":"hamstring","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.hamstring","name":"hamstring","kind":"trait","traitCategory":"equipment-mastery","speedEffect":{"operation":"multiply","value":0.5,"stacking":"once-same-trait"}},
               {"id":"trait.equipment.reeling-blow","name":"reeling-blow","kind":"trait","traitCategory":"equipment-mastery"},
               {"id":"trait.equipment.skewer","name":"skewer","kind":"trait","traitCategory":"equipment-mastery"},
               {"id":"trait.equipment.cleave","name":"cleave","kind":"trait","traitCategory":"equipment-mastery"},
@@ -2217,7 +2217,7 @@ public sealed class NativeEquipmentProfileTests
               {"id":"feature.shield-training","name":"Shield Training","kind":"feature","equipmentTrainingGrants":{"fixed":[{"id":"all","targetId":"equipment.group.shield.all","minimumLevel":2}]}},
               {"id":"feature.shield-proficiency","name":"Shield Proficiency","kind":"feature","equipmentTrainingGrants":{"fixed":[{"id":"all","targetId":"equipment.group.shield.all","minimumLevel":1}]}},
               {"id":"trait.equipment.rapid-reload","name":"Rapid Reload","kind":"trait"},
-              {"id":"trait.equipment.slow","name":"slow","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.slow","name":"slow","kind":"trait","traitCategory":"equipment-mastery","speedEffect":{"operation":"subtract","value":10,"stacking":"strongest-same-trait"}},
               {"id":"trait.equipment.sap","name":"sap","kind":"trait","traitCategory":"equipment-mastery"},
               {"id":"trait.equipment.vex","name":"vex","kind":"trait","traitCategory":"equipment-mastery"},
               {"id":"trait.equipment.graze","name":"graze","kind":"trait","traitCategory":"equipment-mastery"},
@@ -5052,7 +5052,7 @@ public sealed class NativeEquipmentProfileTests
             name == "hamstring" ? NativeEquipmentTimedUseKind.Speed : NativeEquipmentTimedUseKind.Reaction,
             [Observe(effect, NativeEffectCriterionState.Unsatisfied), Observe(duplicate, NativeEffectCriterionState.Unsatisfied)],
             ApplicableSpeed: name == "hamstring" ? 25 : null);
-        var live = NativeEquipmentTimedUse.Plan(use, authority);
+        var live = NativeEquipmentTimedUse.Plan(use, authority, f.Catalog);
         Assert.Equal("resolved", live.Status);
         Assert.Equal(name == "hamstring" ? 12.5m : (decimal?)null, live.Speed);
         Assert.Equal(name == "reeling-blow", live.ReactionsPrevented);
@@ -5092,11 +5092,12 @@ public sealed class NativeEquipmentProfileTests
         var effects = new[] { slow, slowTwo, sap, vex, concuss };
         var r = new NativeEquipmentTimedUseRequest("encounter", "use", "target", NativeEquipmentTimedUseKind.Speed,
             effects, ApplicableSpeed: 25);
-        var result = NativeEquipmentTimedUse.Plan(r, authority);
+        var result = NativeEquipmentTimedUse.Plan(r, authority, CanonicalEquipmentCatalog());
         Assert.Equal("resolved", result.Status);
         Assert.Equal(15m, result.Speed);
         Assert.Empty(result.ConsumedOccurrenceIds!);
-        Assert.Equal(0m, NativeEquipmentTimedUse.Plan(r with { ApplicableSpeed = 5 }, authority).Speed);
+        Assert.Equal(0m, NativeEquipmentTimedUse.Plan(r with { ApplicableSpeed = 5 }, authority,
+            CanonicalEquipmentCatalog()).Speed);
         var attack = r with { Kind = NativeEquipmentTimedUseKind.Attack, ApplicableSpeed = null, AttackTargetId = "a" };
         result = NativeEquipmentTimedUse.Plan(attack, authority);
         Assert.True(result.Advantage);

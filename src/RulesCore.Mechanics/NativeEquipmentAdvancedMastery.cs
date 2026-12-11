@@ -175,6 +175,8 @@ public sealed partial class NativeEquipmentQualifications
                 kind = NativeEquipmentTechniqueStepKind.TripContest;
                 break;
             case "hamstring" or "reeling-blow" when damage && withinRange && count == 1:
+                if (name == "hamstring" && !NativeMovementSpeedTrait.TryRead(catalog, traitId, out _))
+                    return Fail("mastery-effect-unresolved");
                 break;
             case "skewer" when melee && profile.DamageType == "piercing" && damage && withinReach && count == 1:
                 break;

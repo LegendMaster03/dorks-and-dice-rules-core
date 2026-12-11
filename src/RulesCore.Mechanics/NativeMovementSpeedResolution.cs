@@ -5,7 +5,8 @@ namespace RulesCore.Mechanics;
 
 // Non-equipment adjustments are already selected and scoped by their
 // actual source owners (including their own stacking/exception rules).
-// Slow/Hamstring remain the exclusive responsibility of timed equipment.
+// Timed equipment retains its existing source-specific receiving. Other
+// owner-verified active canonical Speed traits use the same component reducer.
 public enum NativeMovementSpeedOperation { Add, Multiply, Cap }
 public sealed record NativeMovementSpeedAdjustment(string SourceId, string OccurrenceId,
     NativeMovementSpeedOperation Operation, decimal Value);
@@ -13,7 +14,8 @@ public sealed record NativeMovementSpeedRequest(string EncounterId, string Actor
     string MovementModeId, long ExpectedActivityRevision, NativeCombatTimedActivityScope Scope,
     decimal BaseSpeed, IReadOnlyList<NativeMovementSpeedAdjustment> Adjustments,
     IReadOnlyList<string> EffectiveConditionIds, NativeEffectContext? ConditionFacts = null,
-    int? ExhaustionLevel = null);
+    int? ExhaustionLevel = null,
+    IReadOnlyList<NativeMovementSpeedTraitOccurrence>? TraitSpeedEffects = null);
 internal sealed record NativeMovementSpeedPlan(string Status, decimal? EffectiveSpeed = null,
     decimal? BeforeTimedSpeed = null, NativeEquipmentTimedUsePlan? Timed = null, string? Reason = null,
     IReadOnlyList<NativeCombatExecutionRevision>? TraitReadRevisions = null);
@@ -23,6 +25,9 @@ public interface INativeMovementSpeedAuthority : INativeEquipmentTimedUseAuthori
     // occurrence, adjustment, hard cap, condition identity and level,
     // source-relative predicate, live equipment effects and revision. No
     // duplicate condition/mastery modifiers in the ordinary adjustments.
+    // TraitSpeedEffects are complete owner-verified active non-equipment
+    // occurrences, not an assertion of permission to acquire or use mastery.
+    // Verify their identity, duration, applicability and source revisions.
     // The query is a read dependency, not an independent movement grant.
     bool AuthorizesSpeed(NativeCatalogSnapshot catalog, NativeCombatActivityState actor,
         long effectRevision, NativeMovementSpeedRequest request);
@@ -104,6 +109,23 @@ internal static class NativeMovementSpeedResolution
             traitReads = evidence.ReadRevisions.ToArray();
         }
 
+        var otherSpeedComponents = new List<NativeMovementSpeedTraitComponent>();
+        var otherSpeedEffects = r.TraitSpeedEffects ?? [];
+        if (otherSpeedEffects.Count > 100 ||
+            otherSpeedEffects.Any(e => e is null || !Id(e.TraitId) || !Id(e.SourceId) ||
+                !Id(e.OccurrenceId)) ||
+            otherSpeedEffects.Select(e => e.OccurrenceId).Distinct(StringComparer.Ordinal).Count() !=
+                otherSpeedEffects.Count ||
+            otherSpeedEffects.Any(e => scope.Effects.Any(t => t?.Occurrence?.Timing?.Id == e.OccurrenceId)) ||
+            r.Adjustments.Any(a => otherSpeedEffects.Any(e => e.OccurrenceId == a.OccurrenceId)))
+            return Fail("invalid-input", "Distinct canonical active trait occurrences must not duplicate ordinary adjustments or timed effects.");
+        foreach (var effect in otherSpeedEffects)
+        {
+            if (!NativeMovementSpeedTrait.TryRead(catalog, effect.TraitId, out var component))
+                return Fail("unsupported", "The active Speed trait component is not supported by this receiver.");
+            otherSpeedComponents.Add(component);
+        }
+
         var condition = NativeConditionEffects.MovementSpeedFactors(catalog,
             r.EffectiveConditionIds, r.ConditionFacts, r.ExhaustionLevel);
         if (condition.Status != "resolved")
@@ -117,7 +139,8 @@ internal static class NativeMovementSpeedResolution
             decimal beforeTimed = Math.Max(0m, r.BaseSpeed + r.Adjustments.Where(a =>
                 a.Operation == NativeMovementSpeedOperation.Add).Sum(a => a.Value));
             var timed = NativeEquipmentTimedUse.Plan(new(r.EncounterId, r.EventId, r.ActorId,
-                NativeEquipmentTimedUseKind.Speed, scope.Effects, ApplicableSpeed: beforeTimed), authority);
+                NativeEquipmentTimedUseKind.Speed, scope.Effects, ApplicableSpeed: beforeTimed), authority,
+                catalog, otherSpeedComponents);
             if (timed.Status != "resolved" || timed.Speed is not decimal speed ||
                 timed.ConsumedOccurrenceIds is not { Count: 0 } || timed.ExpiredOccurrenceIds is null)
                 return Fail(timed.Status == "resolved" ? "invalid-input" : timed.Status,
