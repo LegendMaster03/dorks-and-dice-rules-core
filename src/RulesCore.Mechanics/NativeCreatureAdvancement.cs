@@ -57,7 +57,8 @@ public sealed record NativeCreatureResolvedAdvancement(string DefinitionId, stri
 public sealed record NativeCreatureAdvancementReadResult(string Status,
     NativeEffectiveCreatureProjection? Creature = null,
     IReadOnlyList<NativeCreatureResolvedAdvancement>? Sources = null, string? Reason = null,
-    IReadOnlyList<NativeCreatureElectiveOpportunityState>? ElectiveOpportunities = null);
+    IReadOnlyList<NativeCreatureElectiveOpportunityState>? ElectiveOpportunities = null,
+    IReadOnlyList<NativeCreatureSynchronizationDependency>? SynchronizationDependencies = null);
 
 /// <summary>Bounded native declaration: each row is the complete authored contribution
 /// at its milestone, not an implicit additive award for every previous row. Omitted
@@ -364,6 +365,8 @@ internal static class NativeCreatureAdvancement
             .Any(g => g.Count() > 1))
             return Fail("Duplicate advancement binding for the same earned source.");
 
+        var synchronization = NativeCreatureSynchronization.Dependencies(catalog, [evidence]);
+        if (synchronization is null) return Fail("Conflicting synchronized source revisions or milestone values.");
         var elective = NativeCreatureElectives.Resolve(catalog, scope, sources, selected.Select(s => s.Source).ToArray());
         if (elective is null) return Fail("Unresolved earned elective opportunity or receipt history.");
         var foundations = new List<NativeCreatureFoundationContribution>();
@@ -477,6 +480,7 @@ internal static class NativeCreatureAdvancement
         effective = effective with { ElectiveOpportunities = elective.Opportunities.Count == 0 ? null : elective.Opportunities };
         return new("partial", effective, Array.AsReadOnly(selected.Select(s => s.Source)
             .OrderBy(s => s.OccurrenceId, StringComparer.Ordinal).ToArray()),
-            ElectiveOpportunities: elective.Opportunities);
+            ElectiveOpportunities: elective.Opportunities,
+            SynchronizationDependencies: synchronization.Count == 0 ? null : synchronization);
     }
 }

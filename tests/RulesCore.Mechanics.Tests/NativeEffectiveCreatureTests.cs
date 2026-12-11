@@ -383,6 +383,12 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
                  {"milestone":1,"abilityMinimums":{"dexterity":15},"additionalHitPoints":2}]}},
               {"id":"feat.advancement-fixture","kind":"feat","name":"Advancement fixture",
                "creatureAdvancementIds":["creature-advancement.feat-fixture"]},
+              {"id":"creature-advancement.sync-growth","kind":"creature-advancement","name":"Synchronized growth fixture",
+               "definition":{"authority":"synchronizedProgression","authoritySourceId":"creature-advancement.sync-growth","progression":[
+                 {"milestone":1,"additionalHitDice":[{"poolId":"sync","count":1,"faces":6,"baseHitPointGain":3}],
+                  "resources":[{"id":"resource.creature-advancement.sync","maximum":2,"recovery":"long-rest"}]},
+                 {"milestone":2,"additionalHitDice":[{"poolId":"sync","count":2,"faces":6,"baseHitPointGain":3}],
+                  "resources":[{"id":"resource.creature-advancement.sync","maximum":3,"recovery":"long-rest"}]}]}},
               {"id":"creature-advancement.sync-fixture","kind":"creature-advancement","name":"Synchronized fixture",
                "definition":{"authority":"synchronizedProgression","authoritySourceId":"creature-advancement.sync-fixture","progression":[
                  {"milestone":1,"abilityMinimums":{"strength":14}},
@@ -1089,13 +1095,99 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         : INativeCreatureAdvancementReceivingAuthority
     {
         internal NativeCreatureAdvancementTransitionEvidence Current = evidence;
-        internal bool Allow = true, Claim = true, Atomic = true;
+        internal bool Allow = true, Claim = true, Atomic = true, AllowSync = false;
+        public bool AuthorizesSynchronization(NativeCatalogSnapshot catalog, NativeCreatureAdvancementTransitionEvidence evidence,
+            IReadOnlyList<NativeCreatureSynchronizationDependency> prior, IReadOnlyList<NativeCreatureSynchronizationDependency> current) => AllowSync;
         public NativeCreatureAdvancementTransitionEvidence? Load(NativeCreatureAdvancementTransitionScope scope) =>
             Current.Scope == scope ? Current : null;
         public bool AuthorizesTransition(NativeCatalogSnapshot catalog, NativeCreatureAdvancementTransitionEvidence evidence) => Allow;
         public bool CanClaimReceipt(NativeCreatureAdvancementTransitionEvidence evidence, string eventId) => Claim;
         public bool CanReceiveAtomically(NativeCatalogSnapshot catalog, NativeCreatureAdvancementTransitionEvidence evidence,
             NativeCreatureAdvancementTransitionPlan candidate) => Atomic;
+    }
+
+    [Fact]
+    public void SynchronizedAdvancementReceivesActualExternalRevisionAndPreservesIndependentState()
+    {
+        var request = Request();
+        var scope = FoundationScope(request);
+        const string id = "creature-advancement.sync-growth";
+        const string independentId = "creature-advancement.independent-fixture";
+        NativeCreatureAdvancementEvidence Evidence(NativeCreatureFoundationScope individual, long externalRevision, int value) =>
+            new(individual, NativeCreatureFoundationEstablishment.Ordinary, request,
+                [new(id, "external-binding", Milestone: new(id, "party-development", externalRevision, value)),
+                 new(independentId, "independent-binding", Milestone: new(independentId, individual.OccurrenceId, individual.StateRevision, 1))], []);
+        var prior = Evidence(scope, 12, 1);
+        var next = Evidence(scope with { StateRevision = 8 }, 13, 2);
+        var priorRead = projector.ProjectOwnerLoadedAdvancement(scope, new AdvancementAuthority(prior));
+        var effective = priorRead.Creature!;
+        var dependency = Assert.Single(priorRead.SynchronizationDependencies!);
+        Assert.Equal(12, dependency.Revision);
+        Assert.Equal("party-development", dependency.SubjectId);
+        var health = new NativeHealthState(request.OccurrenceId, 3,
+            effective.Values["hit-points.maximum"].Value!.Value, 5, new("temp", 2), false, false,
+            effective.HitDice.Select(p => new NativeHitDiePool(p, 0)).ToArray());
+        var resources = effective.Resources.Select(r => r with { Current = 1 }).ToArray();
+        var pool = Assert.Single(effective.HitDice, p => p.SourceId == id);
+        var command = new NativeCreatureAdvancementTransitionScope(scope, 3, "external-update");
+        var initial = new NativeCreatureAdvancementTransitionEvidence(command, prior, next, health, resources,
+            IncreasedHitDice: new Dictionary<string, int> { [pool.OccurrenceId] = 1 });
+        var owner = new AdvancementTransitionOwner(initial);
+        NativeCreatureAdvancementTransitionPlan Plan() => NativeCreatureAdvancementReceiving.PlanOwnerLoaded(catalog, command, owner);
+        Assert.Equal("unauthorized", Plan().Status);
+        owner.AllowSync = true;
+        owner.Current = initial with { Next = Evidence(next.Scope, 12, 2) };
+        Assert.Equal("synchronization-transition-unresolved", Plan().Status);
+        owner.Current = initial with { Next = Evidence(next.Scope, 11, 2) };
+        Assert.Equal("synchronization-transition-unresolved", Plan().Status);
+        owner.Current = initial with { Next = next with
+        {
+            Sources = [next.Sources[0] with { Milestone = next.Sources[0].Milestone! with { SubjectId = "other-party" } },
+                next.Sources[1]]
+        }};
+        Assert.Equal("synchronization-transition-unresolved", Plan().Status);
+        owner.Current = initial with { Next = next with
+        {
+            Sources = [next.Sources[0], next.Sources[1] with { Milestone = next.Sources[1].Milestone! with { Value = 2 } }]
+        }};
+        Assert.Equal("synchronization-transition-unresolved", Plan().Status);
+        owner.Current = initial with { IncreasedHitDice = null };
+        Assert.Equal("entitlement-transition-unresolved", Plan().Status);
+        owner.Current = initial;
+        owner.Claim = false;
+        Assert.Equal("duplicate-event", Plan().Status);
+        owner.Claim = true;
+        owner.Atomic = false;
+        Assert.Equal("owner-transaction-unavailable", Plan().Status);
+        owner.Atomic = true;
+        var plan = Plan();
+        Assert.Equal("ready-for-owner-commit", plan.Status);
+        Assert.Equal(5, plan.Health!.CurrentHitPoints);
+        Assert.Equal(health.TemporaryHitPoints, plan.Health.TemporaryHitPoints);
+        Assert.Equal(1, Assert.Single(plan.Health.HitDice, p => p.Entitlement.SourceId == id).Remaining);
+        Assert.All(plan.Health.HitDice.Where(p => p.Entitlement.SourceId != id), p => Assert.Equal(0, p.Remaining));
+        Assert.Equal(1, Assert.Single(plan.Resources!, r => r.Id == "resource.creature-advancement.sync").Current);
+        Assert.Equal(3, Assert.Single(plan.Resources!, r => r.Id == "resource.creature-advancement.sync").Maximum);
+        Assert.Equal(1, Assert.Single(plan.Resources!, r => r.Id == "resource.creature-advancement.practice").Current);
+        var read = Assert.Single(plan.Revisions!, r => r.Domain == "creature-progression");
+        Assert.Equal(dependency.ReadRevision.OwnerId, read.OwnerId);
+        Assert.Equal(13, read.ExpectedRevision);
+        Assert.Equal(13, read.CandidateRevision);
+        Assert.Equal(8, plan.Next!.Scope.StateRevision);
+        Assert.Equal(0, Assert.Single(health.HitDice, p => p.Entitlement.SourceId == id).Remaining);
+        // Identical source/subject revisions cannot disagree even when
+        // their selected authored row would be mechanically equal.
+        var duplicate = prior with { Sources = [prior.Sources[0], prior.Sources[0] with
+        { OccurrenceId = "peer", Milestone = prior.Sources[0].Milestone! with { Revision = 10 } }, prior.Sources[1]] };
+        Assert.Equal("unresolved", projector.ProjectOwnerLoadedAdvancement(scope, new AdvancementAuthority(duplicate)).Status);
+        // A source revision change within the same authored row still
+        // updates the applied dependency, not the health or resource state.
+        owner.Current = initial with { Next = Evidence(next.Scope, 13, 1), IncreasedHitDice = null };
+        var unchangedRow = Plan();
+        Assert.Equal("ready-for-owner-commit", unchangedRow.Status);
+        Assert.Null(unchangedRow.Health);
+        Assert.Null(unchangedRow.Resources);
+        Assert.Equal(13, Assert.Single(unchangedRow.Revisions!, r => r.Domain == "creature-progression").ExpectedRevision);
     }
 
     [Fact]

@@ -36,6 +36,12 @@ public interface INativeCreatureAdvancementReceivingAuthority
     NativeCreatureAdvancementTransitionEvidence? Load(NativeCreatureAdvancementTransitionScope scope);
     bool AuthorizesTransition(NativeCatalogSnapshot catalog, NativeCreatureAdvancementTransitionEvidence evidence);
     bool CanClaimReceipt(NativeCreatureAdvancementTransitionEvidence evidence, string eventId);
+    // Verify the actual previously applied external milestones and the
+    // authoritative current milestones for these same exact subjects.
+    // A legacy independent owner does not implicitly authorize sync.
+    bool AuthorizesSynchronization(NativeCatalogSnapshot catalog, NativeCreatureAdvancementTransitionEvidence evidence,
+        IReadOnlyList<NativeCreatureSynchronizationDependency> prior,
+        IReadOnlyList<NativeCreatureSynchronizationDependency> current) => false;
     bool CanReceiveAtomically(NativeCatalogSnapshot catalog, NativeCreatureAdvancementTransitionEvidence evidence,
         NativeCreatureAdvancementTransitionPlan candidate);
 }
@@ -45,9 +51,10 @@ public static class NativeCreatureAdvancementReceiving
     private static bool Id(string? value) => value is { Length: > 0 and <= 160 } &&
         value == value.Trim() && !value.Any(char.IsControl);
 
-    /// <summary>Same-individual independently owned progression increment.
-    /// Cross-owner progression and active companion roster transitions
-    /// require the integrated owner transaction; do not route them here.</summary>
+    /// <summary>Same established individual, outside maintained roster
+    /// receiving. Independently owned and explicitly authorized external
+    /// synchronized progression use the same settlement and receipt owner.
+    /// Active relationship-dependent effects require the roster receiver.</summary>
     public static NativeCreatureAdvancementTransitionPlan PlanOwnerLoaded(NativeCatalogSnapshot catalog,
         NativeCreatureAdvancementTransitionScope scope, INativeCreatureAdvancementReceivingAuthority authority)
     {
@@ -66,14 +73,15 @@ public static class NativeCreatureAdvancementReceiving
             e.Health is null || e.Health.OwnerId != individual.OccurrenceId || e.Health.Revision != scope.HealthRevision ||
             e.Resources is null)
             return Fail("stale-revision", "Exact prior and prospective same-individual evidence required.");
-        // This first receiving path is deliberately independent: the
-        // existing character/relationship transaction must receive their
-        // combined effects and dependencies rather than a subset here.
+        // Character-derived development still requires its owning
+        // character transaction; an external synchronized milestone is
+        // a distinct read dependency, never the individual's own revision.
         bool Local(NativeCreatureAdvancementEvidence evidence) =>
             evidence.Characters is { Count: 0 } && evidence.Sources is not null &&
             evidence.Sources.All(s => s is not null && s.CharacterId is null && s.CharacterAcquisition is null &&
-                s.Milestone is { } m && m.SubjectId == individual.OccurrenceId &&
-                m.Revision == evidence.Scope.StateRevision);
+                s.Milestone is not null &&
+                NativeCreatureAdvancement.Read(catalog, s.DefinitionId)?.Authority is
+                    (NativeCreatureAdvancementAuthorityKind.IndependentCreature or NativeCreatureAdvancementAuthorityKind.SynchronizedProgression));
         if (!NativeCreatureElectives.RetainsReceipts(e.Prior.Sources, e.Next.Sources))
             return Fail("elective-transition-required", "Progression cannot acquire or change elective receipts implicitly.");
         if (!Local(e.Prior) || !Local(e.Next))
@@ -82,10 +90,22 @@ public static class NativeCreatureAdvancementReceiving
         var next = NativeCreatureAdvancement.ProjectEvidence(catalog, e.Next.Scope, e.Next);
         if (prior.Status != "partial" || next.Status != "partial" ||
             prior.Sources is null || next.Sources is null ||
-            prior.Sources.Concat(next.Sources).Any(s => s.Authority != NativeCreatureAdvancementAuthorityKind.IndependentCreature) ||
             !NativeCreatureEntitlementSettlement.Matches(request, e.Health, e.Resources, prior.Creature))
             return Fail("unresolved-individual-state", "Actual saved entitlements and authorized independent progression required.");
-        if (prior.Sources.Select(s => (s.DefinitionId, s.OccurrenceId, s.CurrentMilestone)).ToHashSet()
+        var oldDependencies = prior.SynchronizationDependencies ?? [];
+        var currentDependencies = next.SynchronizationDependencies ?? [];
+        bool synchronized = oldDependencies.Count != 0 || currentDependencies.Count != 0;
+        if (synchronized)
+        {
+            // A sync update cannot invent/remove a binding, change its
+            // authority or also perform independently earned development.
+            if (!NativeCreatureSynchronization.TryTransition(catalog, e.Prior, e.Next, out bool advanced))
+                return Fail("synchronization-transition-unresolved", "Exact retained sources and monotonic external revisions required.");
+            if (!advanced) return Fail("no-advancement-change", "No new authoritative synchronized revision.");
+            if (!authority.AuthorizesSynchronization(catalog, e, oldDependencies, currentDependencies))
+                return Fail("unauthorized", "Existing owner did not verify applied and current synchronized progression.");
+        }
+        else if (prior.Sources.Select(s => (s.DefinitionId, s.OccurrenceId, s.CurrentMilestone)).ToHashSet()
             .SetEquals(next.Sources.Select(s => (s.DefinitionId, s.OccurrenceId, s.CurrentMilestone))))
             return Fail("no-advancement-change", "No changed applied progression or binding.");
         if (!authority.AuthorizesTransition(catalog, e))
@@ -99,8 +119,10 @@ public static class NativeCreatureAdvancementReceiving
             return Fail("duplicate-event", "The existing receipt owner refused this event.");
         var candidate = new NativeCreatureAdvancementTransitionPlan("ready-for-owner-commit", e.Next,
             next.Creature, settlement.Health, settlement.Resources,
-            [new("creature-state", individual.OccurrenceId, individual.StateRevision, e.Next.Scope.StateRevision),
-             new("health", individual.OccurrenceId, e.Health.Revision, settlement.Health?.Revision ?? e.Health.Revision)],
+            new NativeCombatExecutionRevision[] {
+                new("creature-state", individual.OccurrenceId, individual.StateRevision, e.Next.Scope.StateRevision),
+                new("health", individual.OccurrenceId, e.Health.Revision, settlement.Health?.Revision ?? e.Health.Revision)
+            }.Concat(currentDependencies.Select(d => d.ReadRevision)).ToArray(),
             scope.EventId);
         return authority.CanReceiveAtomically(catalog, e, candidate) ? candidate :
             Fail("owner-transaction-unavailable", "The existing owner could not receive the whole transition and receipt.");

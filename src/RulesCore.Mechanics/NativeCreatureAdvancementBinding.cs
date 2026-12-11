@@ -43,6 +43,8 @@ internal static class NativeCreatureAdvancementBinding
         {
             if (evidence.Characters.Any(c => c is null || c.CharacterId != character || c.CharacterRevision != revision) ||
                 evidence.Sources.Any(s => s is null || s.CharacterId is Guid id && id != character ||
+                    NativeCreatureAdvancement.Read(catalog, s.DefinitionId)?.Authority ==
+                        NativeCreatureAdvancementAuthorityKind.SynchronizedProgression ||
                     s.Milestone is { } m && (m.SubjectId != evidence.Scope.OccurrenceId ||
                         m.Revision != evidence.Scope.StateRevision)))
                 return false;
