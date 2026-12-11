@@ -6,6 +6,12 @@ Date: 2026-12-11. Prerequisite: owner acceptance and merge of feature/generalize
 
 Resume the paused Pact of the Chain design using the shared companion/creature advancement architecture. Treat the selected familiar as the actual individual creature of an ordinary native definition. Do not create a separate familiar statblock catalog, universal creature level, XP budget, primary invocation, companion-only attack engine or persistence owner. Compare against Pact of the Blade and other Warlock investments before deciding numerical progression and permissions.
 
+### Owner clarification — NPC class application (2026-12-11)
+
+Design the Warlock Familiar as a specialized, internal NPC class-like advancement definition governed by the actual Warlock progression and granted exclusively through Pact of the Chain. It is not an independently playable or selectable class, including for general DM NPC construction. Present the resulting familiar and its applicable rules to players, not a new class-selection route. Separate the creature's normalized starting foundation and development from the Pact's relationship, commands, and supernatural cooperation. Retain defining creature characteristics, and do not assume the representative Bestiary statblock is a level-1 creature or infer a level from its CR/HD. Existing individuals require the explicit applicable establishment or transformation procedure; bonding alone does not reset them.
+
+The generalized system also serves independent advanced NPCs and Sidekicks without bonds. If Chain exposes a missing general NPC class requirement, extend that shared advancement architecture rather than build a companion-only advancement engine. Use Blade and the base Warlock as the primary balance references; the less-developed Tome and Talisman are secondary interaction references, not a target power ceiling. No numerical progression, additional infrastructure, or implementation is approved by this clarification. See the [controlling intended-use section](generalized-creature-advancement-design-and-acceptance-20261211.md#0-intended-use-and-npc-class-boundary--owner-clarification-2026-12-11).
+
 | Chain design problem | Available mechanism |
 |---|---|
 | Pact formation and familiar access | Existing class-feature companion invocation, explicit eligibility and relationship procedure; exact earned acquisition authorizes authored creature advancement definition. |
