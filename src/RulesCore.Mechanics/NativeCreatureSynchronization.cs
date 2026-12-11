@@ -44,6 +44,28 @@ internal static class NativeCreatureSynchronization
             .ThenBy(d => d.SubjectId, StringComparer.Ordinal).ToArray());
     }
 
+    internal static bool AddReads(NativeCatalogSnapshot catalog,
+        IEnumerable<NativeCreatureAdvancementEvidence> evidence, List<NativeCombatExecutionRevision> revisions)
+    {
+        if (Dependencies(catalog, evidence) is not { } dependencies) return false;
+        foreach (var dependency in dependencies.Select(d => d.ReadRevision))
+        {
+            var existing = revisions.SingleOrDefault(r => r.Domain == dependency.Domain && r.OwnerId == dependency.OwnerId);
+            if (existing is null) revisions.Add(dependency);
+            else if (existing != dependency) return false;
+        }
+        return true;
+    }
+
+    internal static IEnumerable<NativeCreatureAdvancementEvidence> RosterEvidence(NativeCompanionLifecycleReceivingState state) =>
+        (state.OtherIndividuals ?? []).Append(state.Individual)
+            .Concat(state.Replacement is { } replacement ? [replacement] : Array.Empty<NativeCompanionIndividualEvidence>())
+            .Select(i => i.Advancement).OfType<NativeCreatureAdvancementEvidence>();
+
+    internal static IEnumerable<NativeCreatureAdvancementEvidence> EncounterEvidence(NativeCompanionCooperativeSkillState state) =>
+        (state.OtherCreatures ?? []).Select(i => i.Advancement).Append(state.Advancement)
+            .OfType<NativeCreatureAdvancementEvidence>();
+
     // This operation reconciles exact already bound synchronized sources.
     // Acquisition/removal and independent development require their own
     // existing authorization. Revision increases without a new row still

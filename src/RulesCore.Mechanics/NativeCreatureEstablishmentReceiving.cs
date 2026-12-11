@@ -42,6 +42,10 @@ public interface INativeCreatureEstablishmentAuthority
     bool IsUnusedOccurrence(NativeCreatureFoundationScope individual);
     bool AuthorizesEstablishment(NativeCatalogSnapshot catalog, NativeCreatureEstablishmentEvidence evidence);
     bool CanClaimReceipt(NativeCreatureEstablishmentEvidence evidence, string eventId);
+    // Existing source owner verifies the exact actual synchronized
+    // subject and current revision for a newly established individual.
+    bool AuthorizesSynchronizedEstablishment(NativeCatalogSnapshot catalog, NativeCreatureEstablishmentEvidence evidence,
+        IReadOnlyList<NativeCreatureSynchronizationDependency> dependencies) => false;
     bool CanReceiveAtomically(NativeCatalogSnapshot catalog, NativeCreatureEstablishmentEvidence evidence,
         NativeCreatureEstablishmentPlan candidate);
 }
@@ -98,9 +102,13 @@ public static class NativeCreatureEstablishmentReceiving
         if (!NativeCreatureElectives.RetainsReceipts(evidence.Prior?.Sources ?? [], next.Sources))
             return Fail("elective-transition-required", "Establishment cannot implicitly acquire or change elective receipts.");
         var proposed = NativeCreatureAdvancement.ProjectEvidence(catalog, next.Scope, next);
-        if (proposed.Creature is not { Status: "partial" } effective || proposed.Sources is not { } sources ||
-            sources.Any(s => s.Authority == NativeCreatureAdvancementAuthorityKind.SynchronizedProgression || s.Suspended))
-            return Fail("unresolved-establishment", "Canonical governed foundation and local or character-derived sources required.");
+        if (proposed.Status != "partial" || proposed.Creature is not { Status: "partial" } effective ||
+            proposed.Sources is not { } sources ||
+            sources.Any(s => s.Suspended || !create && s.Authority == NativeCreatureAdvancementAuthorityKind.SynchronizedProgression))
+            return Fail("unresolved-establishment", "Canonical governed foundation and authorized sources required.");
+        var dependencies = proposed.SynchronizationDependencies ?? [];
+        if (dependencies.Count != 0 && !authority.AuthorizesSynchronizedEstablishment(catalog, evidence, dependencies))
+            return Fail("unauthorized", "Existing owner did not verify the exact current synchronized establishment source.");
         var request = next.Projection;
         if (effective.Values.GetValueOrDefault("hit-points.maximum") is not { Status: "resolved", Value: int maximum } ||
             effective.Values.GetValueOrDefault("hit-dice.maximum")?.Status != "resolved" ||
@@ -110,6 +118,7 @@ public static class NativeCreatureEstablishmentReceiving
         var histories = next.Characters.ToDictionary(c => c.CharacterId, c => c.CharacterRevision);
         foreach (var (character, revision) in histories)
             revisions.Add(new("character", character.ToString("D"), revision, revision));
+        revisions.AddRange(dependencies.Select(d => d.ReadRevision));
 
         NativeHealthState? health;
         IReadOnlyList<NativeResource>? resources;

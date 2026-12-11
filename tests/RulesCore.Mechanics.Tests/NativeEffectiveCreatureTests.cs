@@ -383,6 +383,9 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
                  {"milestone":1,"abilityMinimums":{"dexterity":15},"additionalHitPoints":2}]}},
               {"id":"feat.advancement-fixture","kind":"feat","name":"Advancement fixture",
                "creatureAdvancementIds":["creature-advancement.feat-fixture"]},
+              {"id":"creature-advancement.sync-foundation","kind":"creature-advancement","name":"Synchronized foundation fixture",
+               "definition":{"authority":"synchronizedProgression","authoritySourceId":"creature-advancement.sync-foundation","progression":[
+                 {"milestone":1,"foundation":{"hitDice":[{"poolId":"development","count":1,"baseHitPointGain":2}],"baseAttackBonus":1,"proficiencyBonus":1}}]}},
               {"id":"creature-advancement.sync-growth","kind":"creature-advancement","name":"Synchronized growth fixture",
                "definition":{"authority":"synchronizedProgression","authoritySourceId":"creature-advancement.sync-growth","progression":[
                  {"milestone":1,"additionalHitDice":[{"poolId":"sync","count":1,"faces":6,"baseHitPointGain":3}],
@@ -719,7 +722,9 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
     private sealed class EstablishmentOwner(NativeCreatureEstablishmentEvidence evidence) : INativeCreatureEstablishmentAuthority
     {
         internal NativeCreatureEstablishmentEvidence Current = evidence;
-        internal bool Unused = true, Allow = true, Claim = true, Atomic = true;
+        internal bool Unused = true, Allow = true, Claim = true, Atomic = true, AllowSync = false;
+        public bool AuthorizesSynchronizedEstablishment(NativeCatalogSnapshot catalog, NativeCreatureEstablishmentEvidence evidence,
+            IReadOnlyList<NativeCreatureSynchronizationDependency> dependencies) => AllowSync;
         public NativeCreatureEstablishmentEvidence? Load(NativeCreatureEstablishmentScope scope) =>
             Current.Scope == scope ? Current : null;
         public bool IsUnusedOccurrence(NativeCreatureFoundationScope individual) => Unused;
@@ -727,6 +732,32 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         public bool CanClaimReceipt(NativeCreatureEstablishmentEvidence evidence, string eventId) => Claim;
         public bool CanReceiveAtomically(NativeCatalogSnapshot catalog, NativeCreatureEstablishmentEvidence evidence,
             NativeCreatureEstablishmentPlan candidate) => Atomic;
+    }
+
+    [Fact]
+    public void SynchronizedGovernedCreationRequiresActualExternalSourceAndCarriesReadDependency()
+    {
+        var catalog = EstablishmentCatalog();
+        var projector = new NativeCreatureProjector(catalog);
+        var request = Request(definition: "monster.wolf") with { Fingerprint = catalog.Fingerprint };
+        var scope = FoundationScope(request) with { StateRevision = 0 };
+        const string id = "creature-advancement.sync-foundation";
+        var next = new NativeCreatureAdvancementEvidence(scope, NativeCreatureFoundationEstablishment.ProgressionGovernedCreation,
+            request, [new(id, "bound", Milestone: new(id, "external", 10, 1))], []);
+        var projected = projector.ProjectOwnerLoadedAdvancement(scope, new AdvancementAuthority(next));
+        var pool = Assert.Single(projected.Creature!.HitDice);
+        var command = new NativeCreatureEstablishmentScope(scope, "establish-sync", NativeCreatureEstablishmentOperation.Create);
+        var owner = new EstablishmentOwner(new(command, next, InitialHitPoints: 2,
+            NewHitDice: new Dictionary<string, int> { [pool.OccurrenceId] = 0 }));
+        Assert.Equal("unauthorized", NativeCreatureEstablishmentReceiving.PlanOwnerLoaded(catalog, command, owner).Status);
+        owner.AllowSync = true;
+        var result = NativeCreatureEstablishmentReceiving.PlanOwnerLoaded(catalog, command, owner);
+        Assert.Equal("ready-for-owner-commit", result.Status);
+        Assert.Equal(3, result.Health!.MaximumHitPoints);
+        Assert.Equal(2, result.Health.CurrentHitPoints);
+        Assert.Equal(0, Assert.Single(result.Health.HitDice).Remaining);
+        Assert.Equal(Assert.Single(projected.SynchronizationDependencies!).ReadRevision, Assert.Single(result.Revisions!));
+        Assert.True(result.RequiresUnusedOccurrence);
     }
 
     [Theory]
@@ -1104,6 +1135,121 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         public bool CanClaimReceipt(NativeCreatureAdvancementTransitionEvidence evidence, string eventId) => Claim;
         public bool CanReceiveAtomically(NativeCatalogSnapshot catalog, NativeCreatureAdvancementTransitionEvidence evidence,
             NativeCreatureAdvancementTransitionPlan candidate) => Atomic;
+    }
+
+    [Fact]
+    public void SynchronizedRosterReceivesEverySharedDependencyAndPreservesDistinctIndividualBalances()
+    {
+        var owner = Guid.NewGuid();
+        var character = Guid.NewGuid();
+        var identity = new NativeFeatureAcquisitionIdentity("class-feature.a.access", "class.a", "track-a", 1);
+        var acquired = Assert.IsType<NativeRecipientFeatureAcquisition>(NativeRecipientFeatureGrants.Read(catalog, identity));
+        var track = new NativeVerifiedRecipientAcquisitionProjection(character, 4, catalog.RulesetId, catalog.Fingerprint,
+            identity.SourceId, identity.ClassOccurrenceId, 1, [acquired]);
+        var invocation = Assert.Single(NativeCompanionRecipientBinding.Entitlements(character, [acquired]));
+        const string id = "creature-advancement.sync-growth";
+        NativeCompanionIndividualEvidence Individual(string occurrence, int hp, int balance, int dice)
+        {
+            var request = Request(occurrence);
+            var scope = new NativeCreatureFoundationScope(owner, catalog.RulesetId, catalog.Fingerprint,
+                request.DefinitionId, occurrence, 7);
+            var advancement = new NativeCreatureAdvancementEvidence(scope, NativeCreatureFoundationEstablishment.Ordinary,
+                request, [new(id, occurrence + "-source", Milestone: new(id, "shared-source", 12, 1))], []);
+            var basis = projector.ProjectOwnerLoadedAdvancement(scope, new AdvancementAuthority(advancement)).Creature!;
+            return new(request, 7, new(occurrence, 3, basis.Values["hit-points.maximum"].Value!.Value,
+                hp, null, false, false, basis.HitDice.Select(p => new NativeHitDiePool(p, p.SourceId == id ? dice : 0)).ToArray()),
+                basis.Resources.Select(r => r with { Current = balance }).ToArray(), advancement);
+        }
+        var a = Individual("runner-a", 5, 1, 0);
+        var b = Individual("runner-b", 9, 0, 1);
+        var first = new NativeCompanionRelationship(character.ToString("D"), "first", a.Projection.DefinitionId,
+            a.Projection.OccurrenceId, NativeCompanionPersistence.Bonded, NativeCompanionDeployment.Deployed, [invocation.OccurrenceId]);
+        var second = first with { RelationshipId = "second", CreatureOccurrenceId = b.Projection.OccurrenceId,
+            Deployment = NativeCompanionDeployment.Dismissed };
+        var roster = new NativeCompanionRelationshipState(character.ToString("D"), 2, [first, second]);
+        NativeCompanionCapacityGrant[] capacity = [new(character.ToString("D"), "verified-capacity", new(2, 1, 1))];
+        var state = new NativeCompanionLifecycleReceivingState(character, 4, roster, [track], capacity, a, OtherIndividuals: [b]);
+        var readScope = new NativeCompanionRosterScope(owner, character, catalog.RulesetId, catalog.Fingerprint, 4, 2);
+        var rosterOwner = new RosterOwner(new(readScope, roster, [track], capacity, [a, b]));
+        var before = NativeCompanionRecipientBinding.ProjectOwnerLoaded(catalog, readScope, rosterOwner);
+        Assert.Equal("partial", before.Status);
+        var oldRead = Assert.Single(before.ReadRevisions!, r => r.Domain == "creature-progression");
+        Assert.Equal(12, oldRead.ExpectedRevision);
+        NativeCreatureAdvancementEvidence Update(NativeCompanionIndividualEvidence individual)
+        {
+            var current = individual.Advancement!;
+            return current with { Scope = current.Scope with { StateRevision = 8 },
+                Sources = [current.Sources[0] with { Milestone = current.Sources[0].Milestone! with { Revision = 13, Value = 2 } }] };
+        }
+        var nextA = Update(a);
+        var nextB = Update(b);
+        var aPool = Assert.Single(a.Health.HitDice, d => d.Entitlement.SourceId == id);
+        var bPool = Assert.Single(b.Health.HitDice, d => d.Entitlement.SourceId == id);
+        var command = new NativeCompanionSynchronizationReceivingRequest(catalog.RulesetId, catalog.Fingerprint, "sync-roster",
+            4, 2, new("runner-a", 7, 3), [nextA, nextB], OtherIndividualRevisions: [new("runner-b", 7, 3)],
+            IncreasedHitDice: new Dictionary<string, IReadOnlyDictionary<string, int>>
+            {
+                ["runner-a"] = new Dictionary<string, int> { [aPool.Entitlement.OccurrenceId] = 1 },
+                ["runner-b"] = new Dictionary<string, int> { [bPool.Entitlement.OccurrenceId] = 0 }
+            });
+        var selector = new NativeCompanionOwnerScope(owner, character, catalog.RulesetId, catalog.Fingerprint, 4, 2,
+            command.Individual, command.EventId, NativeCompanionOwnerOperation.Synchronization);
+        var authority = new LifecycleReceivingAuthority();
+        NativeCompanionLifecycleReceivingPlan Plan(NativeCompanionSynchronizationReceivingRequest r)
+        {
+            authority.Loaded = new(selector, state, Synchronization: r);
+            return NativeCompanionLifecycleReceiving.PlanOwnerLoaded(catalog, selector, authority);
+        }
+        Assert.Equal("unauthorized", Plan(command).Status);
+        authority.AllowSync = true;
+        Assert.Equal("incomplete-roster-evidence", Plan(command with { OtherIndividualRevisions = [] }).Status);
+        Assert.Equal("unresolved-advancement-evidence", Plan(command with { NextAdvancements = [nextA],
+            IncreasedHitDice = new Dictionary<string, IReadOnlyDictionary<string, int>>
+            { ["runner-a"] = command.IncreasedHitDice!["runner-a"] } }).Status);
+        Assert.Equal("entitlement-transition-unresolved", Plan(command with { IncreasedHitDice = null }).Status);
+        authority.Claims.Add(command.EventId);
+        Assert.Equal("duplicate-event", Plan(command).Status);
+        authority.Claims.Clear();
+        authority.AllowReceive = false;
+        Assert.Equal("owner-transaction-unavailable", Plan(command).Status);
+        authority.AllowReceive = true;
+        var result = Plan(command);
+        Assert.Equal("ready-for-owner-commit", result.Status);
+        Assert.Equal(roster, result.Relationships);
+        Assert.Equal(5, result.EntitlementHealth!.CurrentHitPoints);
+        Assert.Equal(1, Assert.Single(result.EntitlementHealth.HitDice, d => d.Entitlement.SourceId == id).Remaining);
+        Assert.Equal(1, Assert.Single(result.EntitlementResources!, r => r.Id == "resource.creature-advancement.sync").Current);
+        var other = Assert.Single(result.OtherEntitlements!);
+        Assert.Equal(9, other.Health!.CurrentHitPoints);
+        Assert.Equal(1, Assert.Single(other.Health.HitDice, d => d.Entitlement.SourceId == id).Remaining);
+        Assert.Equal(0, Assert.Single(other.Resources!, r => r.Id == "resource.creature-advancement.sync").Current);
+        Assert.Equal(2, result.NextAdvancements!.Count);
+        Assert.All(result.NextAdvancements, e => Assert.Equal(8, e.Scope.StateRevision));
+        var newRead = Assert.Single(result.Revisions!, r => r.Domain == "creature-progression");
+        Assert.Equal(oldRead.OwnerId, newRead.OwnerId);
+        Assert.Equal(13, newRead.ExpectedRevision);
+        Assert.Equal(13, newRead.CandidateRevision);
+        Assert.Equal(0, aPool.Remaining);
+        // Ordinary roster reads and lifecycle receiving carry the same
+        // current dependency once after the existing owner commits.
+        a = a with { StateRevision = 8, Advancement = nextA, Health = result.EntitlementHealth, Resources = result.EntitlementResources! };
+        b = b with { StateRevision = 8, Advancement = nextB, Health = other.Health, Resources = other.Resources! };
+        rosterOwner.Current = rosterOwner.Current with { Individuals = [a, b] };
+        Assert.Contains(newRead, NativeCompanionRecipientBinding.ProjectOwnerLoaded(catalog, readScope, rosterOwner).ReadRevisions!);
+        state = state with { Individual = a, OtherIndividuals = [b] };
+        var dismissCommand = new NativeCompanionLifecycleCommand("dismiss-after-sync", 2, roster.CharacterId, first.RelationshipId,
+            new("dismiss", invocation.OccurrenceId, NativeCompanionLifecycleOperation.Dismiss, NativeCompanionPersistence.Bonded));
+        var dismiss = new NativeCompanionLifecycleReceivingRequest(catalog.RulesetId, catalog.Fingerprint, 4,
+            new("runner-a", 8, a.Health.Revision), dismissCommand,
+            OtherIndividualRevisions: [new("runner-b", 8, b.Health.Revision)]);
+        var dismissScope = selector with { Operation = NativeCompanionOwnerOperation.Lifecycle,
+            Individual = dismiss.Individual, EventId = dismissCommand.EventId };
+        authority.Loaded = new(dismissScope, state, Lifecycle: dismiss);
+        var dismissed = NativeCompanionLifecycleReceiving.PlanOwnerLoaded(catalog, dismissScope, authority);
+        Assert.Equal("ready-for-owner-commit", dismissed.Status);
+        Assert.Contains(newRead, dismissed.Revisions!);
+        Assert.Null(dismissed.EntitlementHealth);
+        Assert.Null(dismissed.EntitlementResources);
     }
 
     [Fact]
@@ -3949,6 +4095,12 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         internal NativeCompanionEstablishmentLifecycleEvidence? Compound;
         internal NativeCreatureEstablishmentEvidence? Creation;
         internal bool CreationUnused = true, AllowCreation = true;
+        internal bool AllowSync = false;
+        public bool AuthorizesSynchronization(NativeCatalogSnapshot catalog, NativeCompanionLifecycleReceivingState state,
+            NativeCompanionSynchronizationReceivingRequest request, IReadOnlyList<NativeCreatureSynchronizationDependency> prior,
+            IReadOnlyList<NativeCreatureSynchronizationDependency> current) => AllowSync;
+        public bool CanReceiveSynchronizationAtomically(NativeCatalogSnapshot catalog, NativeCompanionLifecycleReceivingState state,
+            NativeCompanionSynchronizationReceivingRequest request, NativeCompanionLifecycleReceivingPlan candidate) => AllowReceive;
         public NativeCompanionEstablishmentLifecycleEvidence? LoadCompound(NativeCompanionOwnerScope scope) =>
             Compound?.Scope == scope ? Compound : null;
         public NativeCreatureEstablishmentEvidence? Load(NativeCreatureEstablishmentScope scope) =>

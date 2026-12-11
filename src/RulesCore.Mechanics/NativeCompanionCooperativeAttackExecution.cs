@@ -82,7 +82,7 @@ internal static class NativeCompanionCooperativeAttackExecution
             return Fail(plan.Status, plan.Reason ?? "Ordinary attack roll rejected.");
         var candidate = plan with { Envelope = envelope with {
             Revisions = Array.AsReadOnly(envelope.Revisions.Concat(
-                NativeCompanionCooperativeBinding.Dependencies(s, relationship, effective)).ToArray())
+                NativeCompanionCooperativeBinding.Dependencies(catalog, s, relationship, effective)).ToArray())
         }};
         return authority.CanReceiveCoordinatedAttackAtomically(catalog, s, r, candidate, bound.RelationshipCapability)
             ? candidate : Fail("owner-transaction-unavailable", "Coordinated roll and exact participant dependencies require atomic receiving.");
@@ -166,7 +166,7 @@ internal static class NativeCompanionCooperativeAttackExecution
             envelope.NewReceiptIds.Any(id => prior.Contains(id, StringComparer.Ordinal)))
             return Fail("invalid-input", "New receipt collides with an existing paid activity or roll reference.");
         var revisions = envelope.Revisions.ToList();
-        foreach (var dependency in NativeCompanionCooperativeBinding.Dependencies(s, relationship, effective))
+        foreach (var dependency in NativeCompanionCooperativeBinding.Dependencies(catalog, s, relationship, effective))
         {
             var existing = revisions.SingleOrDefault(v => v.Domain == dependency.Domain && v.OwnerId == dependency.OwnerId);
             if (existing is null) revisions.Add(dependency);

@@ -149,7 +149,7 @@ internal static class NativeCompanionCooperativeMagicExecution
         if (effects.Persistent.Count != 0 || delivery.ExtremeAttackHit is not null || delivery.CriticalExtraDice is not null)
             return Fail("receiver-required", "Persistent or critical delivery requires its exact existing specialized receiver.");
 
-        var dependencies = NativeCompanionCooperativeBinding.Dependencies(s, relationship, effective)
+        var dependencies = NativeCompanionCooperativeBinding.Dependencies(catalog, s, relationship, effective)
             .Select(d => d.Domain == "creature-state" && d.OwnerId == effective.OccurrenceId
                 ? d with { CandidateRevision = d.ExpectedRevision + 1 } : d).ToList();
         dependencies.Add(new("activity", s.Command.CompanionActivity.ActorId,

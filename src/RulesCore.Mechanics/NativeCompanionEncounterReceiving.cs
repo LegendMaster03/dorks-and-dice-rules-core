@@ -95,12 +95,19 @@ public static class NativeCompanionEncounterReceiving
     // Command and boundary previously depended only on their relationship
     // snapshots. Bind the character and complete individual read set to
     // their existing atomic gate as well. No second operation or gate.
-    private static IReadOnlyList<NativeCombatExecutionRevision> IndividualReads(NativeCompanionCooperativeSkillState s) =>
-        new NativeCombatExecutionRevision[] {
+    private static IReadOnlyList<NativeCombatExecutionRevision> IndividualReads(NativeCatalogSnapshot catalog,
+        NativeCompanionCooperativeSkillState s)
+    {
+        var reads = new List<NativeCombatExecutionRevision> {
             new("character", s.CharacterId.ToString("D"), s.CharacterRevision, s.CharacterRevision),
             new("creature-state", s.Creature.OccurrenceId, s.CreatureStateRevision, s.CreatureStateRevision)
-        }.Concat((s.OtherCreatures ?? []).Select(e => new NativeCombatExecutionRevision("creature-state",
-            e.Projection.OccurrenceId, e.StateRevision, e.StateRevision))).ToArray();
+        };
+        reads.AddRange((s.OtherCreatures ?? []).Select(e => new NativeCombatExecutionRevision("creature-state",
+            e.Projection.OccurrenceId, e.StateRevision, e.StateRevision)));
+        if (!NativeCreatureSynchronization.AddReads(catalog, NativeCreatureSynchronization.EncounterEvidence(s), reads))
+            throw new InvalidOperationException("Validated synchronization dependencies changed during projection.");
+        return reads.AsReadOnly();
+    }
 
     private static bool Exact(NativeCompanionEncounterScope scope, NativeCompanionCommandExecutionScope command,
         string checkpoint, long revision) =>
@@ -114,7 +121,7 @@ public static class NativeCompanionEncounterReceiving
         if (error is not null) return new(error, Reason: "Current owner-loaded encounter scope rejected.");
         if (!Exact(scope, r.Scope, r.Checkpoint.CommandId, r.Checkpoint.ExpectedRevision))
             return new("invalid-input", Reason: "Owner-loaded operation does not match selected checkpoint and scope.");
-        return NativeCompanionCommandExecution.IssueBound(catalog, s.Command, r, authority, IndividualReads(s));
+        return NativeCompanionCommandExecution.IssueBound(catalog, s.Command, r, authority, IndividualReads(catalog, s));
     }
 
     public static NativeCompanionCommandExecutionPlan Use(NativeCatalogSnapshot catalog,
@@ -125,7 +132,7 @@ public static class NativeCompanionEncounterReceiving
         if (error is not null) return new(error, Reason: "Current owner-loaded encounter scope rejected.");
         if (!Exact(scope, r.Scope, r.Checkpoint.CommandId, r.Checkpoint.ExpectedRevision))
             return new("invalid-input", Reason: "Owner-loaded operation does not match selected checkpoint and scope.");
-        return NativeCompanionCommandExecution.UseBound(catalog, s.Command, r, authority, IndividualReads(s));
+        return NativeCompanionCommandExecution.UseBound(catalog, s.Command, r, authority, IndividualReads(catalog, s));
     }
 
     public static NativeCompanionBoundaryPlan Boundary(NativeCatalogSnapshot catalog,
@@ -141,7 +148,7 @@ public static class NativeCompanionEncounterReceiving
             r.Request.Boundary.Fingerprint != scope.Command.Fingerprint ||
             r.Request.Boundary.ExpectedScheduleRevision != scope.Command.ExpectedScheduleRevision)
             return new("invalid-input", Reason: "Owner-loaded operation does not match selected checkpoint and scope.");
-        return NativeCompanionInitiativeReceiving.PlanBound(catalog, s.Command, r.Actor, s.EffectRevision, r.Request, authority, IndividualReads(s));
+        return NativeCompanionInitiativeReceiving.PlanBound(catalog, s.Command, r.Actor, s.EffectRevision, r.Request, authority, IndividualReads(catalog, s));
     }
 
     public static NativeCombatTimedAbilityCheckPlan Skill(NativeCatalogSnapshot catalog,

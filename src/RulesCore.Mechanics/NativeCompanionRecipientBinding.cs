@@ -95,6 +95,9 @@ public static class NativeCompanionRecipientBinding
             revisions.Add(new("creature-state", id, individual.StateRevision, individual.StateRevision));
             revisions.Add(new("health", id, individual.Health.Revision, individual.Health.Revision));
         }
+        if (!NativeCreatureSynchronization.AddReads(catalog,
+                evidence.Individuals.Select(i => i.Advancement).OfType<NativeCreatureAdvancementEvidence>(), revisions))
+            return Fail("unresolved-advancement-evidence", "Consistent external progression read dependencies required.");
         return new(result.Status, scope, relationships, result, revisions.AsReadOnly());
     }
 

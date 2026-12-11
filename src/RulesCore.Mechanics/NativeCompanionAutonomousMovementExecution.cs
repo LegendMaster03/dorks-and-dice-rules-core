@@ -69,7 +69,7 @@ internal static class NativeCompanionAutonomousMovementExecution
             return Fail(plan.Status, plan.Reason ?? "Ordinary movement receiver rejected the activity.");
         var candidate = plan with { Envelope = envelope with {
             Revisions = Array.AsReadOnly(envelope.Revisions.Concat(
-                NativeCompanionCooperativeBinding.Dependencies(s, relationship!, effective, false)).ToArray())
+                NativeCompanionCooperativeBinding.Dependencies(catalog, s, relationship!, effective, false)).ToArray())
         }};
         return authority.CanReceiveAutonomousMovementAtomically(catalog, state, r, candidate)
             ? candidate : Fail("owner-transaction-unavailable", "Movement and exact relationship/individual dependencies require atomic receiving.");

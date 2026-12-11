@@ -67,7 +67,9 @@ internal static class NativeCompanionAdvancementTransition
                 NativeCreatureElectives.SameReceipts(a.ElectiveReceipts, b.ElectiveReceipts) &&
                 (a.Milestone is null && b.Milestone is null ||
                     a.Milestone is { } x && b.Milestone is { } y &&
-                    x.SourceId == y.SourceId && x.SubjectId == y.SubjectId && x.Value == y.Value);
+                    x.SourceId == y.SourceId && x.SubjectId == y.SubjectId && x.Value == y.Value &&
+                    (NativeCreatureAdvancement.Read(catalog, a.DefinitionId)?.Authority !=
+                        NativeCreatureAdvancementAuthorityKind.SynchronizedProgression || x.Revision == y.Revision));
             foreach (var source in oldSources)
             {
                 bool survives = source.CharacterAcquisition is not { } acquired || newIds.Contains(acquired);

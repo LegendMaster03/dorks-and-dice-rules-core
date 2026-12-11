@@ -128,7 +128,7 @@ internal static class NativeCompanionCooperativeSkillExecution
             command.Events, s.EffectRevision, check, authority);
         if (plan.Status != "ready-for-owner-commit" || plan.Envelope is not { } envelope)
             return Fail(plan.Status, plan.Reason ?? "Ordinary Skill check rejected.");
-        var dependencies = NativeCompanionCooperativeBinding.Dependencies(s, relationship, effective);
+        var dependencies = NativeCompanionCooperativeBinding.Dependencies(catalog, s, relationship, effective);
         var candidate = plan with { Envelope = envelope with
         {
             Revisions = Array.AsReadOnly(envelope.Revisions.Concat(dependencies).ToArray())
@@ -183,7 +183,7 @@ internal static class NativeCompanionCooperativeSkillExecution
         var advanced = NativeCombatEventResolution.Plan(command.Events, cp, authority);
         if (advanced.Status != "resolved" || advanced.State is not { } next)
             return Fail(advanced.Status, advanced.Reason ?? "Observation delivery checkpoint rejected.");
-        var revisions = NativeCompanionCooperativeBinding.Dependencies(s, relationship, effective)
+        var revisions = NativeCompanionCooperativeBinding.Dependencies(catalog, s, relationship, effective)
             .Concat(new NativeCombatExecutionRevision[] {
                 new("activity", command.CompanionActivity.ActorId, command.CompanionActivity.Revision, command.CompanionActivity.Revision),
                 new("events", command.Events.EncounterId, command.Events.Revision, next.Revision)
@@ -274,7 +274,7 @@ internal static class NativeCompanionCooperativeBinding
         return new("resolved", effective, relationship, auth, relationshipCapability);
     }
 
-    internal static IReadOnlyList<NativeCombatExecutionRevision> Dependencies(NativeCompanionCooperativeSkillState s,
+    internal static IReadOnlyList<NativeCombatExecutionRevision> Dependencies(NativeCatalogSnapshot catalog, NativeCompanionCooperativeSkillState s,
         NativeCompanionRelationship relationship, NativeEffectiveCreatureProjection effective, bool includeOwnerActivity = true)
     {
         var revisions = new List<NativeCombatExecutionRevision> {
@@ -287,6 +287,10 @@ internal static class NativeCompanionCooperativeBinding
             revisions.Add(new("activity", s.Command.OwnerActivity.ActorId, s.Command.OwnerActivity.Revision, s.Command.OwnerActivity.Revision));
         revisions.AddRange((s.OtherCreatures ?? []).Select(e => new NativeCombatExecutionRevision("creature-state",
             e.Projection.OccurrenceId, e.StateRevision, e.StateRevision)));
+        // ProjectTarget already verified consistent full-roster dependencies.
+        // An inconsistent read set is never an executable candidate.
+        if (!NativeCreatureSynchronization.AddReads(catalog, NativeCreatureSynchronization.EncounterEvidence(s), revisions))
+            throw new InvalidOperationException("Validated synchronization dependencies changed during projection.");
         return revisions.AsReadOnly();
     }
 }

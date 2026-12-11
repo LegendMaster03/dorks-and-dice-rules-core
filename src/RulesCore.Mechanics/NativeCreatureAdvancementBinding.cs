@@ -23,10 +23,10 @@ internal static class NativeCreatureAdvancementBinding
         return true;
     }
 
-    // The existing atomic receiving read set covers this character and its
-    // individuals. Cross-character and external synchronization dependencies
-    // require additional owner revisions; withhold those in this adapter
-    // until the integrated transaction can recheck them.
+    // The existing character receipt set covers the character owning the
+    // roster. External synchronized subjects have independent revision
+    // streams, verified and included in the complete receiving read set.
+    // Direct cross-character acquisition histories are still not admitted.
     internal static bool ValidateRoster(NativeCatalogSnapshot catalog, Guid character, long revision,
         IReadOnlyList<NativeVerifiedRecipientAcquisitionProjection> verified,
         IReadOnlyList<NativeEffectiveCreatureRequest> requests,
@@ -43,10 +43,10 @@ internal static class NativeCreatureAdvancementBinding
         {
             if (evidence.Characters.Any(c => c is null || c.CharacterId != character || c.CharacterRevision != revision) ||
                 evidence.Sources.Any(s => s is null || s.CharacterId is Guid id && id != character ||
-                    NativeCreatureAdvancement.Read(catalog, s.DefinitionId)?.Authority ==
-                        NativeCreatureAdvancementAuthorityKind.SynchronizedProgression ||
-                    s.Milestone is { } m && (m.SubjectId != evidence.Scope.OccurrenceId ||
-                        m.Revision != evidence.Scope.StateRevision)))
+                    NativeCreatureAdvancement.Read(catalog, s.DefinitionId) is not { } definition ||
+                    definition.Authority == NativeCreatureAdvancementAuthorityKind.IndependentCreature &&
+                        s.Milestone is { } m && (m.SubjectId != evidence.Scope.OccurrenceId ||
+                            m.Revision != evidence.Scope.StateRevision)))
                 return false;
             foreach (var characterEvidence in evidence.Characters)
             {
@@ -65,6 +65,6 @@ internal static class NativeCreatureAdvancementBinding
                     return false;
             }
         }
-        return true;
+        return NativeCreatureSynchronization.Dependencies(catalog, advancements) is not null;
     }
 }

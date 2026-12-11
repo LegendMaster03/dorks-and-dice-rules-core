@@ -72,7 +72,7 @@ internal static class NativeCompanionCooperativeProtectionExecution
         var settled = NativeDefensiveResponseResolution.Settle(events, new(response, parent.Phase), settlement, authority);
         if (settled.Status != "resolved" || settled.Events is not { } next || settled.Grant is null)
             return Fail(settled.Status, settled.Reason ?? "Ordinary defensive settlement rejected.");
-        var revisions = NativeCompanionCooperativeBinding.Dependencies(s, relationship, effective)
+        var revisions = NativeCompanionCooperativeBinding.Dependencies(catalog, s, relationship, effective)
             .Concat(new NativeCombatExecutionRevision[] {
                 new("activity", actor.ActorId, actor.Revision, actor.Revision),
                 new("events", events.EncounterId, events.Revision, next.Revision)

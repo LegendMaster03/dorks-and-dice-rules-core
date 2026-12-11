@@ -144,7 +144,9 @@ internal static class NativeCreatureElectives
         var next = current with { Scope = current.Scope with { StateRevision = revision },
             Sources = current.Sources.Select(s =>
             {
-                var updated = s.Milestone is { } m && m.SubjectId == current.Scope.OccurrenceId &&
+                var updated = NativeCreatureAdvancement.Read(catalog, s.DefinitionId)?.Authority ==
+                    NativeCreatureAdvancementAuthorityKind.IndependentCreature &&
+                    s.Milestone is { } m && m.SubjectId == current.Scope.OccurrenceId &&
                     m.Revision == current.Scope.StateRevision ? s with { Milestone = m with { Revision = revision } } : s;
                 return s.OccurrenceId == selection.BindingOccurrenceId ?
                     updated with { ElectiveReceipts = (updated.ElectiveReceipts ?? []).Append(receipt).ToArray() } : updated;

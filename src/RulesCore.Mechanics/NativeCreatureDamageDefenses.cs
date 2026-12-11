@@ -101,13 +101,13 @@ internal static class NativeCreatureDamageDefenses
             if (individual.Advancement is { } advancement)
             {
                 var read = NativeCreatureAdvancement.ProjectEvidence(catalog, target, advancement);
-                if (read.Status != "partial" || read.Sources is null ||
-                    read.Sources.Any(s => s.Authority == NativeCreatureAdvancementAuthorityKind.SynchronizedProgression))
+                if (read.Status != "partial" || read.Sources is null)
                     return Fail("unresolved-creature-defense", "Current advancement and dependency revisions required.");
                 effective = read.Creature;
                 dependencies.AddRange(advancement.Characters.Select(c =>
                     new NativeCombatExecutionRevision("character", c.CharacterId.ToString("D"),
                         c.CharacterRevision, c.CharacterRevision)));
+                dependencies.AddRange((read.SynchronizationDependencies ?? []).Select(d => d.ReadRevision));
             }
             else effective = NativeEffectiveCreature.Resolve(catalog, input);
             revisions = dependencies.AsReadOnly();
