@@ -22,7 +22,8 @@ public sealed record NativeVerifiedDamageRequest(string EncounterId, string Even
     NativeTypedCriticalDamage? TypedCritical = null,
     IReadOnlyList<IReadOnlyList<int>>? ContextualProfileRolls = null,
     NativeCriticalChainRequest? CriticalChain = null,
-    NativeVerifiedDefensiveBypass? DefensiveBypass = null);
+    NativeVerifiedDefensiveBypass? DefensiveBypass = null,
+    NativeCreatureDamageTargetScope? CreatureDefenseTarget = null);
 
 // Preserve the original settled response grant. A bypass is a separate
 // hit-scoped receipt, not a reduced or reissued defensive grant.
@@ -69,7 +70,8 @@ public sealed record NativeVerifiedDamagePlan(string Status,
     NativeVerifiedCombatAttackResult? Attack = null,
     NativeCombatDamageResult? Mitigation = null, NativeHealthResult? Health = null,
     string? Reason = null, NativeGroupedCombatDamageResult? GroupedMitigation = null,
-    NativeCombatDamageTriggers? Triggers = null);
+    NativeCombatDamageTriggers? Triggers = null,
+    IReadOnlyList<NativeCombatExecutionRevision>? DefenseReadRevisions = null);
 
 /// <summary>Links the existing attack, mitigation and health evaluators.
 /// No critical arithmetic, fractional rounding, death, or automatic spillover
@@ -187,6 +189,12 @@ public static class NativeVerifiedCombatDamage
         if (profile is not null && profile.DamageDice.Count == 0)
             return new("no-damage", attack, Reason: "Non-damaging contact does not authorize a damage event.");
 
+        // The actual target owner opts in to canonical creature defense
+        // receiving. Legacy requests retain their previously verified
+        // source-filtered mitigation; an opted-in target cannot omit scope.
+        var nativeDefense = NativeCreatureDamageDefenses.Receive(catalog, health, r, authority);
+        if (nativeDefense.Status != "resolved")
+            return new(nativeDefense.Status, attack, Reason: nativeDefense.Reason);
         NativeCombatDamageResult mitigation;
         NativeGroupedCombatDamageResult? grouped = null;
         if (r.DamageGroups is { } groups)
@@ -201,7 +209,7 @@ public static class NativeVerifiedCombatDamage
                 if (!NativeTypedCriticalResolution.MatchesDamageGroups(critical, groups))
                     return new("invalid-input", attack, Reason: "Typed critical dice must match the exact originating damage groups.");
             }
-            grouped = NativeGroupedCombatDamage.Resolve(groups, r.ApplicableDamageReduction,
+            grouped = NativeGroupedCombatDamage.Resolve(nativeDefense.Groups ?? groups, r.ApplicableDamageReduction,
                 r.DefensiveGroupId, (r.DefensiveDamageGrant?.Amount ?? 0) - (r.DefensiveBypass?.Amount ?? 0));
             if (grouped.Status != "resolved" || grouped.IncomingDamage != r.IncomingDamage ||
                 grouped.ModifiedDamage is not int modified || grouped.FinalDamage is not int final)
@@ -237,6 +245,7 @@ public static class NativeVerifiedCombatDamage
         var triggers = new NativeCombatDamageTriggers(successfulHit, successfulHit && damage > 0,
             damage > 0, applied.HitPointsLost ?? 0, applied.TemporaryHitPointsLost ?? 0,
             applied.ReachedZero, applied.DamagedAtZero);
-        return new("resolved", attack, mitigation, applied, GroupedMitigation: grouped, Triggers: triggers);
+        return new("resolved", attack, mitigation, applied, GroupedMitigation: grouped, Triggers: triggers,
+            DefenseReadRevisions: nativeDefense.Revisions);
     }
 }

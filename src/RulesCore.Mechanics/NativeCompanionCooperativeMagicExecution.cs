@@ -128,7 +128,12 @@ internal static class NativeCompanionCooperativeMagicExecution
         else if (evidence.PaymentClaimId is not null)
             return Fail("unauthorized", "At-will completion must not carry a payment claim.");
         var casting = NativeCastingLifecycle.Resolve(catalog, r.Casting,
-            new ExactCastingEvidence(evidence with { Grant = access[0].Scope }));
+            new ExactCastingEvidence(evidence with
+            {
+                Grant = access[0].Scope,
+                CreatureSpellBasis = access[0].InnateCapabilityId is null ? evidence.CreatureSpellBasis :
+                    new NativeCreatureCastingBasis(s.CreatureStateRevision, effective)
+            }));
         if (casting.Status != "resolved" || casting.CompletionHandoff is null || (paid ? casting.CompletionPayment is not { Status: "resolved" } : casting.CompletionPayment is not null))
             return Fail(casting.Status == "resolved" ? "unresolved-casting" : casting.Status, casting.Reason ?? "Casting completion rejected.");
         var effects = NativeMagicEffectResolution.Resolve(catalog, cast, r.Targets, authority, authority);
@@ -144,7 +149,7 @@ internal static class NativeCompanionCooperativeMagicExecution
         if (effects.Persistent.Count != 0 || delivery.ExtremeAttackHit is not null || delivery.CriticalExtraDice is not null)
             return Fail("receiver-required", "Persistent or critical delivery requires its exact existing specialized receiver.");
 
-        var dependencies = NativeCompanionCooperativeBinding.Dependencies(s, relationship, effective)
+        var dependencies = NativeCompanionCooperativeBinding.Dependencies(catalog, s, relationship, effective)
             .Select(d => d.Domain == "creature-state" && d.OwnerId == effective.OccurrenceId
                 ? d with { CandidateRevision = d.ExpectedRevision + 1 } : d).ToList();
         dependencies.Add(new("activity", s.Command.CompanionActivity.ActorId,

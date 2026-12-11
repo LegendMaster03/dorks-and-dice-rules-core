@@ -22,6 +22,18 @@ public sealed class NativeCreatureProjector(NativeCatalogSnapshot catalog)
     public NativeEffectiveCreatureProjection ProjectEffective(NativeEffectiveCreatureRequest request) =>
         NativeEffectiveCreature.Resolve(catalog, request);
 
+    /// <summary>Read an established foundation from the trusted individual owner.
+    /// Not a public client projection input or permission to create an individual.</summary>
+    public NativeCreatureFoundationReadResult ProjectOwnerLoadedFoundation(
+        NativeCreatureFoundationScope scope, INativeCreatureFoundationReadAuthority authority) =>
+        NativeCreatureFoundation.Project(catalog, scope, authority);
+
+    /// <summary>Resolve authored progression from actual earned source evidence.
+    /// The existing owner verifies application and current state; this is a read only.</summary>
+    public NativeCreatureAdvancementReadResult ProjectOwnerLoadedAdvancement(
+        NativeCreatureFoundationScope scope, INativeCreatureAdvancementReadAuthority authority) =>
+        NativeCreatureAdvancement.Project(catalog, scope, authority);
+
     public NativeCreatureProjection Project(string entityId)
     {
         var values = new SortedDictionary<string, NativeNumeric>(StringComparer.Ordinal);

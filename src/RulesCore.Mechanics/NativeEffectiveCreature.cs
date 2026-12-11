@@ -143,7 +143,12 @@ public sealed record NativeCreatureInnateProfile(
     IReadOnlyDictionary<string, NativeSkillTraining>? Competencies = null,
     IReadOnlyList<NativeCreatureNaturalAttack>? NaturalAttacks = null,
     IReadOnlyList<NativeResource>? Resources = null,
-    string? CreatureTypeId = null, decimal? ChallengeRating = null);
+    string? CreatureTypeId = null, decimal? ChallengeRating = null,
+    IReadOnlyList<NativeCreatureDamageDefense>? DamageDefenses = null,
+    IReadOnlyList<NativeCreatureInnateSpell>? InnateSpells = null,
+    IReadOnlyList<NativeCreatureAttackDamageRider>? AttackDamageRiders = null,
+    IReadOnlyList<NativeCreatureAttackConditionRider>? AttackConditionRiders = null,
+    IReadOnlyList<NativeCreatureRegenerationProfile>? Regeneration = null);
 
 /// <summary>Arithmetic inputs after the owning mechanical systems have resolved
 /// applicable contributions. Not a feature-grant or acquisition contract.
@@ -215,7 +220,23 @@ public sealed record NativeEffectiveCreatureProjection(string RulesetId, string 
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     NativeCreatureTypeDefaults? TypeDefaults = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    IReadOnlyDictionary<string, NativeSavingThrowTraining>? SavingThrowBases = null);
+    IReadOnlyDictionary<string, NativeSavingThrowTraining>? SavingThrowBases = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<NativeCreatureCapabilityState>? CapabilityStates = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    NativeCreatureCapabilityFacts? CapabilityFacts = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<NativeCreatureElectiveOpportunityState>? ElectiveOpportunities = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<NativeCreatureDamageDefense>? DamageDefenses = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<NativeCreatureAttackDamageRider>? AttackDamageRiders = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<NativeCreatureAttackConditionRider>? AttackConditionRiders = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<NativeCreatureRegenerationProfile>? Regeneration = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<NativeCombatAttackCapacityGrant>? AdvancementAttackCapacity = null);
 
 internal static class NativeEffectiveCreature
 {
@@ -252,7 +273,9 @@ internal static class NativeEffectiveCreature
     }
 
     internal static NativeEffectiveCreatureProjection Resolve(NativeCatalogSnapshot catalog,
-        NativeEffectiveCreatureRequest request, IReadOnlyList<NativeCreatureStatisticInputs>? recipientLayers = null)
+        NativeEffectiveCreatureRequest request, IReadOnlyList<NativeCreatureStatisticInputs>? recipientLayers = null,
+        NativeCreatureFoundationEvidence? foundation = null,
+        IReadOnlyList<NativeCreatureCapabilityContribution>? capabilityRules = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         var values = new Dictionary<string, NativeNumeric>(StringComparer.Ordinal);
@@ -283,7 +306,9 @@ internal static class NativeEffectiveCreature
             CreatureTypeId: innate?.CreatureTypeId, ChallengeRating: innate?.ChallengeRating,
             NaturalAttackProfiles: attackProfiles.Count == 0 ? null : attackProfiles.AsReadOnly(),
             SourceCombat: sourceCombat, TypeDefaults: typeDefaults,
-            SavingThrowBases: saveBases.Count == 0 ? null : saveBases.ToFrozenDictionary(StringComparer.Ordinal));
+            SavingThrowBases: saveBases.Count == 0 ? null : saveBases.ToFrozenDictionary(StringComparer.Ordinal),
+            DamageDefenses: innate?.DamageDefenses is { } defenses && NativeCreatureDamageDefenses.Valid(defenses)
+                ? Array.AsReadOnly(defenses.ToArray()) : null);
         if (!Id(request.DefinitionId) || !Id(request.OccurrenceId) ||
             request.RulesetId != catalog.RulesetId || request.Fingerprint != catalog.Fingerprint ||
             request.ConditionIds is null || request.ConditionIds.Count > 100 ||
@@ -333,6 +358,27 @@ internal static class NativeEffectiveCreature
             Issue("invalid-native-creature-profile", request.DefinitionId, "Native profile has invalid or unrecognized fields.");
             return Result("invalid");
         }
+        if (foundation is not null)
+        {
+            innate = NativeCreatureFoundation.Apply(innate, foundation);
+            if (innate is null)
+            {
+                Issue("creature-foundation-unresolved", request.OccurrenceId,
+                    "Conflicting or invalid progression-governed foundation contributions.");
+                return Result("invalid");
+            }
+        }
+        IReadOnlyDictionary<string, int>? capabilitySpeeds = null;
+        if (capabilityRules is { Count: > 0 })
+        {
+            innate = NativeCreatureCapabilities.Prepare(innate, capabilityRules, out capabilitySpeeds);
+            if (innate is null)
+            {
+                Issue("creature-capability-composition-unresolved", request.OccurrenceId,
+                    "Conflicting or unsupported typed capability effectiveness.");
+                return Result("invalid");
+            }
+        }
         var ordinaryLayers = new[] { request.Permanent, request.Applicable, request.Equipment, request.Temporary }
             .OfType<NativeCreatureStatisticInputs>().ToArray();
         var materialized = (request.PermanentOccurrences ?? []).Concat(request.TemporaryOccurrences ?? []).ToArray();
@@ -353,7 +399,8 @@ internal static class NativeEffectiveCreature
             return Result("invalid");
         }
         var layers = ordinaryLayers.Concat(materialized).Concat(recipientLayers.Where(r =>
-            !materialized.Any(m => Equivalent(m, r)))).ToArray();
+            !materialized.Any(m => Equivalent(m, r)))).Concat(capabilitySpeeds is null
+                ? Array.Empty<NativeCreatureStatisticInputs>() : [new(MovementSpeeds: capabilitySpeeds)]).ToArray();
         static bool DefenseMap(IReadOnlyDictionary<string, int>? map) => map is null ||
             map.Count <= 20 && map.All(p => p.Key != "dexterity" &&
                 NativeDefenses.IsRecognizedContribution(p.Key) && p.Value is >= -1000000 and <= 1000000);
@@ -412,7 +459,8 @@ internal static class NativeEffectiveCreature
                 bonus.TryGetInt32(out explicitBonus))
                 // An aggregate source total is not a derived current value
                 // if the effective Dexterity differs or other inputs change.
-                if (layers.Length == 0 && request.ConditionIds.Count == 0)
+                if (layers.Length == 0 && request.ConditionIds.Count == 0 &&
+                    (foundation is null || foundation.Establishment == NativeCreatureFoundationEstablishment.Ordinary))
                     values["initiative"] = new("resolved", explicitBonus);
                 else Unknown("initiative", "Explicit source initiative requires current typed contributions.");
             else Unknown("initiative", "Declared source initiative progression unresolved.");
@@ -719,6 +767,46 @@ internal static class NativeEffectiveCreature
         if (innate.Senses is null) Issue("senses-unresolved", "senses", "No native sensory facts authored.");
         Issue("creature-capability-coverage-partial", request.DefinitionId,
             "Any unresolved damage profiles, inherited traits, resistance/immunity, activity grants, equipment effects, magic and other unconverted capabilities require their native owners.");
-        return Result("partial");
+        if (innate.DamageDefenses is not null && !NativeCreatureDamageDefenses.Valid(innate.DamageDefenses))
+        {
+            Issue("creature-damage-defense-unresolved", request.DefinitionId, "Malformed native damage defense declaration.");
+            return Result("invalid");
+        }
+        if (innate.InnateSpells is not null && !NativeCreatureInnateSpells.Valid(innate.InnateSpells))
+        {
+            Issue("creature-spell-access-unresolved", request.DefinitionId, "Malformed native innate spell declaration.");
+            return Result("invalid");
+        }
+        var effectiveResult = Result("partial") with
+        {
+            RecipientSpellAccess = NativeCreatureInnateSpells.Project(catalog, request, innate.InnateSpells)
+        };
+        var complete = NativeCreatureCapabilities.CompleteCategories(body, innate);
+        var gated = capabilityRules is { Count: > 0 }
+            ? NativeCreatureCapabilities.Apply(innate, effectiveResult, capabilityRules, complete)
+            : effectiveResult;
+        if (gated is null) return Result("invalid");
+        var withRiders = NativeCreatureAttackDamageRiders.Compose(innate, gated, complete, capabilityRules ?? []);
+        if (withRiders is null)
+        {
+            Issue("creature-attack-rider-unresolved", request.DefinitionId, "Malformed or conflicting native originating attack rider.");
+            return Result("invalid");
+        }
+        var withConditions = NativeCreatureConditionRiders.Compose(catalog, innate, withRiders, complete, capabilityRules ?? []);
+        if (withConditions is null)
+        {
+            Issue("creature-condition-rider-unresolved", request.DefinitionId, "Malformed or conflicting native condition rider.");
+            return Result("invalid");
+        }
+        var withRegeneration = NativeCreatureRegeneration.Compose(innate, withConditions, complete, capabilityRules ?? []);
+        if (withRegeneration is null)
+        {
+            Issue("creature-regeneration-unresolved", request.DefinitionId, "Malformed or conflicting native regeneration.");
+            return Result("invalid");
+        }
+        return withRegeneration with
+        {
+            CapabilityFacts = NativeCreatureCapabilities.Facts(innate, withRegeneration, complete)
+        };
     }
 }

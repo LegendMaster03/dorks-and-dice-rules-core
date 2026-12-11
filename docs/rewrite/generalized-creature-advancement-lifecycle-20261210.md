@@ -1,0 +1,9 @@
+# Generalized creature advancement — independent lifecycle integration
+
+Date: 2026-12-10. Phase 2 incremental implementation.
+
+The existing companion lifecycle receiving path can now use the canonical effective basis and shared roster binder for independently advancing individuals. Bond/acquire of an already established individual, deployment, dismissal/return, ordinary recovery, replacement with a separately established individual and release retain each individual's independent advancement bindings. The existing lifecycle owner must verify that the retained sources really are independent of the relationship, authorize the exact operation and receive its whole candidate. The receiving path never transfers an advancement binding to another creature or creates an individual as a side effect. Existing health/resource settlement and ordinary permission/cost rules remain authoritative.
+
+The target, replacement, and other maintained individuals are checked against current owner scope and revision; any unresolved advanced basis withholds the operation. This bounded path supports independent advancement only. Character- and feature-derived or synchronized sources that depend on the relationship require explicit prior/next advancement evidence and atomic receipt receiving. Other owner lifecycle operations (attachment, materialization, character advancement and acquisition loss) still fail closed for advanced individuals pending their integration. No class or consumer changes.
+
+A regression in e8d6404a71d40e043f6e8fc719560bda017db708 left a stale private EntitlementTransition type in the replacement path; this follow-up corrects the reference. New test exercises owner-loaded bond, dismissal, return, release, persisted depleted pools, capability gates, resource/HP retention and wrong-owner rejection. No claim of acceptance until CI passes on this revision.

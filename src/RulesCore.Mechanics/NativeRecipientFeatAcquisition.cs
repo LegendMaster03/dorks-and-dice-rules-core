@@ -57,8 +57,7 @@ public static class NativeRecipientFeatAcquisition
         s is not null && s.OwnerId != Guid.Empty && s.CharacterId != Guid.Empty &&
         s.CharacterRevision is >= 0 and < long.MaxValue &&
         s.RulesetId == catalog.RulesetId && s.Fingerprint == catalog.Fingerprint;
-    private static bool Keys(IReadOnlyList<string>? keys) => keys is { Count: <= 16384 } &&
-        keys.All(Id) && keys.Distinct(StringComparer.Ordinal).Count() == keys.Count;
+    private static bool Keys(IReadOnlyList<string>? keys) => NativeAcquisitionReceiptHistory.ValidKeys(keys);
 
     private static NativeVerifiedRecipientAcquisitionProjection[]? Canonical(
         NativeCatalogSnapshot catalog, NativeRecipientFeatScope scope,
@@ -124,8 +123,8 @@ public static class NativeRecipientFeatAcquisition
             return Fail("unauthorized", "Actual current owner-loaded receipt history required.");
         if (Canonical(catalog, command.Scope, e.ActiveReceipts) is null)
             return Fail("unresolved-feat-history", "Existing earned feat history unresolved.");
-        if (e.AcceptedEventIds.Contains(command.EventId, StringComparer.Ordinal) ||
-            e.ConsumedOpportunityIds.Contains(command.OpportunityId, StringComparer.Ordinal) ||
+        if (NativeAcquisitionReceiptHistory.Consumed(e.AcceptedEventIds, e.ConsumedOpportunityIds,
+                command.EventId, command.OpportunityId) ||
             e.ActiveReceipts.Any(r => r.FeatId == command.FeatId))
             return Fail("duplicate-acquisition", "The event, opportunity or nonrepeatable feat is already used.");
         if (!authority.AuthorizesAcquisition(e, command))

@@ -1,0 +1,11 @@
+# Generalized creature advancement — retained-source lifecycle and individual improvements
+
+Date: 2026-12-10. Phase 2 increment, not final acceptance.
+
+A maintained individual with a current owner-verified character-derived advancement binding can now undergo unchanged-binding deployment/dismissal/return and recovery. Membership-changing procedures (bond/acquire, replacement, release) still require independent advancement on the affected individual or explicit binding disposition; the existing relationship authority verifies retention. Other maintained individuals with valid advancement are no longer categorically excluded. No implicit source transfer, acquisition or suspension is introduced.
+
+The existing learned training, permanent and temporary statistic, and invocation attachment receiving paths now resolve the actual advanced basis and complete roster rather than reverting to ordinary creature statistics. A separately authorized individual mutation rebinds unchanged advancement evidence to the next state revision and projection inputs; local milestone revisions follow the same individual revision, but values, acquisition identity, source and establishment do not change. The existing candidate contains the changed evidence when it must be persisted atomically. Resource-settlement changes during lifecycle/attachment similarly retain revised evidence. No state is written by these planners.
+
+A level-only advancement event is counted only when an actual class-authority advancement source has a higher earned class track, not merely any class-acquired feature with a fixed entitlement. Existing acquired-source validation and owner receipt gates remain required.
+
+New tests cover returning a dismissed class-advancing individual after a level change, and learned training on an independently advanced individual with stable source/milestone and reloaded next-state projection. Other existing lifecycle/attachment/statistic tests remain regression coverage. No active class or consumer changed. Explicit binding acquisition/loss independent of a character revision, source suspension and restoration policy, creation/transformation, cross-owner synchronization, broader capabilities and elective advancement remain outstanding.

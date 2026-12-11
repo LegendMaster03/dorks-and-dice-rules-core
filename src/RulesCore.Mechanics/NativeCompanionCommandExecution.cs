@@ -184,6 +184,23 @@ public static class NativeCompanionCommandExecution
             nextOwner, nextCompanion, commitment.Events, commitment);
     }
 
+    // The enclosing command transaction receives the same dependency reads
+    // as the nested ordinary commitment, not just its relationship snapshot.
+    private static NativeCompanionCommandExecutionPlan WithReads(NativeCompanionCommandExecutionPlan candidate,
+        IReadOnlyList<NativeCombatExecutionRevision> reads)
+    {
+        var envelope = candidate.Envelope!;
+        var revisions = envelope.Revisions.ToList();
+        foreach (var read in reads.Concat(candidate.Commitment?.AttackCapacityReadRevisions ?? []))
+        {
+            var existing = revisions.SingleOrDefault(v => v.Domain == read.Domain && v.OwnerId == read.OwnerId);
+            if (existing is null) revisions.Add(read);
+            else if (existing.ExpectedRevision != read.ExpectedRevision || read.ExpectedRevision != read.CandidateRevision)
+                return Fail("stale-revision", "Attack capacity or command read conflicts with the final receiving dependencies.");
+        }
+        return candidate with { Envelope = envelope with { Revisions = revisions.AsReadOnly() } };
+    }
+
     public static NativeCompanionCommandExecutionPlan Issue(NativeCatalogSnapshot catalog,
         NativeCompanionCommandExecutionState s, NativeCompanionCommandIssueRequest r,
         INativeCompanionCommandExecutionAuthority authority) => IssueBound(catalog, s, r, authority, []);
@@ -221,9 +238,8 @@ public static class NativeCompanionCommandExecution
             r.RequiredCheckpointId, r.RequiredTurnId, r.RestrictedTargetId);
         var candidate = Candidate(catalog, s, rel, pay, cp, commitment, commitment.Activity,
             s.CompanionActivity, s.Authorizations.Append(authorization).ToArray(), receipts, s.CompanionActivity.ActorId);
-        candidate = candidate with { Envelope = candidate.Envelope! with {
-            Revisions = Array.AsReadOnly(candidate.Envelope.Revisions.Concat(reads).ToArray())
-        }};
+        candidate = WithReads(candidate, reads);
+        if (candidate.Envelope is null) return candidate;
         return authority.CanReceiveAtomically(catalog, s, r, candidate) ? candidate :
             Fail("owner-transaction-unavailable", "Issuance, expenditure and receipt claims require atomic receiving.");
     }
@@ -279,9 +295,8 @@ public static class NativeCompanionCommandExecution
         var permissions = s.Authorizations.Select(a => a.Id == authorization.Id ? permitted.Authorization : a).ToArray();
         var candidate = Candidate(catalog, s, rel!, pay, cp, commitment, nextOwner, commitment.Activity,
             permissions, receipts, use.TargetId);
-        candidate = candidate with { Envelope = candidate.Envelope! with {
-            Revisions = Array.AsReadOnly(candidate.Envelope.Revisions.Concat(reads).ToArray())
-        }};
+        candidate = WithReads(candidate, reads);
+        if (candidate.Envelope is null) return candidate;
         return authority.CanReceiveAtomically(catalog, s, r, candidate) ? candidate :
             Fail("owner-transaction-unavailable", "Owner cost, activity, permission consumption and receipts require atomic receiving.");
     }
