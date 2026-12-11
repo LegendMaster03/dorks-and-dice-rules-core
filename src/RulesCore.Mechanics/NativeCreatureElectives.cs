@@ -21,6 +21,10 @@ internal sealed record NativeCreatureElectiveOption(string Id, NativeCreatureAdv
     bool Repeatable = false, IReadOnlyList<string>? PrerequisiteOptionIds = null);
 public sealed record NativeCreatureElectiveReceipt(string EventId, string OpportunityId, string OptionId, long AcceptedRevision,
     int? AcceptedMilestone = null);
+// Balance state, not a second acquisition receipt. Only the exact previously
+// earned choice may restore these otherwise unavailable entitlements.
+public sealed record NativeCreatureInactiveElective(string AcquisitionEventId,
+    IReadOnlyList<NativeHitDiePool> HitDice, IReadOnlyList<NativeResource> Resources);
 public sealed record NativeCreatureElectiveOpportunityState(string DefinitionId, string BindingOccurrenceId,
     string OpportunityId, string AuthoredOpportunityId, int MinimumMilestone, IReadOnlyList<string> OptionIds,
     string Status, string? SelectedOptionId = null);
@@ -68,12 +72,67 @@ internal static class NativeCreatureElectives
             after.Where(s => s.ElectiveReceipts is { Count: > 0 }).All(s => before.Any(n =>
             n.DefinitionId == s.DefinitionId && n.OccurrenceId == s.OccurrenceId && SameReceipts(s.ElectiveReceipts,n.ElectiveReceipts)));
     }
+    internal static bool SameInactive(NativeCreatureInactiveElective a, NativeCreatureInactiveElective b) =>
+        a.AcquisitionEventId == b.AcquisitionEventId && a.HitDice is not null && b.HitDice is not null &&
+        a.Resources is not null && b.Resources is not null &&
+        a.HitDice.ToHashSet().SetEquals(b.HitDice) && a.Resources.ToHashSet().SetEquals(b.Resources);
+
+    internal static bool SameInactive(IReadOnlyList<NativeCreatureInactiveElective>? a,
+        IReadOnlyList<NativeCreatureInactiveElective>? b) =>
+        (a ?? []).Count == (b ?? []).Count && (a ?? []).All(old => old is not null &&
+            (b ?? []).Any(next => next is not null && SameInactive(old, next)));
+
+    internal static bool RetainsInactive(IReadOnlyList<NativeCreatureAdvancementSource> prior,
+        IReadOnlyList<NativeCreatureAdvancementSource> next) =>
+        prior.Where(s => s.InactiveElectives is { Count: > 0 }).All(s => next.Any(n =>
+            n.DefinitionId == s.DefinitionId && n.OccurrenceId == s.OccurrenceId &&
+            SameInactive(s.InactiveElectives, n.InactiveElectives))) &&
+        next.Where(s => s.InactiveElectives is { Count: > 0 }).All(s => prior.Any(n =>
+            n.DefinitionId == s.DefinitionId && n.OccurrenceId == s.OccurrenceId &&
+            SameInactive(s.InactiveElectives, n.InactiveElectives)));
+
+    // Canonical projections already validate every parked pool's identity,
+    // terms and applicability. Here verify the actual balance transfer
+    // against the existing owner's health and resource snapshots, not an
+    // arbitrary caller value. Ordinary settlement still receives loss/gain.
+    internal static bool ReconcilesInactive(NativeCreatureAdvancementEvidence? prior,
+        NativeCreatureAdvancementEvidence? next, NativeHealthState health, IReadOnlyList<NativeResource> resources,
+        IReadOnlyDictionary<string, int>? newDice, IReadOnlyDictionary<string, int>? newResources)
+    {
+        var old = (prior?.Sources ?? []).SelectMany(s => s.InactiveElectives ?? []).ToDictionary(p => p.AcquisitionEventId);
+        var later = (next?.Sources ?? []).SelectMany(s => s.InactiveElectives ?? []).ToDictionary(p => p.AcquisitionEventId);
+        foreach (var (id, retained) in old)
+        {
+            if (later.TryGetValue(id, out var still))
+            {
+                if (!SameInactive(retained, still)) return false;
+                continue;
+            }
+            if (!(next?.Sources ?? []).Any(s => (s.ElectiveReceipts ?? []).Any(r => r.EventId == id) &&
+                    s.Suspension is null && s.Retirement is null) ||
+                retained.HitDice.Any(p => newDice is null ||
+                    !newDice.TryGetValue(p.Entitlement.OccurrenceId, out int balance) || balance != p.Remaining) ||
+                retained.Resources.Any(p => newResources is null ||
+                    !newResources.TryGetValue(p.Id, out int balance) || balance != p.Current))
+                return false;
+        }
+        foreach (var (id, retained) in later.Where(p => !old.ContainsKey(p.Key)))
+        {
+            if (!(prior?.Sources ?? []).Any(s => (s.ElectiveReceipts ?? []).Any(r => r.EventId == id) &&
+                    s.Suspension is null && s.Retirement is null) ||
+                retained.HitDice.Any(p => !health.HitDice.Contains(p)) ||
+                retained.Resources.Any(p => !resources.Contains(p))) return false;
+        }
+        return true;
+    }
+
     internal static string OpportunityId(NativeCreatureFoundationScope scope, NativeCreatureAdvancementSource source, string id) =>
         "creature-choice:" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
             JsonSerializer.Serialize(new[] { scope.OccurrenceId, source.DefinitionId, source.OccurrenceId, id }))));
 
     internal static NativeCreatureElectiveResolution? Resolve(NativeCatalogSnapshot catalog, NativeCreatureFoundationScope scope,
-        IReadOnlyList<NativeCreatureAdvancementSource> sources, IReadOnlyList<NativeCreatureResolvedAdvancement> resolved)
+        IReadOnlyList<NativeCreatureAdvancementSource> sources, IReadOnlyList<NativeCreatureResolvedAdvancement> resolved,
+        int? inheritedFaces)
     {
         var states = new List<NativeCreatureElectiveOpportunityState>();
         var contributions = new List<NativeCreatureElectiveContribution>();
@@ -88,6 +147,12 @@ internal static class NativeCreatureElectives
                 !Id(r.OptionId) || r.EventId == r.OpportunityId || r.AcceptedRevision < 0 ||
                 r.AcceptedRevision > scope.StateRevision || r.AcceptedMilestone is < 1 or > 1000 || !events.Add(r.EventId)) ||
                 receipts.Select(r => r.OpportunityId).Distinct(StringComparer.Ordinal).Count() != receipts.Count) return null;
+            var inactive = source.InactiveElectives ?? [];
+            if (inactive.Count > 100 || inactive.Any(p => p is null || !Id(p.AcquisitionEventId) ||
+                p.HitDice is null || p.Resources is null ||
+                !receipts.Any(r => r.EventId == p.AcquisitionEventId)) ||
+                inactive.Select(p => p.AcquisitionEventId).Distinct(StringComparer.Ordinal).Count() != inactive.Count ||
+                inactive.Count != 0 && progression.Suspended) return null;
             if (def.ElectiveOpportunities is not { } opportunities)
             {
                 if (receipts.Count != 0) return null;
@@ -110,12 +175,32 @@ internal static class NativeCreatureElectives
                     return null;
                 used.TryAdd(option.Id,receipt.AcceptedRevision);
                 bool currentlyEarned = progression.CurrentMilestone >= opportunity.MinimumMilestone;
-                // A historical receipt remains consumed. Stateless choices may
-                // become inactive without losing their receipt. Do not permit an
-                // implicit loss/regrant of balances or capability restrictions.
-                if (!currentlyEarned && progression.Retirement is null && (option.Contribution.AdditionalHitDice is not null ||
-                    option.Contribution.Resources is not null || option.Contribution.CapabilityRules is not null))
+                // A historical receipt remains consumed. For an inactive
+                // balance-bearing choice, require exact authored parked terms.
+                // Whole-source suspension and capability disposition are
+                // separate; do not implicitly unlock a capability restriction.
+                var parked = inactive.SingleOrDefault(p => p.AcquisitionEventId == receipt.EventId);
+                bool needsParking = !currentlyEarned && !progression.Suspended &&
+                    (option.Contribution.AdditionalHitDice is not null || option.Contribution.Resources is not null);
+                if ((parked is not null) != needsParking ||
+                    !currentlyEarned && progression.Retirement is null && option.Contribution.CapabilityRules is not null ||
+                    !currentlyEarned && progression.Suspended && progression.Retirement is null &&
+                        (option.Contribution.AdditionalHitDice is not null || option.Contribution.Resources is not null))
                     return null;
+                if (parked is not null)
+                {
+                    var expectedDice = NativeCreatureAdvancement.ElectiveDice(scope, source.DefinitionId, receipt,
+                        option.Contribution, inheritedFaces);
+                    var expectedResources = option.Contribution.Resources ?? [];
+                    if (expectedDice is null || parked.HitDice.Count != expectedDice.Count ||
+                        parked.Resources.Count != expectedResources.Count ||
+                        parked.HitDice.Any(p => p is null || p.Entitlement is null ||
+                            p.Remaining < 0 || p.Remaining > p.Entitlement.Maximum) ||
+                        parked.Resources.Any(p => p is null || p.Current is not int balance || balance < 0 || balance > p.Maximum) ||
+                        !expectedDice.ToHashSet().SetEquals(parked.HitDice.Select(p => p.Entitlement)) ||
+                        !expectedResources.ToHashSet().SetEquals(parked.Resources.Select(p => p with { Current = null })))
+                        return null;
+                }
                 if (currentlyEarned && !progression.Suspended)
                     contributions.Add(new(source.DefinitionId,source.OccurrenceId,receipt,option.Contribution));
             }

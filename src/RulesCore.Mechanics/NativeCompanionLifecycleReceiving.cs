@@ -1164,7 +1164,11 @@ public static class NativeCompanionLifecycleReceiving
                 return Fail("unresolved-creature", "Every current individual projection required.");
             if (!changedIds.Contains(id) && !UnchangedIndividual(individual, before, after))
                 return Fail("other-recipient-transition-required", "Synchronization cannot redistribute another individual's benefits.");
-            var transition = ReceiveEntitlements(individual, effective, r.NewBalances?.GetValueOrDefault(id),
+            var balances = r.NewBalances?.GetValueOrDefault(id);
+            if (!NativeCreatureElectives.ReconcilesInactive(individual.Advancement, next[id].Advancement,
+                individual.Health, individual.Resources, balances?.HitDice, balances?.Resources))
+                return Fail("retained-balance-required", "Inactive elective balances must be exactly retained or restored.");
+            var transition = ReceiveEntitlements(individual, effective, balances,
                 r.Losses?.GetValueOrDefault(id), r.IncreasedHitDice?.GetValueOrDefault(id));
             if (transition.Status != "resolved")
                 return Fail(transition.Status, transition.Reason ?? "Synchronized entitlement settlement rejected.");
@@ -1321,6 +1325,13 @@ public static class NativeCompanionLifecycleReceiving
             after.Creatures?.GetValueOrDefault(id) ?? (loss is not null &&
                 !proposedRoster.Maintained.Any(rel => rel.CreatureOccurrenceId == id) ? bases.GetValueOrDefault(id) : null);
         var effective = Effective(r.Individual.OccurrenceId);
+        foreach (var (id, individual) in individuals)
+        {
+            var balances = id == r.Individual.OccurrenceId ? r.NewBalances : r.OtherNewBalances?.GetValueOrDefault(id);
+            if (!NativeCreatureElectives.ReconcilesInactive(individual.Advancement, nextIndividuals[id].Advancement,
+                individual.Health, individual.Resources, balances?.HitDice, balances?.Resources))
+                return Fail("retained-balance-required", "Inactive elective balances must be exactly retained or restored.");
+        }
         var transition = ReceiveEntitlements(state.Individual, effective, r.NewBalances,
             loss?.IndividualLosses.GetValueOrDefault(r.Individual.OccurrenceId),
             r.IncreasedHitDice?.GetValueOrDefault(r.Individual.OccurrenceId));

@@ -133,6 +133,9 @@ public static class NativeCreatureAdvancementReceiving
                 .SetEquals(next.Sources.Select(s => (s.DefinitionId, s.OccurrenceId, s.CurrentMilestone))))
                 return Fail("no-advancement-change", "No changed applied progression or binding.");
         }
+        if (!NativeCreatureElectives.ReconcilesInactive(e.Prior, e.Next, e.Health, e.Resources,
+            e.NewHitDice, e.NewResources))
+            return Fail("retained-balance-required", "Inactive elective balances must be exactly retained or restored.");
         if (!authority.AuthorizesTransition(catalog, e))
             return Fail("unauthorized", "Existing individual/acquisition owner did not authorize the transition.");
         var settlement = NativeCreatureEntitlementSettlement.Receive(request, individual.StateRevision,

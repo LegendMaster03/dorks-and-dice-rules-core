@@ -92,6 +92,7 @@ internal static class NativeCompanionAdvancementTransition
                 // and retain its applied foundation and intrinsic capability
                 // terms in the same atomic loss procedure.
                 if (!loss || prior is null ||
+                    !NativeCreatureElectives.SameInactive(source.InactiveElectives, retained.InactiveElectives) ||
                     retained.DefinitionId != source.DefinitionId || retained.CharacterId != source.CharacterId ||
                     retained.CharacterAcquisition != source.CharacterAcquisition || retained.Milestone is not null ||
                     !NativeCreatureElectives.SameReceipts(source.ElectiveReceipts, retained.ElectiveReceipts))

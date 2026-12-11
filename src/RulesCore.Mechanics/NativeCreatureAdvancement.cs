@@ -29,7 +29,8 @@ public sealed record NativeCreatureAdvancementSource(string DefinitionId, string
     NativeCreatureAdvancementMilestone? Milestone = null,
     NativeCreatureAdvancementSuspension? Suspension = null,
     IReadOnlyList<NativeCreatureElectiveReceipt>? ElectiveReceipts = null,
-    NativeCreatureAdvancementRetirement? Retirement = null);
+    NativeCreatureAdvancementRetirement? Retirement = null,
+    IReadOnlyList<NativeCreatureInactiveElective>? InactiveElectives = null);
 
 // Historical provenance only. The character acquisition no longer governs
 // development. The existing owner receives the exact loss receipt and
@@ -283,6 +284,17 @@ internal static class NativeCreatureAdvancement
         return pools.All(p => p.ValidGains) ? pools : null;
     }
 
+    internal static IReadOnlyList<NativeHitDieEntitlement>? ElectiveDice(NativeCreatureFoundationScope scope,
+        string definitionId, NativeCreatureElectiveReceipt receipt, NativeCreatureAdvancementRow row, int? inheritedFaces)
+    {
+        if (row.AdditionalHitDice is null) return [];
+        var pools = Pools(definitionId, row.AdditionalHitDice, inheritedFaces, "development:",
+            Key("adv-elective:", receipt.EventId, scope.OccurrenceId));
+        if (pools is null) return null;
+        var result = NativeHitDieEntitlements.ProjectIndividualPools(scope.OccurrenceId, pools);
+        return result.Status == "resolved" ? result.Pools : null;
+    }
+
     internal static NativeCreatureAdvancementReadResult Project(NativeCatalogSnapshot catalog,
         NativeCreatureFoundationScope scope, INativeCreatureAdvancementReadAuthority authority)
     {
@@ -427,7 +439,7 @@ internal static class NativeCreatureAdvancement
             return Fail("Retired development cannot be reissued as a fresh binding.");
         var synchronization = NativeCreatureSynchronization.Dependencies(catalog, [evidence]);
         if (synchronization is null) return Fail("Conflicting synchronized source revisions or milestone values.");
-        var elective = NativeCreatureElectives.Resolve(catalog, scope, sources, selected.Select(s => s.Source).ToArray());
+        var elective = NativeCreatureElectives.Resolve(catalog, scope, sources, selected.Select(s => s.Source).ToArray(), inheritedFaces);
         if (elective is null) return Fail("Unresolved earned elective opportunity or receipt history.");
         var foundations = new List<NativeCreatureFoundationContribution>();
         var layers = new List<NativeCreatureStatisticInputs>();
@@ -526,8 +538,11 @@ internal static class NativeCreatureAdvancement
         // A parked balance must not coexist with a newly active pool of
         // the same identity. Reconciliation is an explicit owner operation.
         var suspendedBalances = sources.Select(s => s.Suspension).OfType<NativeCreatureAdvancementSuspension>().ToArray();
-        var parkedDice = suspendedBalances.SelectMany(s => s.HitDice).Select(p => p.Entitlement.OccurrenceId).ToArray();
-        var parkedResources = suspendedBalances.SelectMany(s => s.Resources).Select(r => r.Id).ToArray();
+        var inactiveElectives = sources.SelectMany(s => s.InactiveElectives ?? []).ToArray();
+        var parkedDice = suspendedBalances.SelectMany(s => s.HitDice).Concat(inactiveElectives.SelectMany(s => s.HitDice))
+            .Select(p => p.Entitlement.OccurrenceId).ToArray();
+        var parkedResources = suspendedBalances.SelectMany(s => s.Resources).Concat(inactiveElectives.SelectMany(s => s.Resources))
+            .Select(r => r.Id).ToArray();
         if (parkedDice.Distinct(StringComparer.Ordinal).Count() != parkedDice.Length ||
             parkedResources.Distinct(StringComparer.Ordinal).Count() != parkedResources.Length ||
             effective.HitDice.Any(p => parkedDice.Contains(p.OccurrenceId, StringComparer.Ordinal)) ||

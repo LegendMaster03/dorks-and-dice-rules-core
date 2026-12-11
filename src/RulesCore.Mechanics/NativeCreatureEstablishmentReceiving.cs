@@ -111,7 +111,8 @@ public static class NativeCreatureEstablishmentReceiving
             evidence.Health.Revision != scope.HealthRevision || evidence.Resources is null ||
             evidence.InitialHitPoints is not null))
             return Fail("stale-revision", "Transformation needs actual ordinary individual state, without replacing its other inputs.");
-        if (!NativeCreatureElectives.RetainsReceipts(evidence.Prior?.Sources ?? [], next.Sources))
+        if (!NativeCreatureElectives.RetainsReceipts(evidence.Prior?.Sources ?? [], next.Sources) ||
+            !NativeCreatureElectives.RetainsInactive(evidence.Prior?.Sources ?? [], next.Sources))
             return Fail("elective-transition-required", "Establishment cannot implicitly acquire or change elective receipts.");
         var proposed = NativeCreatureAdvancement.ProjectEvidence(catalog, next.Scope, next);
         if (proposed.Status != "partial" || proposed.Creature is not { Status: "partial" } canonical ||

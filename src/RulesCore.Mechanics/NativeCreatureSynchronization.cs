@@ -45,6 +45,7 @@ internal static class NativeCreatureSynchronization
             definition.Authority != NativeCreatureAdvancementAuthorityKind.SynchronizedProgression ||
             !NativeCreatureAdvancement.HasOnlyAdditiveContributions(definition))
             return false;
+        if (!NativeCreatureElectives.RetainsInactive(prior.Sources, next.Sources)) return false;
         return TryTransition(catalog,
             prior with { Sources = prior.Sources.Where(s => s.OccurrenceId != change.BindingOccurrenceId).ToArray() },
             next with { Sources = next.Sources.Where(s => s.OccurrenceId != change.BindingOccurrenceId).ToArray() },

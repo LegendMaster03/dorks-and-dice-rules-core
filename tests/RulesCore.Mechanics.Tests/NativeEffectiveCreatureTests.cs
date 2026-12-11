@@ -262,7 +262,7 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
               {"id":"creature-advancement.elective-entitlements","kind":"creature-advancement","name":"Elective entitlement fixture",
                "definition":{"authority":"independentCreature","authoritySourceId":"creature-advancement.elective-entitlements",
                  "progression":[{"milestone":1,"additionalHitDice":[{"poolId":"development","count":1,"faces":6,"baseHitPointGain":3}]}],
-                 "electiveOpportunities":[{"id":"choice","minimumMilestone":1,"optionIds":["reserves"]}],
+                 "electiveOpportunities":[{"id":"choice","minimumMilestone":2,"optionIds":["reserves"]}],
                  "electiveOptions":[{"id":"reserves","contribution":{"milestone":1,
                    "additionalHitDice":[{"poolId":"development","count":2,"faces":6,"baseHitPointGain":3}],
                    "resources":[{"id":"resource.creature-advancement.elective-reserve","maximum":3,"recovery":"long-rest"}]}}]}},
@@ -804,7 +804,7 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         const string id = "creature-advancement.elective-entitlements";
         const string resource = "resource.creature-advancement.elective-reserve";
         var source = new NativeCreatureAdvancementSource(id, "development",
-            Milestone: new(id, request.OccurrenceId, scope.StateRevision, 1));
+            Milestone: new(id, request.OccurrenceId, scope.StateRevision, 2));
         var current = new NativeCreatureAdvancementEvidence(scope, NativeCreatureFoundationEstablishment.Ordinary,
             request, [source], []);
         var before = projector.ProjectOwnerLoadedAdvancement(scope, new AdvancementAuthority(current));
@@ -846,6 +846,58 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         Assert.Equal(1, Assert.Single(accepted.Resources!, p => p.Id == "resource.test").Current);
         var reloaded = projector.ProjectOwnerLoadedAdvancement(accepted.Next!.Scope, new AdvancementAuthority(accepted.Next));
         Assert.Equal(pool, Assert.Single(reloaded.Creature!.HitDice, p => p.OccurrenceId == pool.OccurrenceId));
+
+        // The same acquired choice becomes inactive below its earned milestone.
+        var earned = accepted.Next!;
+        var receipt = Assert.Single(earned.Sources[0].ElectiveReceipts!);
+        var parked = new NativeCreatureInactiveElective(receipt.EventId,
+            [Assert.Single(accepted.Health.HitDice, p => p.Entitlement == pool)],
+            [Assert.Single(accepted.Resources!, p => p.Id == resource)]);
+        var lower = earned with { Scope = earned.Scope with { StateRevision = earned.Scope.StateRevision + 1 },
+            Sources = [earned.Sources[0] with { Milestone = earned.Sources[0].Milestone! with
+            { Value = 1, Revision = earned.Scope.StateRevision + 1 }, InactiveElectives = [parked] }] };
+        var inactive = projector.ProjectOwnerLoadedAdvancement(lower.Scope, new AdvancementAuthority(lower));
+        Assert.Equal("partial", inactive.Status);
+        Assert.Equal("inactive", Assert.Single(inactive.ElectiveOpportunities!).Status);
+        Assert.DoesNotContain(inactive.Creature!.HitDice, p => p == pool);
+        Assert.DoesNotContain(inactive.Creature.Resources, p => p.Id == resource);
+        var lossCommand = new NativeCreatureAdvancementTransitionScope(earned.Scope, accepted.Health.Revision, "lose-milestone");
+        var transition = new NativeCreatureAdvancementTransitionEvidence(lossCommand, earned, lower, accepted.Health, accepted.Resources!,
+            HealthLoss: new(5, new Dictionary<string, int?> { [pool.OccurrenceId] = null }),
+            ResourceLoss: new Dictionary<string, int?> { [resource] = null });
+        var progressionOwner = new AdvancementTransitionOwner(transition);
+        NativeCreatureAdvancementTransitionPlan Receive(NativeCreatureAdvancementTransitionScope c) =>
+            NativeCreatureAdvancementReceiving.PlanOwnerLoaded(catalog, c, progressionOwner);
+        progressionOwner.Current = transition with { Next = lower with { Sources = [lower.Sources[0] with
+        { InactiveElectives = [parked with { HitDice = [parked.HitDice[0] with { Remaining = 2 }] }] }] } };
+        Assert.Equal("retained-balance-required", Receive(lossCommand).Status);
+        progressionOwner.Current = transition with { Next = lower with { Sources = [lower.Sources[0] with
+        { InactiveElectives = null }] } };
+        Assert.Equal("unresolved-individual-state", Receive(lossCommand).Status);
+        progressionOwner.Current = transition;
+        var lowered = Receive(lossCommand);
+        Assert.Equal("ready-for-owner-commit", lowered.Status);
+        Assert.Equal(5, lowered.Health!.CurrentHitPoints);
+        Assert.Equal(receipt, Assert.Single(lowered.Next!.Sources[0].ElectiveReceipts!));
+        var restored = lower with { Scope = lower.Scope with { StateRevision = lower.Scope.StateRevision + 1 },
+            Sources = [lower.Sources[0] with { Milestone = lower.Sources[0].Milestone! with
+            { Value = 2, Revision = lower.Scope.StateRevision + 1 }, InactiveElectives = null }] };
+        var restoreCommand = new NativeCreatureAdvancementTransitionScope(lower.Scope, lowered.Health.Revision, "regain-milestone");
+        var restore = new NativeCreatureAdvancementTransitionEvidence(restoreCommand, lower, restored, lowered.Health, lowered.Resources!);
+        progressionOwner.Current = restore;
+        Assert.Equal("retained-balance-required", Receive(restoreCommand).Status);
+        progressionOwner.Current = restore with { NewHitDice = new Dictionary<string, int> { [pool.OccurrenceId] = 2 },
+            NewResources = new Dictionary<string, int> { [resource] = 1 } };
+        Assert.Equal("retained-balance-required", Receive(restoreCommand).Status);
+        progressionOwner.Current = restore with { NewHitDice = new Dictionary<string, int> { [pool.OccurrenceId] = 1 },
+            NewResources = new Dictionary<string, int> { [resource] = 1 } };
+        var returned = Receive(restoreCommand);
+        Assert.Equal("ready-for-owner-commit", returned.Status);
+        Assert.Equal(5, returned.Health!.CurrentHitPoints);
+        Assert.Equal(health.TemporaryHitPoints, returned.Health.TemporaryHitPoints);
+        Assert.Equal(1, Assert.Single(returned.Health.HitDice, p => p.Entitlement == pool).Remaining);
+        Assert.Equal(1, Assert.Single(returned.Resources!, p => p.Id == resource).Current);
+        Assert.Equal(receipt, Assert.Single(returned.Next!.Sources[0].ElectiveReceipts!));
     }
 
     [Fact]
