@@ -29,6 +29,14 @@ The authoritative gameplay definitions are in `data/rulesets/first-party-001/nat
 
 Many `rewrite/` files are *research or decision records*, not current API specifications. A historical cross-edition comparison is not an approval of a mechanical change. Prefer native JSON and executable tests for current implemented behavior, and the living specification for unresolved game-design decisions.
 
+## Current integrated design and receiving records
+
+- [Generalized creature advancement](rewrite/generalized-creature-advancement-design-and-acceptance-20261211.md) — controlling design, acceptance, and bounded limitations; [Chain design handoff](rewrite/generalized-creature-advancement-chain-handoff-20261211.md) and [consumer receiving addendum](rewrite/generalized-creature-advancement-consumer-handoff-20261211.md) remain active workstream references.
+- [Shared companion design](rewrite/companion-system-design-and-integration-20261209.md), [integrated Core acceptance](rewrite/companion-system-integrated-core-completion-20261209.md), and [consumer receiving handoff](rewrite/companion-consumer-receiving-handoff-20261209.md) — relationship mechanics and outstanding receiving work; consult the generalized advancement addendum for subsequent extensions.
+- [Combat decision register](rewrite/combat-foundation-decision-register-20261205.md), [integrated acceptance](rewrite/combat-foundation-integrated-acceptance-20261205.md), and [consumer handoff](rewrite/combat-foundation-consumer-implementation-handoff-20261205.md) — consult current native data and tests for subsequent changes.
+
+The superseded incremental generalized advancement reports and original companion A–C and combat A–D workstream handoffs are preserved in [the pre-cleanup documentation tree](https://github.com/LegendMaster03/dorks-and-dice-rules-core/tree/f6c02072f5f1ca6ac1d49ce37d75e29e81f37a87/docs/rewrite). Their integrated successors remain the active references. Historical checkpoints are not outstanding-work lists or independent merge instructions.
+
 ## Historical evidence retained for tooling
 
 - `rewrite/phase-1a-native-working-ledger.json` is read by `tools/validate_ruleset_split.py` and must not be deleted as routine documentation cleanup.
