@@ -259,6 +259,13 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
                  "electiveOpportunities":[{"id":"specialization","minimumMilestone":2,"optionIds":["additional-attack"]}],
                  "electiveOptions":[{"id":"additional-attack","contribution":{"milestone":1,
                    "attackCapacity":[{"id":"extra","count":1,"cumulative":true}]}}]}},
+              {"id":"creature-advancement.elective-entitlements","kind":"creature-advancement","name":"Elective entitlement fixture",
+               "definition":{"authority":"independentCreature","authoritySourceId":"creature-advancement.elective-entitlements",
+                 "progression":[{"milestone":1,"additionalHitDice":[{"poolId":"development","count":1,"faces":6,"baseHitPointGain":3}]}],
+                 "electiveOpportunities":[{"id":"choice","minimumMilestone":1,"optionIds":["reserves"]}],
+                 "electiveOptions":[{"id":"reserves","contribution":{"milestone":1,
+                   "additionalHitDice":[{"poolId":"development","count":2,"faces":6,"baseHitPointGain":3}],
+                   "resources":[{"id":"resource.creature-advancement.elective-reserve","maximum":3,"recovery":"long-rest"}]}}]}},
               {"id":"creature-advancement.elective-capabilities","kind":"creature-advancement","name":"Elective capability fixture",
                "definition":{"authority":"independentCreature","authoritySourceId":"creature-advancement.elective-capabilities",
                  "progression":[{"milestone":1,"abilityAdditions":{"strength":2},
@@ -390,8 +397,11 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
                   "resources":[{"id":"resource.creature-advancement.roster","maximum":2,"recovery":"long-rest"}]},
                  {"milestone":2,"additionalHitDice":[{"poolId":"development","count":2,"faces":6,"baseHitPointGain":3}],
                   "resources":[{"id":"resource.creature-advancement.roster","maximum":3,"recovery":"long-rest"}]}],
-                 "electiveOpportunities":[{"id":"second","minimumMilestone":2,"optionIds":["stamina"]}],
-                 "electiveOptions":[{"id":"stamina","contribution":{"milestone":1,"additionalHitPoints":2}}]}},
+                 "electiveOpportunities":[{"id":"second","minimumMilestone":2,"optionIds":["stamina","reserves"]}],
+                 "electiveOptions":[{"id":"stamina","contribution":{"milestone":1,"additionalHitPoints":2}},
+                   {"id":"reserves","contribution":{"milestone":1,
+                     "additionalHitDice":[{"poolId":"development","count":2,"faces":6,"baseHitPointGain":3}],
+                     "resources":[{"id":"resource.creature-advancement.elective-reserve","maximum":3,"recovery":"long-rest"}]}}]}},
               {"id":"creature-advancement.class-fixture","kind":"creature-advancement","name":"Class fixture",
                "definition":{"authority":"characterClass","authoritySourceId":"class.f","progression":[
                  {"milestone":1,"foundation":{"hitDice":[{"poolId":"development","count":1,"baseHitPointGain":2}],"baseAttackBonus":1,"proficiencyBonus":1}},
@@ -751,6 +761,74 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         Assert.Equal("stamina", Assert.Single(Assert.Single(next.Sources).ElectiveReceipts!).OptionId);
         Assert.Equal(8, Assert.Single(plan.Revisions!, r => r.Domain == "creature-state").CandidateRevision);
         Assert.Equal("duplicate-acquisition", Plan(command with { ConsumedOpportunityIds = [opportunity.OpportunityId] }).Status);
+
+        var reserve = selection with { OptionId = "reserves" };
+        var staged = NativeCreatureElectives.Stage(catalog, evidence, reserve, [], [], out _)!;
+        var proposed = projector.ProjectOwnerLoadedAdvancement(staged.Scope, new AdvancementAuthority(staged)).Creature!;
+        var pool = Assert.Single(proposed.HitDice, p => !basis.HitDice.Any(old => old.OccurrenceId == p.OccurrenceId));
+        var reserveCommand = command with { Selection = reserve };
+        Assert.Equal("initial-balance-required", Plan(reserveCommand).Status);
+        var received = Plan(reserveCommand with { NewBalances = new(
+            new Dictionary<string, int> { [pool.OccurrenceId] = 1 },
+            new Dictionary<string, int> { ["resource.creature-advancement.elective-reserve"] = 2 }) });
+        Assert.Equal("ready-for-owner-commit", received.Status);
+        Assert.Equal(5, received.EntitlementHealth!.CurrentHitPoints);
+        Assert.Equal(1, Assert.Single(received.EntitlementHealth.HitDice, p => p.Entitlement == pool).Remaining);
+        Assert.All(received.EntitlementHealth.HitDice.Where(p => p.Entitlement != pool), p => Assert.Equal(0, p.Remaining));
+        Assert.Equal(2, Assert.Single(received.EntitlementResources!, r => r.Id == "resource.creature-advancement.elective-reserve").Current);
+        Assert.Equal(1, Assert.Single(received.EntitlementResources!, r => r.Id == "resource.creature-advancement.roster").Current);
+    }
+
+    [Fact]
+    public void ElectiveEntitlementsUseDistinctPoolsAndExplicitInitialBalances()
+    {
+        var request = Request();
+        var scope = FoundationScope(request);
+        const string id = "creature-advancement.elective-entitlements";
+        const string resource = "resource.creature-advancement.elective-reserve";
+        var source = new NativeCreatureAdvancementSource(id, "development",
+            Milestone: new(id, request.OccurrenceId, scope.StateRevision, 1));
+        var current = new NativeCreatureAdvancementEvidence(scope, NativeCreatureFoundationEstablishment.Ordinary,
+            request, [source], []);
+        var before = projector.ProjectOwnerLoadedAdvancement(scope, new AdvancementAuthority(current));
+        Assert.Equal("partial", before.Status);
+        var basis = before.Creature!;
+        var health = new NativeHealthState(request.OccurrenceId, 3, basis.Values["hit-points.maximum"].Value!.Value,
+            5, new("temp", 2), false, false, basis.HitDice.Select(p => new NativeHitDiePool(p, 0)).ToArray());
+        var resources = basis.Resources.Select(p => p with { Current = 1 }).ToArray();
+        var opportunity = Assert.Single(before.ElectiveOpportunities!);
+        var command = new NativeCreatureElectiveScope(scope, 3, "choice-reserve");
+        var selection = new NativeCreatureElectiveSelection(command.EventId, source.OccurrenceId,
+            opportunity.OpportunityId, "reserves");
+        var staged = NativeCreatureElectives.Stage(catalog, current, selection, [], [], out var stageStatus);
+        Assert.NotNull(staged);
+        var proposed = projector.ProjectOwnerLoadedAdvancement(staged!.Scope, new AdvancementAuthority(staged)).Creature!;
+        var pool = Assert.Single(proposed.HitDice, p => !basis.HitDice.Any(old => old.OccurrenceId == p.OccurrenceId));
+        Assert.Equal(id, pool.SourceId);
+        Assert.Equal(2, pool.Maximum);
+        var owner = new ElectiveOwner(new(command, current, health, resources, selection, [], []));
+        NativeCreatureAdvancementTransitionPlan Plan() => NativeCreatureElectiveReceiving.PlanOwnerLoaded(catalog, command, owner);
+        Assert.Equal("initial-balance-required", Plan().Status);
+        owner.Current = owner.Current with { NewBalances = new(
+            new Dictionary<string, int> { [pool.OccurrenceId] = 3 },
+            new Dictionary<string, int> { [resource] = 1 }) };
+        Assert.Equal("initial-balance-required", Plan().Status);
+        owner.Current = owner.Current with { NewBalances = new(
+            new Dictionary<string, int> { [pool.OccurrenceId] = 1 },
+            new Dictionary<string, int> { [resource] = 1 }) };
+        owner.Atomic = false;
+        Assert.Equal("owner-transaction-unavailable", Plan().Status);
+        owner.Atomic = true;
+        var accepted = Plan();
+        Assert.Equal("ready-for-owner-commit", accepted.Status);
+        Assert.Equal(5, accepted.Health!.CurrentHitPoints);
+        Assert.Equal(health.TemporaryHitPoints, accepted.Health.TemporaryHitPoints);
+        Assert.Equal(1, Assert.Single(accepted.Health.HitDice, p => p.Entitlement == pool).Remaining);
+        Assert.All(accepted.Health.HitDice.Where(p => p.Entitlement != pool), p => Assert.Equal(0, p.Remaining));
+        Assert.Equal(1, Assert.Single(accepted.Resources!, p => p.Id == resource).Current);
+        Assert.Equal(1, Assert.Single(accepted.Resources!, p => p.Id == "resource.test").Current);
+        var reloaded = projector.ProjectOwnerLoadedAdvancement(accepted.Next!.Scope, new AdvancementAuthority(accepted.Next));
+        Assert.Equal(pool, Assert.Single(reloaded.Creature!.HitDice, p => p.OccurrenceId == pool.OccurrenceId));
     }
 
     [Fact]

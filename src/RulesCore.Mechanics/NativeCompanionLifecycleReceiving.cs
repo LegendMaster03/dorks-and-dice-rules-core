@@ -829,7 +829,7 @@ public static class NativeCompanionLifecycleReceiving
             return Fail(after.Status == "partial" ? "unresolved-creature" : after.Status, "Proposed elective projection unresolved.");
         if ((state.OtherIndividuals ?? []).Any(other => !UnchangedIndividual(other, before, after)))
             return Fail("other-recipient-transition-required", "Elective acquisition cannot move another individual's benefits.");
-        var transition = ReceiveEntitlements(individual, effective, null, r.Loss);
+        var transition = ReceiveEntitlements(individual, effective, r.NewBalances, r.Loss);
         if (transition.Status != "resolved")
             return Fail(transition.Status, transition.Reason ?? "Elective entitlement settlement rejected.");
         if (!authority.CanClaimReceipts(state, [r.Selection.EventId]))
@@ -934,7 +934,7 @@ public static class NativeCompanionLifecycleReceiving
             removedDice.Any(p => p.Entitlement.SourceId != target.DefinitionId) ||
             addedDice.Any(p => p.SourceId != target.DefinitionId) ||
             removedResources.Concat(addedResources).Any(p =>
-                !definition.Progression.Any(row => row.Resources?.Any(e => e.Id == p.Id) == true)))
+                !NativeCreatureAdvancement.DeclaresResource(definition, p.Id)))
             return Fail("entitlement-transition-unresolved", "Partial or unrelated entitlement change requires its owning rule.");
         var restoring = r.Operation == NativeCompanionAdvancementBindingOperation.Restore;
         var adding = r.Operation == NativeCompanionAdvancementBindingOperation.Bind || restoring;

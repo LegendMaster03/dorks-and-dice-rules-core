@@ -177,7 +177,8 @@ internal static class NativeCreatureAdvancement
                     NativeCreatureFoundation.ValidDefense(row.DefenseContributions) &&
                     row.AdditionalHitPoints is >= 0 and <= 1000000 &&
                     NativeCreatureAttackCapacity.Valid(row.AttackCapacity) &&
-                    NativeCreatureCapabilities.ValidRules(row.CapabilityRules)) ||
+                    NativeCreatureCapabilities.ValidRules(row.CapabilityRules) &&
+                    Dice(row.AdditionalHitDice) && ValidResources(row.Resources)) ||
             result.Progression is not { Count: > 0 and <= 1000 } rows ||
             rows.Any(r => r is null || r.Milestone is < 1 or > 1000 ||
                 !AbilityMap(r.AbilityAdditions, -1000) || !AbilityMap(r.AbilityMinimums, 0) ||
@@ -238,18 +239,22 @@ internal static class NativeCreatureAdvancement
             s.Resources.All(r => r is not null && Id(r.Id) && r.Current is int balance &&
                 balance >= 0 && balance <= r.Maximum && r.Maximum is >= 0 and <= 1000000 &&
                 r.SpellLevel is null && r.Recovery is "long-rest" or "short-or-long-rest" or "unsupported" &&
-                definition.Progression.Any(row => row.Resources?.Any(e => e.Id == r.Id) == true)) &&
+                DeclaresResource(definition, r.Id)) &&
             s.Resources.Select(r => r.Id).Distinct(StringComparer.Ordinal).Count() == s.Resources.Count;
     }
+
+    internal static bool DeclaresResource(NativeCreatureAdvancementDefinition definition, string id) =>
+        definition.Progression.Concat((definition.ElectiveOptions ?? []).Select(o => o.Contribution))
+            .Any(row => row.Resources?.Any(e => e.Id == id) == true);
 
     private static string Key(string prefix, string definitionId, string id) =>
         prefix + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
             JsonSerializer.Serialize(new[] { definitionId, id }))));
 
     private static NativeCreatureDiePool[]? Pools(string definitionId,
-        IReadOnlyList<NativeCreatureAdvancementDie> dice, int? inheritedFaces, string prefix)
+        IReadOnlyList<NativeCreatureAdvancementDie> dice, int? inheritedFaces, string prefix, string? occurrenceKey = null)
     {
-        var pools = dice.Select(d => new NativeCreatureDiePool(Key(prefix, definitionId, d.PoolId),
+        var pools = dice.Select(d => new NativeCreatureDiePool(Key(prefix, occurrenceKey ?? definitionId, d.PoolId),
             definitionId, d.Faces ?? inheritedFaces ?? 0,
             FixedCount: d.Count, FixedBaseHitPoints: d.Count * d.BaseHitPointGain)).ToArray();
         return pools.All(p => p.ValidGains) ? pools : null;
@@ -413,7 +418,8 @@ internal static class NativeCreatureAdvancement
                     f.DefenseContributions, f.BaseSaves, f.ProficientSaves));
             }
             var additional = row.AdditionalHitDice is null ? null :
-                Pools(id, row.AdditionalHitDice, inheritedFaces, "development:");
+                Pools(id, row.AdditionalHitDice, inheritedFaces, "development:",
+                    key.StartsWith("adv-elective:", StringComparison.Ordinal) ? key : null);
             if (row.AdditionalHitDice is not null && additional is null)
                 return Fail("Authored or unambiguously inherited additional die type and gains required.");
             if (row.AbilityAdditions is not null || row.AbilityMinimums is not null ||

@@ -8,7 +8,8 @@ public sealed record NativeCreatureElectiveEvidence(NativeCreatureElectiveScope 
     NativeHealthState Health,IReadOnlyList<NativeResource> Resources,NativeCreatureElectiveSelection Selection,
     IReadOnlyList<string> AcceptedEventIds,IReadOnlyList<string> ConsumedOpportunityIds,
     NativeHealthResolution.EntitlementLoss? HealthLoss = null,
-    IReadOnlyDictionary<string, int?>? ResourceLoss = null);
+    IReadOnlyDictionary<string, int?>? ResourceLoss = null,
+    NativeCompanionNewEntitlementBalances? NewBalances = null);
 
 /// <summary>Same elective receipt staged through the full roster transaction.</summary>
 public sealed record NativeCompanionElectiveReceivingRequest(string RulesetId, string Fingerprint,
@@ -17,7 +18,8 @@ public sealed record NativeCompanionElectiveReceivingRequest(string RulesetId, s
     IReadOnlyList<string> AcceptedEventIds, IReadOnlyList<string> ConsumedOpportunityIds,
     IReadOnlyList<NativeCompanionIndividualRevision>? OtherIndividualRevisions = null,
     IReadOnlyList<NativeCompanionRecipientSelection>? Selections = null,
-    NativeCompanionEntitlementLoss? Loss = null);
+    NativeCompanionEntitlementLoss? Loss = null,
+    NativeCompanionNewEntitlementBalances? NewBalances = null);
 
 /// <summary>The existing owner restores complete acquisition history including
 /// inactive receipts, verifies costs and actual opportunity, and receives all
@@ -57,7 +59,7 @@ public static class NativeCreatureElectiveReceiving
             return Fail("unauthorized","Existing acquisition owner did not verify the opportunity and costs.");
         var projected = NativeCreatureAdvancement.ProjectEvidence(catalog,next.Scope,next);
         var settlement = NativeCreatureEntitlementSettlement.Receive(current.Projection,individual.StateRevision,
-            e.Health,e.Resources,projected.Creature,null,null,e.HealthLoss,e.ResourceLoss);
+            e.Health,e.Resources,projected.Creature,e.NewBalances?.HitDice,e.NewBalances?.Resources,e.HealthLoss,e.ResourceLoss);
         if (settlement.Status != "resolved") return Fail(settlement.Status,settlement.Reason ?? "Entitlement settlement rejected.");
         var candidate = new NativeCreatureAdvancementTransitionPlan("ready-for-owner-commit",next,projected.Creature,
             settlement.Health,settlement.Resources,
