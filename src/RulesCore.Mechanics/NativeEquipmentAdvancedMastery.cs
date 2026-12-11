@@ -1,3 +1,5 @@
+using RulesCore.Content;
+
 namespace RulesCore.Mechanics;
 
 internal enum NativeEquipmentTechniqueStepKind : byte
