@@ -68,7 +68,8 @@ internal static class NativeCreaturePassiveTraits
                 grant.Id.Any(char.IsControl) || !seen.Add(grant.Id) ||
                 string.IsNullOrWhiteSpace(grant.TraitId) ||
                 !NativeAcquiredPassiveTraits.TryDecode(catalog, grant.TraitId, out var effect,
-                    out var movement, out var light, out var resistance))
+                    out var movement, out var light, out var resistance, out var darkvision) ||
+                darkvision is not null)
                 return false;
             if (movement is not null)
             {

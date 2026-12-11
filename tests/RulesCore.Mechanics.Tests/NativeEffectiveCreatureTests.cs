@@ -478,9 +478,12 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         while (source is not null && !Directory.Exists(Path.Combine(source.FullName, relative)))
             source = source.Parent;
         if (source is null) throw new InvalidOperationException("Canonical movement traits unavailable.");
-        foreach (var name in new[] { "natural-climber", "coldwater-swimmer", "sand-burrower", "draconic-wings", "low-light-vision", "stonebound-tremorsense", "poison-resilience", "damage-type-resistance", "born-of-flame", "cloudy-escape" })
+        foreach (var name in new[] { "natural-climber", "coldwater-swimmer", "cavernous-sight", "sunlight-sensitivity", "sand-burrower", "draconic-wings", "low-light-vision", "stonebound-tremorsense", "poison-resilience", "damage-type-resistance", "born-of-flame", "cloudy-escape" })
             File.Copy(Path.Combine(source.FullName, relative, "trait." + name + ".json"),
                 Path.Combine(native, "trait." + name + ".json"), overwrite: true);
+        File.Copy(Path.Combine(source.FullName,
+            "data/rulesets/first-party-001/native/rules/creature-origination.json"),
+            Path.Combine(native, "origination-rule.json"), overwrite: true);
         var lightRule = File.ReadAllText(Path.Combine(source.FullName,
             "data/rulesets/first-party-001/native/rules/low-light-vision.json"));
         File.WriteAllText(Path.Combine(native, "light-rule.json"), alterLightRule
@@ -956,6 +959,79 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         // A detached independent projection never gains these class/feat
         // entitlements simply because their catalog definitions exist.
         Assert.Null(new NativeCreatureProjector(pinned).ProjectEffective(input).PassiveDefenseTraits);
+    }
+
+    private sealed class DarkvisionOwner(NativePersonalDarkvisionEvidence? evidence)
+        : INativePersonalDarkvisionReadAuthority
+    {
+        public NativePersonalDarkvisionEvidence? Current { get; set; } = evidence;
+        public NativePersonalDarkvisionEvidence? Load(NativePersonalDarkvisionScope scope) => Current;
+    }
+
+    [Theory]
+    [InlineData(1, 0, 0, false)]
+    [InlineData(4, 0, 60, false)]
+    [InlineData(4, 60, 120, true)]
+    public void RestoredPersonalCavernousSightPreservesLevelGateRangeAndInnateDrawback(
+        int level, int baseRange, int expected, bool sensitivity)
+    {
+        _ = PassiveTraitCatalog("[]");
+        var native = Path.Combine(root, "first-party-001", "native");
+        File.WriteAllText(Path.Combine(native, "personal-darkvision-fixture.json"), """
+            [
+              {"id":"class.darkvision-fixture","name":"Darkvision fixture","kind":"class",
+               "definition":{"verifiedFeatureAcquisition":"automatic-progression-v1",
+                 "hitDie":{"number":1,"faces":8},"progression":[
+                   {"level":1,"proficiencyBonus":2,"featureGrants":["class-feature.darkvision-fixture.sight"]},
+                   {"level":2,"proficiencyBonus":2},{"level":3,"proficiencyBonus":2},{"level":4,"proficiencyBonus":2}]}},
+              {"id":"class-feature.darkvision-fixture.sight","name":"Sight","kind":"classFeature",
+               "parentClass":"class.darkvision-fixture","classLevel":1,"recipientGrants":[
+                 {"id":"sight","recipient":"character","effectKind":"trait","effectId":"trait.cavernous-sight",
+                  "persistence":"entitlement","repeatable":false}]}
+            ]
+            """);
+        var pinned = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(root, "first-party-001"));
+        var receiver = new NativeCharacterProjector(pinned);
+        var character = Guid.NewGuid();
+        var id = character.ToString("D");
+        var request = new NativeCharacterRequest(pinned.RulesetId, pinned.Fingerprint,
+            new Dictionary<string, int> { ["strength"] = 10, ["dexterity"] = 12, ["constitution"] = 12,
+                ["intelligence"] = 10, ["wisdom"] = 10, ["charisma"] = 10 },
+            [new("class.darkvision-fixture", level, "sight-track")], BaseWalkSpeed: 30);
+        var baseline = receiver.Project(request);
+        Assert.NotEqual("invalid", baseline.Status);
+        var track = new NativeVerifiedRecipientAcquisitionProjection(character, 7, pinned.RulesetId,
+            pinned.Fingerprint, "class.darkvision-fixture", "sight-track", level, baseline.RecipientFeatureAcquisitions!);
+        var restored = receiver.ProjectWithRestoredRecipients(request, character, 7, [track]);
+        Assert.NotNull(restored);
+        Assert.NotEqual("invalid", restored.Status);
+        var grant = Assert.Single(restored.AcquiredPassiveTraits!);
+        Assert.Equal(new NativeAcquiredDarkvisionTerm(60, 60, 4), grant.Darkvision);
+        var scope = new NativePersonalDarkvisionScope(character, 7, pinned.RulesetId, pinned.Fingerprint);
+        var dependency = new NativeCombatExecutionRevision("character", id, 7, 7);
+        var evidence = new NativePersonalDarkvisionEvidence(scope, restored, baseRange,
+            [grant.GrantId], [], [dependency]);
+        var owner = new DarkvisionOwner(evidence);
+        NativePersonalDarkvisionResult Read() => receiver.ProjectOwnerLoadedDarkvision(scope, owner);
+        var result = Read();
+        Assert.Equal("resolved", result.Status);
+        Assert.Equal(expected, result.RangeFeet);
+        Assert.Equal(sensitivity, result.RequiredSunlightSensitivity is not null);
+        if (level < 4) Assert.Equal(grant.GrantId, Assert.Single(result.PendingGrantIds!));
+        else Assert.Equal(grant.GrantId, Assert.Single(result.ActiveGrantIds!));
+        Assert.Equal(dependency, Assert.Single(result.ReadRevisions!));
+        owner.Current = evidence with { OtherApplicableExtensionGrantIds = ["origin-sight"] };
+        Assert.Equal(expected, Read().RangeFeet);
+        owner.Current = evidence with { ApplicableAcquiredGrantIds = [] };
+        Assert.Equal(baseRange, Read().RangeFeet);
+        owner.Current = evidence with { ApplicableAcquiredGrantIds = ["unknown"] };
+        Assert.Equal("unresolved", Read().Status);
+        owner.Current = evidence with { ReadRevisions = [] };
+        Assert.Equal("unresolved", Read().Status);
+        owner.Current = evidence with { Scope = scope with { CharacterRevision = 8 } };
+        Assert.Equal("unresolved", Read().Status);
+        Assert.False(NativeAcquiredPassiveTraits.Supports(pinned, "trait.cavernous-sight", "companion"));
+        Assert.Null(NativePassiveDarkvisionTrait.Compose(1_000_000, grant.Darkvision));
     }
 
     [Fact]

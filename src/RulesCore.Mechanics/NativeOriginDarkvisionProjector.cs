@@ -133,32 +133,20 @@ public static class NativeOriginDarkvisionProjector
             if (!hasCanonicalDefinition || !canonicalClaim || !effectiveClaim ||
                 effective is not { ValueKind: JsonValueKind.Object } actual ||
                 !JsonElement.DeepEquals(canonical, actual) ||
-                !HasDarkvisionSense(canonical) ||
-                !canonical.TryGetProperty("rangeFeet", out var span) ||
-                span.ValueKind != JsonValueKind.Number ||
-                !span.TryGetInt32(out var sourceRange) || sourceRange is <= 0 or > 1_000_000 ||
-                !canonical.TryGetProperty("addToExistingDarkvisionFeet", out var add) ||
-                add.ValueKind != JsonValueKind.Number ||
-                !add.TryGetInt32(out var added) || added is <= 0 or > 1_000_000 ||
-                !canonical.TryGetProperty("requiredCharacterLevel", out var unlockField) ||
-                unlockField.ValueKind != JsonValueKind.Number ||
-                !unlockField.TryGetInt32(out var unlock) || unlock <= 0 ||
-                !canonical.TryGetProperty("stacking", out var stacking) ||
-                stacking.ValueKind != JsonValueKind.String ||
-                stacking.GetString() != "once-per-feature" ||
+                !NativePassiveDarkvisionTrait.TryRead(canonical, out var term) ||
                 !VerifiedGrant(grant))
                 return Unresolved("darkvision-extension-not-verified");
 
             if (characterLevel is null)
                 return Unresolved("darkvision-extension-requires-character-level");
-            var grantedExtension = new NativeDarkvisionExtension(added, unlock, grant.Id,
+            var grantedExtension = new NativeDarkvisionExtension(term.AddedRangeFeet, term.RequiredCharacterLevel, grant.Id,
                 grant.Identity.Occurrence.Source.Id,
                 grant.Identity.Occurrence.OccurrencePath)
             {
-                StandaloneRangeFeet = sourceRange,
+                StandaloneRangeFeet = term.StandaloneRangeFeet,
                 CompleteEffect = canonical.Clone()
             };
-            if (characterLevel.Value < unlock)
+            if (characterLevel.Value < term.RequiredCharacterLevel)
                 pendingExtensions.Add(grantedExtension);
             else
                 extensions.Add(grantedExtension);
@@ -183,10 +171,9 @@ public static class NativeOriginDarkvisionProjector
                 InnateSensitivityThresholdFeet = threshold
             };
         var extension = extensions.SingleOrDefault();
-        var total = baseGrant is not null
-            ? initialRange + (extension?.AddedRangeFeet ?? 0)
-            : (extension is null ? 0 : extension.StandaloneRangeFeet);
-        if (total <= 0 || total > 1_000_000)
+        var composedTerm = extension is null ? null : new NativeAcquiredDarkvisionTerm(
+            extension.StandaloneRangeFeet, extension.AddedRangeFeet, extension.RequiredCharacterLevel);
+        if (NativePassiveDarkvisionTrait.Compose(initialRange, composedTerm) is not int total || total <= 0)
             return Unresolved("darkvision-range-overflow");
 
         var primary = baseGrant ?? profile.Current.InherentGrants
@@ -233,7 +220,7 @@ public static class NativeOriginDarkvisionProjector
         }
     }
 
-    private static bool TryReadSensitivityRule(
+    internal static bool TryReadSensitivityRule(
         NativeCatalogSnapshot catalog, out int threshold, out string drawbackId)
     {
         threshold = 0;
@@ -260,7 +247,7 @@ public static class NativeOriginDarkvisionProjector
         return true;
     }
 
-    private static bool TryReadSunlightSensitivity(
+    internal static bool TryReadSunlightSensitivity(
         NativeCatalogSnapshot catalog, string traitId,
         out SunlightSensitivity? sensitivity)
     {

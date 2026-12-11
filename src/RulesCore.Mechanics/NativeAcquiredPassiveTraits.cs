@@ -15,7 +15,8 @@ public sealed record NativeAcquiredPassiveTrait(string GrantId, string TraitId,
     JsonElement CompleteEffect,
     NativeAcquiredMovementTerm? Movement = null,
     NativeAcquiredLightTerm? Light = null,
-    NativeAcquiredResistanceTerm? Resistance = null);
+    NativeAcquiredResistanceTerm? Resistance = null,
+    NativeAcquiredDarkvisionTerm? Darkvision = null);
 
 public sealed record NativeAcquiredMovementTerm(string Mode, int BaseSpeedFeet);
 public sealed record NativeAcquiredLightTerm(string RuleId, string ActualLightLevel, string PerceivedLightLevel);
@@ -30,15 +31,17 @@ internal static class NativeAcquiredPassiveTraits
         "acquired-trait:" + Convert.ToHexString(SHA256.HashData(
             Encoding.UTF8.GetBytes(JsonSerializer.Serialize(identity))));
 
-    internal static bool Supports(NativeCatalogSnapshot catalog, string traitId) =>
-        TryDecode(catalog, traitId, out _, out _, out _, out _);
+    internal static bool Supports(NativeCatalogSnapshot catalog, string traitId, string recipient) =>
+        TryDecode(catalog, traitId, out _, out _, out _, out _, out var darkvision) &&
+        (darkvision is null || recipient == "character");
 
     internal static bool TryDecode(NativeCatalogSnapshot catalog, string traitId,
         out JsonElement effect, out NativeAcquiredMovementTerm? movement,
-        out NativeAcquiredLightTerm? light, out NativeAcquiredResistanceTerm? resistance)
+        out NativeAcquiredLightTerm? light, out NativeAcquiredResistanceTerm? resistance,
+        out NativeAcquiredDarkvisionTerm? darkvision)
     {
         effect = default;
-        movement = null; light = null; resistance = null;
+        movement = null; light = null; resistance = null; darkvision = null;
         if (!catalog.TryGetById(traitId, out var definition) ||
             !NativeTraitDefinitionCatalog.IsTrait(definition) ||
             !definition.Definition.TryGetProperty("trait", out effect) ||
@@ -52,6 +55,9 @@ internal static class NativeAcquiredPassiveTraits
             light = new(NativePassiveLightTrait.RuleId, perception.ActualLightLevel, perception.PerceivedLightLevel);
         else if (NativePassiveResistanceTrait.TryReadPoisonResilience(effect, out var defense, out var against))
             resistance = new(defense.DamageTypeId, defense.Percent, against);
+        else if (traitId == NativePassiveDarkvisionTrait.TraitId &&
+            NativePassiveDarkvisionTrait.TryRead(effect, out var term))
+            darkvision = term;
         else return false;
         return true;
     }
@@ -74,7 +80,8 @@ internal static class NativeAcquiredPassiveTraits
                 grant.ResourceProviderOccurrenceId is not null ||
                 grant.Provenance is not { Count: > 0 and <= 100 } ||
                 !TryDecode(catalog, grant.EffectId, out var effect, out var movement,
-                    out var light, out var resistance))
+                    out var light, out var resistance, out var darkvision) ||
+                (darkvision is not null && recipient != "character"))
                 return false;
             foreach (var source in grant.Provenance)
             {
@@ -85,7 +92,7 @@ internal static class NativeAcquiredPassiveTraits
                     !canonical.Grants.Contains(source) || result.Count >= 100)
                     return false;
                 result.Add(new(AcquisitionKey(source.Identity), source.EffectId, occurrenceId,
-                    source.Identity, effect.Clone(), movement, light, resistance));
+                    source.Identity, effect.Clone(), movement, light, resistance, darkvision));
             }
         }
         resolved = result.AsReadOnly();
@@ -129,10 +136,10 @@ internal static class NativeAcquiredPassiveTraits
         foreach (var grant in grants)
         {
             if (!TryDecode(catalog, grant.TraitId, out var effect, out var movement,
-                    out var light, out var resistance) ||
+                    out var light, out var resistance, out var darkvision) ||
                 grant.CompleteEffect.ValueKind != JsonValueKind.Object ||
                 !JsonElement.DeepEquals(effect, grant.CompleteEffect) ||
-                grant.Movement != movement || grant.Light != light)
+                grant.Movement != movement || grant.Light != light || grant.Darkvision != darkvision)
                 return false;
             if (resistance is null)
             {
