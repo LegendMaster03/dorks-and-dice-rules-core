@@ -52,7 +52,20 @@ public static class NativeCreatureEstablishmentReceiving
         value == value.Trim() && !value.Any(char.IsControl);
 
     public static NativeCreatureEstablishmentPlan PlanOwnerLoaded(NativeCatalogSnapshot catalog,
-        NativeCreatureEstablishmentScope scope, INativeCreatureEstablishmentAuthority authority)
+        NativeCreatureEstablishmentScope scope, INativeCreatureEstablishmentAuthority authority) =>
+        PlanCore(catalog, scope, authority, false);
+
+    // Internal staging is restricted to the compound lifecycle receiver.
+    // All source, unused identity and receipt checks still apply; the
+    // combined existing lifecycle gate receives the complete candidate.
+    internal static NativeCreatureEstablishmentPlan StageCreation(NativeCatalogSnapshot catalog,
+        NativeCreatureEstablishmentScope scope, INativeCreatureEstablishmentAuthority authority) =>
+        scope?.Operation == NativeCreatureEstablishmentOperation.Create
+            ? PlanCore(catalog, scope, authority, true)
+            : new("invalid-input", Reason: "Compound creation requires a fresh occurrence.");
+
+    private static NativeCreatureEstablishmentPlan PlanCore(NativeCatalogSnapshot catalog,
+        NativeCreatureEstablishmentScope scope, INativeCreatureEstablishmentAuthority authority, bool compound)
     {
         NativeCreatureEstablishmentPlan Fail(string status, string reason) => new(status, Reason: reason);
         if (scope is null || scope.Individual is not { } individual || authority is null ||
@@ -182,7 +195,7 @@ public static class NativeCreatureEstablishmentReceiving
             return Fail("duplicate-event", "Establishment receipt already claimed.");
         var candidate = new NativeCreatureEstablishmentPlan("ready-for-owner-commit", next, effective, health, resources,
             revisions.AsReadOnly(), scope.EventId, RequiresUnusedOccurrence: create);
-        return authority.CanReceiveAtomically(catalog, evidence, candidate) ? candidate :
+        return compound || authority.CanReceiveAtomically(catalog, evidence, candidate) ? candidate :
             Fail("owner-transaction-unavailable", "Individual, source dependencies, health, resources and receipt require atomic receiving.");
     }
 }

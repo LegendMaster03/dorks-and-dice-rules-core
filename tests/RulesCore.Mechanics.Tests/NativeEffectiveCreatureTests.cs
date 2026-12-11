@@ -814,6 +814,136 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
     }
 
     [Fact]
+    public void CompoundGovernedManifestationAndReplacementReceiveUnusedIdentityAndFinalEntitlementsAtomically()
+    {
+        var catalog = EstablishmentCatalog();
+        var projector = new NativeCreatureProjector(catalog);
+        var owner = Guid.NewGuid();
+        var character = Guid.NewGuid();
+        var characterId = character.ToString("D");
+        var identity = new NativeFeatureAcquisitionIdentity("class-feature.f.access", "class.f", "track-f", 1);
+        var acquired = Assert.IsType<NativeRecipientFeatureAcquisition>(NativeRecipientFeatureGrants.Read(catalog, identity));
+        var training = Assert.IsType<NativeRecipientFeatureAcquisition>(NativeRecipientFeatureGrants.Read(catalog,
+            new("class-feature.f.training", "class.f", "track-f", 2)));
+        var track = new NativeVerifiedRecipientAcquisitionProjection(character, 4, catalog.RulesetId, catalog.Fingerprint,
+            identity.SourceId, identity.ClassOccurrenceId, 2, [acquired, training]);
+        var invocation = Assert.Single(NativeCompanionRecipientBinding.Entitlements(character, [acquired, training]));
+        var authority = new LifecycleReceivingAuthority();
+        var roster = new NativeCompanionRelationshipState(characterId, 0, []);
+        NativeCompanionIndividualEvidence? departing = null;
+        NativeCompanionEstablishmentLifecycleEvidence Setup(string occurrence, string eventId, int hp, int newDice, int newResource)
+        {
+            var request = Request(occurrence, "monster.wolf") with { Fingerprint = catalog.Fingerprint };
+            var scope = new NativeCreatureFoundationScope(owner, catalog.RulesetId, catalog.Fingerprint,
+                request.DefinitionId, occurrence, 0);
+            var source = new NativeCreatureAdvancementSource("creature-advancement.class-fixture", occurrence + "-binding", character, identity);
+            var evidence = new NativeCreatureAdvancementEvidence(scope, NativeCreatureFoundationEstablishment.ProgressionGovernedCreation,
+                request, [source], [new(character, 4, [track])]);
+            var basis = projector.ProjectOwnerLoadedAdvancement(scope, new AdvancementAuthority(evidence)).Creature!;
+            var innatePool = Assert.Single(basis.HitDice);
+            var creation = new NativeCreatureEstablishmentScope(scope, eventId + "-creation", NativeCreatureEstablishmentOperation.Create);
+            authority.Creation = new(creation, evidence, InitialHitPoints: hp,
+                NewHitDice: new Dictionary<string, int> { [innatePool.OccurrenceId] = 0 });
+            var relationship = new NativeCompanionRelationship(characterId, "relationship", request.DefinitionId, occurrence,
+                NativeCompanionPersistence.Ephemeral, NativeCompanionDeployment.Deployed, [invocation.OccurrenceId]);
+            var after = NativeCompanionRecipientBinding.ProjectRoster(catalog, character, 4,
+                new(characterId, roster.Revision + 1, [relationship]), [request], [track], [], advancements: [evidence]);
+            Assert.Equal("partial", after.Status);
+            var gained = Assert.Single(after.Creatures![occurrence].HitDice, d => d.OccurrenceId != innatePool.OccurrenceId);
+            var newRevision = new NativeCompanionIndividualRevision(occurrence, 0, 0);
+            var oldRevision = departing is null ? newRevision :
+                new(departing.Projection.OccurrenceId, departing.StateRevision, departing.Health.Revision);
+            var command = new NativeCompanionLifecycleCommand(eventId, roster.Revision, characterId, relationship.RelationshipId,
+                new(departing is null ? "bond" : "replace", invocation.OccurrenceId,
+                    departing is null ? NativeCompanionLifecycleOperation.Acquire : NativeCompanionLifecycleOperation.Replace,
+                    NativeCompanionPersistence.Ephemeral), relationship);
+            var lifecycle = new NativeCompanionLifecycleReceivingRequest(catalog.RulesetId, catalog.Fingerprint, 4,
+                oldRevision, command, Replacement: departing is null ? null : newRevision,
+                NewBalances: new(new Dictionary<string, int> { [gained.OccurrenceId] = newDice },
+                    new Dictionary<string, int> { ["resource.fixture.granted"] = newResource }),
+                RetainedIncomingAdvancementBindings: [source.OccurrenceId]);
+            if (departing is { } old)
+            {
+                var oldPool = Assert.Single(old.Health.HitDice, d => d.Entitlement.SourceId != source.DefinitionId);
+                lifecycle = lifecycle with
+                {
+                    DepartingAdvancement = [new(Assert.Single(old.Advancement!.Sources).OccurrenceId,
+                        NativeCompanionDepartingAdvancementOperation.Retain)],
+                    DepartingLoss = new(new(old.Health.CurrentHitPoints,
+                        new Dictionary<string, int?> { [oldPool.Entitlement.OccurrenceId] = null }),
+                        new Dictionary<string, int?> { ["resource.fixture.granted"] = null })
+                };
+            }
+            var selector = new NativeCompanionOwnerScope(owner, character, catalog.RulesetId, catalog.Fingerprint,
+                4, roster.Revision, oldRevision, eventId, NativeCompanionOwnerOperation.EstablishmentLifecycle);
+            return new(selector, roster, [track], [], lifecycle, creation, departing);
+        }
+        NativeCompanionLifecycleReceivingPlan Plan(NativeCompanionEstablishmentLifecycleEvidence e)
+        {
+            authority.Compound = e;
+            return NativeCompanionLifecycleReceiving.PlanOwnerLoaded(catalog, e.Scope, authority);
+        }
+        var acquire = Setup("manifested-a", "manifest", 2, 0, 1);
+        authority.CreationUnused = false;
+        Assert.Equal("occurrence-already-established", Plan(acquire).Status);
+        authority.CreationUnused = true;
+        authority.AllowCreation = false;
+        Assert.Equal("unauthorized", Plan(acquire).Status);
+        authority.AllowCreation = true;
+        Assert.Equal("initial-balance-required", Plan(acquire with { Lifecycle = acquire.Lifecycle with { NewBalances = null } }).Status);
+        authority.Claims.Add(acquire.Creation.EventId);
+        Assert.Equal("duplicate-event", Plan(acquire).Status);
+        authority.Claims.Clear();
+        authority.AllowReceive = false;
+        var rejected = Plan(acquire);
+        Assert.Equal("owner-transaction-unavailable", rejected.Status);
+        Assert.Null(rejected.CreatedIndividual);
+        Assert.Null(rejected.Relationships);
+        authority.AllowReceive = true;
+        var created = Plan(acquire);
+        Assert.True(created.Status == "ready-for-owner-commit", created.Status + ": " + created.Reason);
+        var first = created.CreatedIndividual!;
+        Assert.Equal(acquire.Creation.Individual, first.UnusedScope);
+        Assert.Equal("manifested-a", first.Individual.Projection.OccurrenceId);
+        Assert.Equal(1, first.Individual.StateRevision);
+        Assert.Equal(1, first.Individual.Health.Revision);
+        Assert.Equal(14, first.Individual.Health.MaximumHitPoints);
+        Assert.Equal(2, first.Individual.Health.CurrentHitPoints);
+        Assert.All(first.Individual.Health.HitDice, d => Assert.Equal(0, d.Remaining));
+        Assert.Equal(1, Assert.Single(first.Individual.Resources).Current);
+        Assert.Equal(1, first.Individual.Advancement!.Scope.StateRevision);
+        Assert.DoesNotContain(created.Revisions!, r => r.OwnerId == "manifested-a");
+        Assert.Contains(acquire.Creation.EventId, created.NewReceiptIds!);
+        Assert.Contains(acquire.Scope.EventId, created.NewReceiptIds!);
+        Assert.Null(created.EntitlementHealth);
+        Assert.Null(created.EntitlementResources);
+        Assert.Null(created.NextAdvancements);
+        // Model the existing owner's atomic reception, then create an
+        // independent replacement in the same relationship.
+        roster = created.Relationships!;
+        departing = first.Individual;
+        var replacement = Setup("manifested-b", "replace", 4, 1, 2);
+        Assert.Equal("entitlement-transition-unresolved", Plan(replacement with
+        { Lifecycle = replacement.Lifecycle with { DepartingLoss = null } }).Status);
+        var replaced = Plan(replacement);
+        Assert.True(replaced.Status == "ready-for-owner-commit", replaced.Status + ": " + replaced.Reason);
+        Assert.Equal("manifested-b", Assert.Single(replaced.Relationships!.Maintained).CreatureOccurrenceId);
+        var second = replaced.CreatedIndividual!.Individual;
+        Assert.Equal(4, second.Health.CurrentHitPoints);
+        Assert.Equal(2, Assert.Single(second.Resources).Current);
+        Assert.Equal(1, second.Health.HitDice.Sum(d => d.Remaining));
+        Assert.Equal(6, replaced.DepartingEntitlements!.Health!.MaximumHitPoints);
+        Assert.Equal(2, replaced.DepartingEntitlements.Health.CurrentHitPoints);
+        Assert.Equal(0, Assert.Single(replaced.DepartingEntitlements.Health.HitDice).Remaining);
+        Assert.Empty(replaced.DepartingEntitlements.Resources!);
+        Assert.Equal("manifested-a", Assert.Single(replaced.NextAdvancements!).Scope.OccurrenceId);
+        Assert.DoesNotContain(replaced.Revisions!, r => r.OwnerId == "manifested-b");
+        Assert.Contains(replaced.Revisions!, r => r.OwnerId == "manifested-a" && r.Domain == "health");
+        Assert.Equal(14, departing.Health.MaximumHitPoints);
+        Assert.Equal(1, Assert.Single(departing.Resources).Current);
+    }
+
+    [Fact]
     public void AlreadyEstablishedCharacterGovernedCreatureBondsWithExplicitRetainedSource()
     {
         var catalog = EstablishmentCatalog();
@@ -3722,8 +3852,22 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
     }
 
     private sealed class LifecycleReceivingAuthority : INativeCompanionAttachmentReceivingAuthority,
-        INativeCompanionStatisticReceivingAuthority, INativeCompanionOwnerReceivingAuthority
+        INativeCompanionStatisticReceivingAuthority, INativeCompanionEstablishmentLifecycleAuthority
     {
+        internal NativeCompanionEstablishmentLifecycleEvidence? Compound;
+        internal NativeCreatureEstablishmentEvidence? Creation;
+        internal bool CreationUnused = true, AllowCreation = true;
+        public NativeCompanionEstablishmentLifecycleEvidence? LoadCompound(NativeCompanionOwnerScope scope) =>
+            Compound?.Scope == scope ? Compound : null;
+        public NativeCreatureEstablishmentEvidence? Load(NativeCreatureEstablishmentScope scope) =>
+            Creation?.Scope == scope ? Creation : null;
+        public bool IsUnusedOccurrence(NativeCreatureFoundationScope scope) => CreationUnused;
+        public bool AuthorizesEstablishment(NativeCatalogSnapshot catalog, NativeCreatureEstablishmentEvidence evidence) => AllowCreation;
+        public bool CanClaimReceipt(NativeCreatureEstablishmentEvidence evidence, string eventId) => !Claims.Contains(eventId);
+        // This fixture only accepts compound establishment: no separate
+        // establishment transaction can be received.
+        public bool CanReceiveAtomically(NativeCatalogSnapshot catalog, NativeCreatureEstablishmentEvidence evidence,
+            NativeCreatureEstablishmentPlan candidate) => false;
         internal NativeCompanionOwnerEvidence? Loaded;
         public NativeCompanionOwnerEvidence? Load(NativeCompanionOwnerScope scope) =>
             Loaded?.Scope == scope ? Loaded : null;

@@ -115,7 +115,13 @@ public sealed record NativeCompanionLifecycleReceivingPlan(string Status,
     NativeCombatHealthExecutionPlan? ComposedRecovery = null,
     NativeCompanionTrainingMaterialization? Training = null,
     NativeCompanionStatisticMaterialization? Statistic = null,
-    IReadOnlyList<NativeCreatureAdvancementEvidence>? NextAdvancements = null);
+    IReadOnlyList<NativeCreatureAdvancementEvidence>? NextAdvancements = null,
+    NativeCompanionCreatedIndividual? CreatedIndividual = null);
+
+/// <summary>The unused scope is a nonexistence dependency, not a prior
+/// revision. Individual is the final candidate after relationship grants.</summary>
+public sealed record NativeCompanionCreatedIndividual(NativeCreatureFoundationScope UnusedScope,
+    NativeCompanionIndividualEvidence Individual);
 
 public sealed record NativeCompanionIndividualEntitlementChange(NativeEffectiveCreatureProjection EffectiveCreature,
     NativeHealthState? Health, IReadOnlyList<NativeResource>? Resources);
@@ -139,6 +145,9 @@ public interface INativeCompanionLifecycleReceivingAuthority : INativeCompanionL
     // Existing owners receive the relationship, actual procedure effects and
     // source costs (including manifestation/position/encounter mapping where
     // required), the optional health candidate and all receipt claims together.
+    // When CreatedIndividual is present, state contains the staged incoming
+    // candidate, not a saved occurrence; atomically verify unused identity
+    // and establish the final individual with the relationship and both receipts.
     // Refuse when any required owner cannot receive; this predicate writes nothing.
     bool CanReceiveAtomically(NativeCatalogSnapshot catalog, NativeCompanionLifecycleReceivingState state,
         NativeCompanionLifecycleReceivingRequest request, NativeCompanionLifecycleReceivingPlan candidate);
@@ -210,7 +219,7 @@ public interface INativeCompanionAttachmentReceivingAuthority : INativeCompanion
 
 // Existing service selects the operation and loads its exact typed evidence.
 // This is an in-process invocation contract, not an HTTP request DTO.
-public enum NativeCompanionOwnerOperation { Lifecycle, Attachment, Advancement, AcquisitionLoss, Training, Statistic, AdvancementBinding, Elective }
+public enum NativeCompanionOwnerOperation { Lifecycle, Attachment, Advancement, AcquisitionLoss, Training, Statistic, AdvancementBinding, Elective, EstablishmentLifecycle }
 
 public sealed record NativeCompanionOwnerScope(Guid OwnerId, Guid CharacterId,
     string RulesetId, string Fingerprint, long CharacterRevision, long RelationshipRevision,
@@ -260,6 +269,10 @@ public static class NativeCompanionLifecycleReceiving
             scope.CharacterRevision < 0 || scope.RelationshipRevision < 0 || scope.Individual is null ||
             !Id(scope.EventId) || !Enum.IsDefined(scope.Operation))
             return Fail("invalid-input", "Exact owner, catalog, revision and operation selector required.");
+        if (scope.Operation == NativeCompanionOwnerOperation.EstablishmentLifecycle)
+            return authority is INativeCompanionEstablishmentLifecycleAuthority compound
+                ? NativeCompanionEstablishmentLifecycle.Plan(catalog, scope, compound)
+                : Fail("receiver-required", "Existing establishment and lifecycle owners must participate.");
         if (authority.Load(scope) is not { State: { } state } e || e.Scope != scope ||
             state.CharacterId != scope.CharacterId ||
             state.Relationships is null || state.Relationships.CharacterId != scope.CharacterId.ToString("D") ||
@@ -1113,7 +1126,7 @@ public static class NativeCompanionLifecycleReceiving
 
     internal static NativeCompanionLifecycleReceivingPlan Plan(NativeCatalogSnapshot catalog,
         NativeCompanionLifecycleReceivingState state, NativeCompanionLifecycleReceivingRequest r,
-        INativeCompanionLifecycleReceivingAuthority authority)
+        INativeCompanionLifecycleReceivingAuthority authority, NativeCreatureEstablishmentPlan? creation = null)
     {
         if (r.RulesetId != catalog.RulesetId || r.Fingerprint != catalog.Fingerprint)
             return Fail("ruleset-version-mismatch", "Current native catalog required.");
@@ -1344,8 +1357,14 @@ public static class NativeCompanionLifecycleReceiving
         var receipts = composed?.Envelope is { } composedEnvelope
             ? composedEnvelope.NewReceiptIds.Prepend(r.Command.EventId).ToArray()
             : r.Recovery is { } h ? new[] { r.Command.EventId, h.EventId } : [r.Command.EventId];
+        if (creation is not null)
+        {
+            if (!Id(creation.NewReceiptId) || receipts.Contains(creation.NewReceiptId!, StringComparer.Ordinal))
+                return Fail("duplicate-event", "Establishment and lifecycle receipts must be distinct.");
+            receipts = receipts.Prepend(creation.NewReceiptId!).ToArray();
+        }
         if (!authority.CanClaimReceipts(state, receipts))
-            return Fail("duplicate-event", "Lifecycle or health receipt was already claimed.");
+            return Fail("duplicate-event", "Lifecycle, establishment or health receipt was already claimed.");
         var revisions = new List<NativeCombatExecutionRevision> {
             new("character", state.Relationships.CharacterId, state.CharacterRevision, state.CharacterRevision),
             new("companion-relationship", state.Relationships.CharacterId, state.Relationships.Revision, relationship.State.Revision),
@@ -1382,6 +1401,39 @@ public static class NativeCompanionLifecycleReceiving
             changedAdvancements.Add(RebaseIndividual(state.Individual, state.Individual.Projection));
         if (state.Replacement is { Advancement: not null } advancedSuccessor && entitlementResources is not null)
             changedAdvancements.Add(RebaseIndividual(advancedSuccessor, advancedSuccessor.Projection));
+        NativeCompanionCreatedIndividual? created = null;
+        if (creation is not null)
+        {
+            var fresh = creation.Individual!.Scope;
+            if ((!acquisition && !replacing) || fresh.OccurrenceId != individual.Projection.OccurrenceId ||
+                !creation.RequiresUnusedOccurrence || individual.StateRevision != 0 || individual.Health.Revision != 0)
+                return Fail("invalid-input", "Compound operation requires the exact staged fresh individual.");
+            var finalIndividual = changedAdvancements.SingleOrDefault(i => i.Projection.OccurrenceId == fresh.OccurrenceId)
+                ?? individual;
+            if (entitlementResources is not null && finalIndividual.StateRevision == individual.StateRevision)
+                return Fail("unresolved-advancement-evidence", "Created individual's advancement revision must include entitlement changes.");
+            finalIndividual = finalIndividual with
+            {
+                Health = entitlementHealth ?? individual.Health,
+                Resources = entitlementResources ?? individual.Resources
+            };
+            if (!HasState(finalIndividual, effective))
+                return Fail("unresolved-individual-state", "Final created individual entitlements must match its effective projection.");
+            created = new(fresh, finalIndividual);
+            // New identity is an unused-occurrence dependency; there is
+            // no prior creature-state or health revision to compare.
+            revisions.RemoveAll(v => v.OwnerId == fresh.OccurrenceId && v.Domain is "creature-state" or "health");
+            foreach (var dependency in creation.Revisions ?? [])
+            {
+                var existing = revisions.SingleOrDefault(v => v.Domain == dependency.Domain && v.OwnerId == dependency.OwnerId);
+                if (existing is null) revisions.Add(dependency);
+                else if (existing != dependency)
+                    return Fail("stale-revision", "Establishment dependency conflicts with lifecycle read set.");
+            }
+            changedAdvancements.RemoveAll(i => i.Projection.OccurrenceId == fresh.OccurrenceId);
+            entitlementHealth = null;
+            entitlementResources = null;
+        }
         var candidate = new NativeCompanionLifecycleReceivingPlan("ready-for-owner-commit", relationship.State,
             operation == NativeCompanionLifecycleOperation.Release ? null : effective, after.Grants, recovery,
             replacing || operation == NativeCompanionLifecycleOperation.Release ? r.Individual.OccurrenceId : null,
@@ -1389,7 +1441,7 @@ public static class NativeCompanionLifecycleReceiving
             EntitlementResources: entitlementResources,
             DepartingEntitlements: departure is { } departed && (departed.Health is not null || departed.Resources is not null)
                 ? new(departingBase, departed.Health, departed.Resources) : null, ComposedRecovery: composed,
-            NextAdvancements: ChangedAdvancements(changedAdvancements.ToArray()));
+            NextAdvancements: ChangedAdvancements(changedAdvancements.ToArray()), CreatedIndividual: created);
         return authority.CanReceiveAtomically(catalog, state, r, candidate) ? candidate :
             Fail("owner-transaction-unavailable", "Lifecycle, procedure costs and all applicable owners must receive atomically.");
     }
