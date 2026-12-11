@@ -2241,13 +2241,13 @@ public sealed class NativeEquipmentProfileTests
               {"id":"trait.equipment.slow","name":"slow","kind":"trait","traitCategory":"equipment-mastery","speedEffect":{"operation":"subtract","value":10,"stacking":"strongest-same-trait"}},
               {"id":"trait.equipment.sap","name":"sap","kind":"trait","traitCategory":"equipment-mastery","rollModeEffect":{"mode":"disadvantage","window":"attack","restriction":"any","consumption":"next-matching-roll"}},
               {"id":"trait.equipment.vex","name":"vex","kind":"trait","traitCategory":"equipment-mastery","rollModeEffect":{"mode":"advantage","window":"attack","restriction":"target","consumption":"next-matching-roll"}},
-              {"id":"trait.equipment.graze","name":"graze","kind":"trait","traitCategory":"equipment-mastery"},
-              {"id":"trait.equipment.weak-spot","name":"weak-spot","kind":"trait","traitCategory":"equipment-mastery"},
-              {"id":"trait.equipment.deadeye","name":"deadeye","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.graze","name":"graze","kind":"trait","traitCategory":"equipment-mastery","attackEffect":{"kind":"ordinary-miss-damage","basis":"positive-governing-ability-modifier"}},
+              {"id":"trait.equipment.weak-spot","name":"weak-spot","kind":"trait","traitCategory":"equipment-mastery","attackEffect":{"kind":"flat-reduction-bypass","maximum":3}},
+              {"id":"trait.equipment.deadeye","name":"deadeye","kind":"trait","traitCategory":"equipment-mastery","attackEffect":{"kind":"critical-threshold","minimumFace":19}},
               {"id":"trait.equipment.long-tether","name":"long-tether","kind":"trait","traitCategory":"equipment-mastery"},
               {"id":"trait.equipment.focused-strike","name":"focused-strike","kind":"trait","traitCategory":"equipment-mastery","rollModeEffect":{"mode":"advantage","window":"attack","restriction":"source-occurrence","consumption":"next-matching-roll"}},
               {"id":"trait.equipment.push","name":"push","kind":"trait","traitCategory":"equipment-mastery"},
-              {"id":"trait.equipment.vicious-strike","name":"vicious-strike","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.vicious-strike","name":"vicious-strike","kind":"trait","traitCategory":"equipment-mastery","attackEffect":{"kind":"supplemental-critical-die","count":1,"basis":"base-die-size","escalation":"none"}},
               {"id":"trait.equipment.finesse","name":"Finesse","kind":"trait"},
               {"id":"feature.conditional","name":"Conditional Training","kind":"feature","equipmentTrainingGrants":{"fixed":[{"id":"scope","targetId":"equipment.group.weapon.martial-finesse-or-light","minimumLevel":1}]}},
               {"id":"trait.equipment.versatile","name":"Versatile","kind":"trait"},
@@ -5150,6 +5150,26 @@ public sealed class NativeEquipmentProfileTests
         Assert.False(sourceComponent.Matches(NativeTraitRollWindow.Attack, null, "other", "different", null, "fixture-source"));
         Assert.False(sourceComponent.Matches(NativeTraitRollWindow.SavingThrow, "strength", null, "fixture-source", null, "fixture-source"));
         Assert.False(NativeTraitRollMode.TryRead(catalog, "trait.equipment.cleave", out _));
+    }
+
+    [Fact]
+    public void CanonicalAttackEffectComponentsPreserveReviewedMechanics()
+    {
+        var catalog = CanonicalEquipmentCatalog();
+        Assert.Equal(19, NativeTraitAttackEffects.CriticalThreshold(catalog, "trait.equipment.deadeye", 20));
+        Assert.Equal(18, NativeTraitAttackEffects.CriticalThreshold(catalog, "trait.equipment.deadeye", 18));
+        Assert.Null(NativeTraitAttackEffects.CriticalThreshold(catalog, "trait.equipment.deadeye", 1));
+        Assert.Null(NativeTraitAttackEffects.CriticalThreshold(catalog, "trait.equipment.graze", 20));
+        Assert.Equal(3, NativeTraitAttackEffects.FlatBypassLimit(catalog, "trait.equipment.weak-spot"));
+        Assert.True(NativeTraitAttackEffects.TryAllocateFlatBypass([2, 3], [2, 1], out var remaining));
+        Assert.Equal(new[] { 0, 2 }, remaining);
+        Assert.False(NativeTraitAttackEffects.TryAllocateFlatBypass([2, 3], [3, 0], out _));
+        Assert.Equal(4, NativeTraitAttackEffects.OrdinaryMissDamage(catalog, "trait.equipment.graze", 4));
+        Assert.Null(NativeTraitAttackEffects.OrdinaryMissDamage(catalog, "trait.equipment.graze", 0));
+        Assert.Equal(6, NativeTraitAttackEffects.SupplementalDieSides(catalog, "trait.equipment.vicious-strike", 6));
+        Assert.Equal(15, NativeTraitAttackEffects.AddSupplementalDie(10, 6, 5));
+        Assert.Null(NativeTraitAttackEffects.AddSupplementalDie(10, 6, 7));
+        Assert.Null(NativeTraitAttackEffects.AddSupplementalDie(int.MaxValue, 6, 1));
     }
 
     [Fact]

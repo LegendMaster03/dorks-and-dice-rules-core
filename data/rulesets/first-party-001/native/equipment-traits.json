@@ -126,6 +126,10 @@
     "name": "Weak Spot",
     "kind": "trait",
     "traitCategory": "equipment-mastery",
+    "attackEffect": {
+      "kind": "flat-reduction-bypass",
+      "maximum": 3
+    },
     "description": "Optional hit rider, ignore up to 3 points of applicable flat DR on the triggering attack. Declare after hit but before mitigation; damage immunity and percent modifiers remain. Requires a valid hit and damage profile, not prior final HP loss.",
     "status": "approved-design; execution-pending"
   },
@@ -178,6 +182,10 @@
     "name": "Deadeye",
     "kind": "trait",
     "traitCategory": "equipment-mastery",
+    "attackEffect": {
+      "kind": "critical-threshold",
+      "minimumFace": 19
+    },
     "description": "Once per own-turn refresh interval, declare one eligible attack at critical range 19–20 before rolling. Does not reduce a better existing threshold or cumulatively stack duplicate grants. Other critical-range feature composition remains with shared critical system.",
     "status": "approved-design; execution-pending"
   },
@@ -278,6 +286,10 @@
     "name": "Graze",
     "kind": "trait",
     "traitCategory": "equipment-mastery",
+    "attackEffect": {
+      "kind": "ordinary-miss-damage",
+      "basis": "positive-governing-ability-modifier"
+    },
     "description": "Ordinary eligible miss deals positive applicable ability modifier as source damage, subject to mitigation; no critical or successful-hit receipt.",
     "status": "approved-design; execution-pending"
   },
@@ -286,6 +298,12 @@
     "name": "Vicious Strike",
     "kind": "trait",
     "traitCategory": "equipment-mastery",
+    "attackEffect": {
+      "kind": "supplemental-critical-die",
+      "count": 1,
+      "basis": "base-die-size",
+      "escalation": "none"
+    },
     "description": "On a qualifying critical hit, add one rolled die of the base weapon die size (e.g. d6 for 2d6), once per attack, as supplemental damage. Do not include in maximized/escalated base dice. Complete supplemental critical settlement depends on shared damage procedure. No triple-critical damage inferred.",
     "status": "approved-design; execution-pending"
   },

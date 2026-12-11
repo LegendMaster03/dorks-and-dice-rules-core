@@ -254,7 +254,8 @@ public sealed partial class NativeEquipmentQualifications
                     use.OriginatingAttackId != r.ProcedureId || grant.Phase != (deadeye
                         ? NativeEquipmentMasteryPhase.BeforeAttackRoll : NativeEquipmentMasteryPhase.BeforeAttackEligibility)) ||
                 (deadeye ? grant.InitialCriticalThreshold is not (>= 2 and <= 20) ||
-                    grant.Magnitude != Math.Min(19, grant.InitialCriticalThreshold.Value) :
+                    grant.Magnitude != NativeTraitAttackEffects.CriticalThreshold(catalog, DeadeyeTrait,
+                        grant.InitialCriticalThreshold.Value) :
                     grant.InitialCriticalThreshold is not null || grant.Magnitude != 5))
                 return Fail("invalid-input", "Precision grant must match its exact committed use, source, target and procedure.");
         }
@@ -306,9 +307,14 @@ public sealed partial class NativeEquipmentQualifications
             (profile.Defense == "normal" ? baseAttack.DefenseProfile != NativeDefenseProfile.Normal :
                 profile.Defense != "touch" || baseAttack.DefenseProfile != NativeDefenseProfile.Touch))
             return Fail("adjudication-required", "Exact ordinary damaging attack profile and defense required.");
-        var adjusted = r.Grants.Any(x => x.Use.TraitId == DeadeyeTrait)
-            ? baseAttack with { CriticalThreatMinimum = Math.Min(19, baseAttack.CriticalThreatMinimum) }
-            : baseAttack;
+        var adjusted = baseAttack;
+        if (r.Grants.Any(x => x.Use.TraitId == DeadeyeTrait))
+        {
+            if (NativeTraitAttackEffects.CriticalThreshold(catalog, DeadeyeTrait,
+                    baseAttack.CriticalThreatMinimum) is not int threshold)
+                return Fail("mastery-effect-unresolved", "Current canonical critical threshold required.");
+            adjusted = baseAttack with { CriticalThreatMinimum = threshold };
+        }
         if (!resolveRoll)
             return new("resolved", profile, reach, adjusted);
         var rolled = NativeVerifiedCombatAttack.Resolve(catalog, adjusted, authority);
@@ -455,7 +461,7 @@ public sealed partial class NativeEquipmentQualifications
             ? ("resolved", precision.Grants[0]) : ("invalid-input", null);
     }
 
-    private static bool ValidReleasedPrecision(NativeProjectileReleaseReceipt release)
+    private bool ValidReleasedPrecision(NativeProjectileReleaseReceipt release)
     {
         if (release.Precision is not { Use: { } use } grant || release.Child is not null ||
             release.SharedDelivery is not null || release.Entangling is not null || !ValidId(release.DamageType))
@@ -468,7 +474,8 @@ public sealed partial class NativeEquipmentQualifications
             grant.EncounterId == release.EncounterId && grant.ProcedureId == release.AttackEventId &&
             grant.ProcedureSourceId == release.SourceId && grant.TargetId == release.TargetId &&
             grant.Phase == NativeEquipmentMasteryPhase.BeforeAttackRoll && grant.InitialCriticalThreshold is >= 2 and <= 20 &&
-            grant.Magnitude == Math.Min(19, grant.InitialCriticalThreshold.Value) && grant.Selection is not null &&
+            grant.Magnitude == NativeTraitAttackEffects.CriticalThreshold(catalog, DeadeyeTrait,
+                grant.InitialCriticalThreshold.Value) && grant.Selection is not null &&
             use.TraitId == DeadeyeTrait && use.ActorId == release.ActorId && use.OriginatingAttackId == release.AttackEventId &&
             use.ProfileId == release.ProfileId && use.HoldingId == holding && use.HoldingRevision == revision &&
             use.OncePerRefresh && !use.OptionalAttackRider && use.OperationId != Guid.Empty &&
@@ -572,9 +579,14 @@ public sealed partial class NativeEquipmentQualifications
             return Fail("unauthorized", "Actual released source, declared modifier and complete roll facts not verified.");
         var composed = ComposeReleasedRangedPenalties(release, attack);
         if (composed is null) return Fail("invalid-input", "Exact released ranged penalty scope required.");
-        var adjusted = release.Precision is not null
-            ? composed with { CriticalThreatMinimum = Math.Min(19, attack.CriticalThreatMinimum) }
-            : composed;
+        var adjusted = composed;
+        if (release.Precision is not null)
+        {
+            if (NativeTraitAttackEffects.CriticalThreshold(catalog, DeadeyeTrait,
+                    attack.CriticalThreatMinimum) is not int threshold)
+                return Fail("mastery-effect-unresolved", "Current canonical critical threshold required.");
+            adjusted = composed with { CriticalThreatMinimum = threshold };
+        }
         var timed = NativeCombatTimedRoll.Plan(catalog, actor, events, effectRevision, roll with { Attack = adjusted }, authority);
         if (timed.Status != "ready-for-owner-commit" || timed.Envelope is not { } envelope)
             return Fail(timed.Status, timed.Reason ?? "Released precision timed roll rejected.");

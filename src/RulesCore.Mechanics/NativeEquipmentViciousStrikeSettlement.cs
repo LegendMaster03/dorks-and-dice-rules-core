@@ -106,12 +106,12 @@ public sealed partial class NativeEquipmentQualifications
             r.SupplementalFace < 1 || r.SupplementalFace > sides ||
             staged.DamageType != r.SupplementalDamageType)
             return Fail("invalid-input", "Roll exactly one die of the selected base weapon die size and source damage type.");
-        long total = (long)damage.IncomingDamage + r.SupplementalFace;
-        if (total > int.MaxValue)
-            return Fail("invalid-input", "Damage exceeds numeric limits.");
+        if (NativeTraitAttackEffects.AddSupplementalDie(damage.IncomingDamage, sides,
+                r.SupplementalFace) is not int total)
+            return Fail("invalid-input", "Supplemental die or damage exceeds numeric limits.");
         // Preserve the verified subtotal, mitigation and identity. Add one
         // actual die face once, regardless of single or double critical tier.
-        var adjusted = r.Damage with { Damage = damage with { IncomingDamage = (int)total } };
+        var adjusted = r.Damage with { Damage = damage with { IncomingDamage = total } };
         if (!authority.Authorizes(catalog, actor, events, projection, item, health, magic, r, adjusted))
             return Fail("unauthorized", "Actual critical composition, independent die or consequence evidence not verified.");
         var rolled = NativeVerifiedCombatAttack.Resolve(catalog, attack, authority);
