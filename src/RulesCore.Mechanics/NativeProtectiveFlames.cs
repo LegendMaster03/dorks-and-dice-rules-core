@@ -157,10 +157,23 @@ public static class NativeProtectiveFlames
     public static NativeProtectiveFlamesLightResult ReadLight(NativeCatalogSnapshot catalog,
         string encounterId, string occurrenceId, string observationId, INativeProtectiveFlamesReadAuthority authority)
     {
-        NativeProtectiveFlamesLightResult Fail(string reason) => new("unresolved", Reason: reason);
+        var read = authority.LoadProtectiveFlames(encounterId, occurrenceId, observationId);
+        var result = EvaluateOccurrence(catalog, encounterId, occurrenceId, observationId, read, authority);
+        return result.Status switch {
+            "retain" => new("resolved", Light(read!.Occurrence), read.ReadRevisions),
+            "terminate" => new("expired", ReadRevisions: read!.ReadRevisions),
+            _ => new("unresolved", Reason: result.Reason ?? "Actual deadline evidence unresolved.")
+        };
+    }
+
+    // Both emitted light and retaliation use the same verified retained
+    // occurrence and timing. Neither consumes nor prolongs the effect.
+    internal static NativeEffectTimingResult EvaluateOccurrence(NativeCatalogSnapshot catalog,
+        string encounterId, string occurrenceId, string observationId, NativeProtectiveFlamesRead? read,
+        INativeProtectiveFlamesReadAuthority authority)
+    {
         if (!Id(encounterId) || !Id(occurrenceId) || !Id(observationId) ||
-            authority.LoadProtectiveFlames(encounterId, occurrenceId, observationId) is not
-                { Occurrence: { Timing: { } timing } occurrence, Observation: { } observation } read ||
+            read is not { Occurrence: { Timing: { } timing } occurrence, Observation: { } observation } ||
             timing.Id != occurrenceId || timing.ScopeId != encounterId || observation.ScopeId != encounterId ||
             observation.EventId != observationId || timing.SourceId != TraitId ||
             timing.SourceOccurrenceId != occurrence.GrantId || !Id(occurrence.CastId) ||
@@ -174,12 +187,7 @@ public static class NativeProtectiveFlames
                 read.CharacterRevision, read.ReadRevisions) ||
             !read.ReadRevisions.Any(r => r.Domain == "timed-effects" && r.OwnerId == read.EffectOwnerId &&
                 r.ExpectedRevision == read.EffectRevision))
-            return Fail("Exact retained source, timing and dependencies required.");
-        var result = NativeEffectTiming.Evaluate(timing, observation, authority);
-        return result.Status switch {
-            "retain" => new("resolved", Light(occurrence), read.ReadRevisions),
-            "terminate" => new("expired", ReadRevisions: read.ReadRevisions),
-            _ => Fail(result.Reason ?? "Actual deadline evidence unresolved.")
-        };
+            return new("unresolved", Reason: "Exact retained source, timing and dependencies required.");
+        return NativeEffectTiming.Evaluate(timing, observation, authority);
     }
 }
