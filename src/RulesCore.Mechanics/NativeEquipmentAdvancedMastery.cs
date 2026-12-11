@@ -120,11 +120,14 @@ public sealed partial class NativeEquipmentQualifications
         bool withinRange = melee ? withinReach : profile.MaximumRangeFeet is decimal maximum &&
             context.Targets.All(t => t.DistanceFeet <= maximum);
         int count = context.Targets.Count;
-        bool distinct = context.Targets.Select(t => t.TargetId).Distinct(StringComparer.Ordinal).Count() == count;
+        if (!NativeTraitTechniquePatterns.TryRead(catalog, traitId, out var pattern))
+            return Fail("mastery-effect-unresolved");
+        if (!pattern.MatchesTargets(context.Targets.Select(t => t.TargetId).ToArray()))
+            return Fail("mastery-technique-trigger-inapplicable");
 
-        string? activity = "replace-attack";
-        bool bonus = false;
-        NativeEquipmentTechniqueStepKind kind = NativeEquipmentTechniqueStepKind.Attack;
+        string? activity = pattern.Activity;
+        bool bonus = pattern.BonusAction;
+        NativeEquipmentTechniqueStepKind kind = pattern.StepKind;
         int? displacement = null, cap = null;
         int omitAfter = int.MaxValue;
         bool sharedProjectile = false;
@@ -138,44 +141,35 @@ public sealed partial class NativeEquipmentQualifications
         switch (name)
         {
             case "concentrated-shot" when projectile && damage && withinRange && count == 1 &&
-                profile.Dice is { } dice && VerifyOrdinaryCommitment(2):
+                profile.Dice is { } dice && VerifyOrdinaryCommitment(pattern.VerifiedOrdinaryOpportunities):
                 supplemental = dice;
                 commitment = context.OrdinaryAttackCommitment;
-                activity = "replace-two-ordinary-attacks";
                 break;
             case "suppressive-shot" when projectile && damage && withinNormal && count == 1 &&
-                VerifyOrdinaryCommitment(1):
+                VerifyOrdinaryCommitment(pattern.VerifiedOrdinaryOpportunities):
                 commitment = context.OrdinaryAttackCommitment;
                 break;
-            case "battery-strike" when melee && damage && withinReach && count == 2 && !distinct:
-                bonus = true;
+            case "battery-strike" when melee && damage && withinReach:
                 break;
-            case "flurry" when damage && withinRange && count == 3 &&
+            case "flurry" when damage && withinRange &&
                 profile.Handling?.Handling == NativeEquipmentHandlingCategory.Light:
-                bonus = true;
                 omitAfter = 0;
                 break;
-            case "hail-of-ammunition" when projectile && damage && withinNormal && distinct:
-                activity = "action";
+            case "hail-of-ammunition" when projectile && damage && withinNormal:
                 break;
-            case "piercing-shot" when projectile && damage && withinNormal && distinct && count <= 2 &&
+            case "piercing-shot" when projectile && damage && withinNormal &&
                 (count == 1 || context.AlignedDeliveryVerified) && profile.Ammunition is { } ammo &&
                 Number(ammo, "perAttack") == 1:
                 omitAfter = 0;
                 sharedProjectile = true;
                 break;
-            case "whirling-strike" when melee && damage && withinReach && distinct:
-                activity = "action";
+            case "whirling-strike" when melee && damage && withinReach:
                 break;
-            case "shockwave" when melee && withinReach && distinct:
-                activity = "action";
-                kind = NativeEquipmentTechniqueStepKind.DisplacementContest;
+            case "shockwave" when melee && withinReach:
                 displacement = NativeTraitSpatialEffects.Feet(catalog, traitId, "push");
                 if (displacement is null) return Fail("mastery-effect-unresolved");
                 break;
-            case "sweeping-trip" when melee && withinReach && distinct:
-                activity = "action";
-                kind = NativeEquipmentTechniqueStepKind.TripContest;
+            case "sweeping-trip" when melee && withinReach:
                 break;
             case "hamstring" or "reeling-blow" when damage && withinRange && count == 1:
                 if (name == "hamstring" && !NativeMovementSpeedTrait.TryRead(catalog, traitId, out _) ||
@@ -190,16 +184,12 @@ public sealed partial class NativeEquipmentQualifications
                 break;
             case "wrap" when melee && withinReach && count == 1 &&
                 GroupCovers("equipment.group.weapon.flexible", source.EquipmentTypeId) == true:
-                kind = NativeEquipmentTechniqueStepKind.WeaponGrappleContest;
                 break;
             case "cleave" when melee && damage && withinReach:
-                activity = null;
                 omitAfter = -1;
                 break;
             case "heavy-cleave" when melee && damage && withinReach &&
                 context.OriginalOrdinaryZeroHpDamageVerified && context.ExcessHpDamage is > 0:
-                activity = null;
-                kind = NativeEquipmentTechniqueStepKind.ExcessDamageTransferAttack;
                 cap = context.ExcessHpDamage;
                 break;
             default:

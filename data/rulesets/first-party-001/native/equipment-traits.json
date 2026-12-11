@@ -12,6 +12,15 @@
     "name": "Cleave",
     "kind": "trait",
     "traitCategory": "equipment-mastery",
+    "techniquePattern": {
+      "activity": "triggered",
+      "bonusAction": false,
+      "minimumSteps": 1,
+      "maximumSteps": 1,
+      "targetPolicy": "any",
+      "stepKind": "attack",
+      "verifiedOrdinaryOpportunities": 0
+    },
     "description": "After hitting target, additional eligible attack against different target within weapon reach and 5 ft of original target; omit positive ability damage modifier, retain penalties and resource/configuration restrictions.",
     "status": "approved-design; execution-pending"
   },
@@ -20,6 +29,15 @@
     "name": "Hamstring",
     "kind": "trait",
     "traitCategory": "equipment-mastery",
+    "techniquePattern": {
+      "activity": "replace-attack",
+      "bonusAction": false,
+      "minimumSteps": 1,
+      "maximumSteps": 1,
+      "targetPolicy": "any",
+      "stepKind": "attack",
+      "verifiedOrdinaryOpportunities": 0
+    },
     "speedEffect": {
       "operation": "multiply",
       "value": 0.5,
@@ -41,6 +59,15 @@
     "name": "Heavy Cleave",
     "kind": "trait",
     "traitCategory": "equipment-mastery",
+    "techniquePattern": {
+      "activity": "triggered",
+      "bonusAction": false,
+      "minimumSteps": 1,
+      "maximumSteps": 1,
+      "targetPolicy": "any",
+      "stepKind": "excess-damage-transfer-attack",
+      "verifiedOrdinaryOpportunities": 0
+    },
     "description": "On eligible melee attack reducing original target to zero through ordinary HP damage, optionally transfer excess damage to one distinct adjacent eligible target within actual reach. Require separate verified attack roll against recipient and normal target mitigation. Use original resolved excess HP damage as incoming cap; no new base/rider dice, critical escalation or recursive transfer. Reuse existing excess damage fact and do not turn reduce-to-zero critical consequence into damage.",
     "status": "approved-design; execution-pending"
   },
@@ -61,6 +88,15 @@
     "name": "Shockwave",
     "kind": "trait",
     "traitCategory": "equipment-mastery",
+    "techniquePattern": {
+      "activity": "action",
+      "bonusAction": false,
+      "minimumSteps": 1,
+      "maximumSteps": 3,
+      "targetPolicy": "distinct",
+      "stepKind": "displacement-contest",
+      "verifiedOrdinaryOpportunities": 0
+    },
     "spatialEffect": {
       "kind": "push",
       "feet": 10
@@ -81,6 +117,15 @@
     "name": "Whirling Strike",
     "kind": "trait",
     "traitCategory": "equipment-mastery",
+    "techniquePattern": {
+      "activity": "action",
+      "bonusAction": false,
+      "minimumSteps": 1,
+      "maximumSteps": 3,
+      "targetPolicy": "distinct",
+      "stepKind": "attack",
+      "verifiedOrdinaryOpportunities": 0
+    },
     "description": "Action. One melee attack per distinct target, up to three targets within reach.",
     "status": "approved-design; execution-pending"
   },
@@ -130,6 +175,15 @@
     "name": "Sweeping Trip",
     "kind": "trait",
     "traitCategory": "equipment-mastery",
+    "techniquePattern": {
+      "activity": "action",
+      "bonusAction": false,
+      "minimumSteps": 1,
+      "maximumSteps": 3,
+      "targetPolicy": "distinct",
+      "stepKind": "trip-contest",
+      "verifiedOrdinaryOpportunities": 0
+    },
     "description": "Action. Up to three eligible distinct targets within weapon reach; ordinary Trip contact and opposed check for each, no inherent damage.",
     "status": "approved-design; execution-pending"
   },
@@ -150,6 +204,15 @@
     "name": "Reeling Blow",
     "kind": "trait",
     "traitCategory": "equipment-mastery",
+    "techniquePattern": {
+      "activity": "replace-attack",
+      "bonusAction": false,
+      "minimumSteps": 1,
+      "maximumSteps": 1,
+      "targetPolicy": "any",
+      "stepKind": "attack",
+      "verifiedOrdinaryOpportunities": 0
+    },
     "activityRestriction": {
       "kind": "reaction"
     },
@@ -209,6 +272,15 @@
     "name": "Hail of Ammunition",
     "kind": "trait",
     "traitCategory": "equipment-mastery",
+    "techniquePattern": {
+      "activity": "action",
+      "bonusAction": false,
+      "minimumSteps": 1,
+      "maximumSteps": 3,
+      "targetPolicy": "distinct",
+      "stepKind": "attack",
+      "verifiedOrdinaryOpportunities": 0
+    },
     "description": "Action. Up to three projectile attacks against distinct targets within normal range, spend actual ammunition for each.",
     "status": "approved-design; execution-pending"
   },
@@ -217,6 +289,15 @@
     "name": "Piercing Shot",
     "kind": "trait",
     "traitCategory": "equipment-mastery",
+    "techniquePattern": {
+      "activity": "replace-attack",
+      "bonusAction": false,
+      "minimumSteps": 1,
+      "maximumSteps": 2,
+      "targetPolicy": "distinct",
+      "stepKind": "attack",
+      "verifiedOrdinaryOpportunities": 0
+    },
     "description": "Replace one attack. Up to two aligned targets within normal range, separate attack rolls; second omits positive ability damage modifier and retains penalties. Must verify actual unobstructed delivery geometry and capability; no implicit penetration of barriers. Proposed fictional special technique uses one projectile with two target receipts.",
     "status": "approved-design; execution-pending"
   },
@@ -297,6 +378,15 @@
     "name": "Flurry",
     "kind": "trait",
     "traitCategory": "equipment-mastery",
+    "techniquePattern": {
+      "activity": "replace-attack",
+      "bonusAction": true,
+      "minimumSteps": 3,
+      "maximumSteps": 3,
+      "targetPolicy": "any",
+      "stepKind": "attack",
+      "verifiedOrdinaryOpportunities": 0
+    },
     "description": "Replace one attack and spend Bonus Action. Three attacks using eligible currently Light-handling weapon. Second/third omit positive ability damage modifier; retain penalties.",
     "status": "approved-design; execution-pending"
   },
@@ -343,6 +433,15 @@
     "name": "Skewer",
     "kind": "trait",
     "traitCategory": "equipment-mastery",
+    "techniquePattern": {
+      "activity": "replace-attack",
+      "bonusAction": false,
+      "minimumSteps": 1,
+      "maximumSteps": 1,
+      "targetPolicy": "any",
+      "stepKind": "attack",
+      "verifiedOrdinaryOpportunities": 0
+    },
     "description": "Replace one attack. Ordinary piercing damage; damaging hit permits ordinary grapple contest to establish a scoped weapon-mediated hold.",
     "status": "approved-design; execution-pending"
   },
@@ -371,6 +470,15 @@
     "name": "Wrap",
     "kind": "trait",
     "traitCategory": "equipment-mastery",
+    "techniquePattern": {
+      "activity": "replace-attack",
+      "bonusAction": false,
+      "minimumSteps": 1,
+      "maximumSteps": 1,
+      "targetPolicy": "any",
+      "stepKind": "weapon-grapple-contest",
+      "verifiedOrdinaryOpportunities": 0
+    },
     "description": "Replace one attack with ordinary Grapple contact and contest, using an eligible flexible weapon and applicable weapon reach. Establish weapon-mediated hold on success.",
     "status": "approved-design; execution-pending"
   },
@@ -410,6 +518,15 @@
     "name": "Battery Strike",
     "kind": "trait",
     "traitCategory": "equipment-mastery",
+    "techniquePattern": {
+      "activity": "replace-attack",
+      "bonusAction": true,
+      "minimumSteps": 2,
+      "maximumSteps": 2,
+      "targetPolicy": "same",
+      "stepKind": "attack",
+      "verifiedOrdinaryOpportunities": 0
+    },
     "spatialEffect": {
       "kind": "push",
       "feet": 5
@@ -450,6 +567,15 @@
     "name": "Shield Slam",
     "kind": "trait",
     "traitCategory": "equipment-mastery",
+    "techniquePattern": {
+      "activity": "replace-attack",
+      "bonusAction": false,
+      "minimumSteps": 1,
+      "maximumSteps": 1,
+      "targetPolicy": "any",
+      "stepKind": "attack",
+      "verifiedOrdinaryOpportunities": 0
+    },
     "spatialEffect": {
       "kind": "push-and-prone",
       "feet": 5
@@ -594,6 +720,15 @@
     "name": "Concentrated Shot",
     "kind": "trait",
     "traitCategory": "equipment-mastery",
+    "techniquePattern": {
+      "activity": "replace-two-ordinary-attacks",
+      "bonusAction": false,
+      "minimumSteps": 1,
+      "maximumSteps": 1,
+      "targetPolicy": "any",
+      "stepKind": "attack",
+      "verifiedOrdinaryOpportunities": 2
+    },
     "description": "Once per own-turn refresh, commit two verified ordinary attack opportunities from the same Attack Action to resolve one eligible projectile attack. On hit, roll one extra set of selected base weapon dice as supplemental damage, not multiplied, maximized or escalated on critical hits. Apply ability modifier once. No additional attack, no alternate attack payment, and no recursion.",
     "status": "selected-for-playtest; shared-settlement-pending; balance-review-pending"
   },
@@ -602,6 +737,15 @@
     "name": "Suppressive Shot",
     "kind": "trait",
     "traitCategory": "equipment-mastery",
+    "techniquePattern": {
+      "activity": "replace-attack",
+      "bonusAction": false,
+      "minimumSteps": 1,
+      "maximumSteps": 1,
+      "targetPolicy": "any",
+      "stepKind": "attack",
+      "verifiedOrdinaryOpportunities": 1
+    },
     "description": "Once per own-turn refresh, replace one verified ordinary projectile attack within normal range. On a verified hit or ordinary miss, an aware target has Disadvantage on its next attack until it voluntarily vacates its verified occupied footprint or the wielder's next turn starts. Nonstacking, no damage on miss, no new condition or Reaction.",
     "status": "selected-for-playtest; shared-settlement-pending; balance-review-pending"
   }

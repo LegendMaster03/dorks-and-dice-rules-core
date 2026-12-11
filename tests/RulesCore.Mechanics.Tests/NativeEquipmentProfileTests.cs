@@ -2211,22 +2211,22 @@ public sealed class NativeEquipmentProfileTests
               {"id":"trait.equipment.close-quarters-combat","name":"close-quarters-combat","kind":"trait","traitCategory":"equipment-mastery"},
               {"id":"trait.equipment.flexible-weaponry","name":"flexible-weaponry","kind":"trait","traitCategory":"equipment-mastery"},
               {"id":"item.mixed","name":"Mixed","kind":"item","equipmentTypeId":"equipment.weapon.mixed"},
-              {"id":"trait.equipment.battery-strike","name":"battery-strike","kind":"trait","traitCategory":"equipment-mastery","spatialEffect":{"kind":"push","feet":5}},
-              {"id":"trait.equipment.flurry","name":"flurry","kind":"trait","traitCategory":"equipment-mastery"},
-              {"id":"trait.equipment.hamstring","name":"hamstring","kind":"trait","traitCategory":"equipment-mastery","speedEffect":{"operation":"multiply","value":0.5,"stacking":"once-same-trait"}},
-              {"id":"trait.equipment.reeling-blow","name":"reeling-blow","kind":"trait","traitCategory":"equipment-mastery","activityRestriction":{"kind":"reaction"}},
-              {"id":"trait.equipment.skewer","name":"skewer","kind":"trait","traitCategory":"equipment-mastery"},
-              {"id":"trait.equipment.cleave","name":"cleave","kind":"trait","traitCategory":"equipment-mastery"},
-              {"id":"trait.equipment.heavy-cleave","name":"heavy-cleave","kind":"trait","traitCategory":"equipment-mastery"},
-              {"id":"trait.equipment.whirling-strike","name":"whirling-strike","kind":"trait","traitCategory":"equipment-mastery"},
-              {"id":"trait.equipment.shockwave","name":"shockwave","kind":"trait","traitCategory":"equipment-mastery","spatialEffect":{"kind":"push","feet":10}},
-              {"id":"trait.equipment.sweeping-trip","name":"sweeping-trip","kind":"trait","traitCategory":"equipment-mastery"},
-              {"id":"trait.equipment.hail-of-ammunition","name":"hail-of-ammunition","kind":"trait","traitCategory":"equipment-mastery"},
-              {"id":"trait.equipment.piercing-shot","name":"piercing-shot","kind":"trait","traitCategory":"equipment-mastery"},
-              {"id":"trait.equipment.concentrated-shot","name":"concentrated-shot","kind":"trait","traitCategory":"equipment-mastery"},
-              {"id":"trait.equipment.suppressive-shot","name":"suppressive-shot","kind":"trait","traitCategory":"equipment-mastery"},
-              {"id":"trait.equipment.shield-slam","name":"shield-slam","kind":"trait","traitCategory":"equipment-mastery","spatialEffect":{"kind":"push-and-prone","feet":5}},
-              {"id":"trait.equipment.wrap","name":"wrap","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.battery-strike","name":"battery-strike","kind":"trait","traitCategory":"equipment-mastery","techniquePattern":{"activity":"replace-attack","bonusAction":true,"minimumSteps":2,"maximumSteps":2,"targetPolicy":"same","stepKind":"attack","verifiedOrdinaryOpportunities":0},"spatialEffect":{"kind":"push","feet":5}},
+              {"id":"trait.equipment.flurry","name":"flurry","kind":"trait","traitCategory":"equipment-mastery","techniquePattern":{"activity":"replace-attack","bonusAction":true,"minimumSteps":3,"maximumSteps":3,"targetPolicy":"any","stepKind":"attack","verifiedOrdinaryOpportunities":0}},
+              {"id":"trait.equipment.hamstring","name":"hamstring","kind":"trait","traitCategory":"equipment-mastery","techniquePattern":{"activity":"replace-attack","bonusAction":false,"minimumSteps":1,"maximumSteps":1,"targetPolicy":"any","stepKind":"attack","verifiedOrdinaryOpportunities":0},"speedEffect":{"operation":"multiply","value":0.5,"stacking":"once-same-trait"}},
+              {"id":"trait.equipment.reeling-blow","name":"reeling-blow","kind":"trait","traitCategory":"equipment-mastery","techniquePattern":{"activity":"replace-attack","bonusAction":false,"minimumSteps":1,"maximumSteps":1,"targetPolicy":"any","stepKind":"attack","verifiedOrdinaryOpportunities":0},"activityRestriction":{"kind":"reaction"}},
+              {"id":"trait.equipment.skewer","name":"skewer","kind":"trait","traitCategory":"equipment-mastery","techniquePattern":{"activity":"replace-attack","bonusAction":false,"minimumSteps":1,"maximumSteps":1,"targetPolicy":"any","stepKind":"attack","verifiedOrdinaryOpportunities":0}},
+              {"id":"trait.equipment.cleave","name":"cleave","kind":"trait","traitCategory":"equipment-mastery","techniquePattern":{"activity":"triggered","bonusAction":false,"minimumSteps":1,"maximumSteps":1,"targetPolicy":"any","stepKind":"attack","verifiedOrdinaryOpportunities":0}},
+              {"id":"trait.equipment.heavy-cleave","name":"heavy-cleave","kind":"trait","traitCategory":"equipment-mastery","techniquePattern":{"activity":"triggered","bonusAction":false,"minimumSteps":1,"maximumSteps":1,"targetPolicy":"any","stepKind":"excess-damage-transfer-attack","verifiedOrdinaryOpportunities":0}},
+              {"id":"trait.equipment.whirling-strike","name":"whirling-strike","kind":"trait","traitCategory":"equipment-mastery","techniquePattern":{"activity":"action","bonusAction":false,"minimumSteps":1,"maximumSteps":3,"targetPolicy":"distinct","stepKind":"attack","verifiedOrdinaryOpportunities":0}},
+              {"id":"trait.equipment.shockwave","name":"shockwave","kind":"trait","traitCategory":"equipment-mastery","techniquePattern":{"activity":"action","bonusAction":false,"minimumSteps":1,"maximumSteps":3,"targetPolicy":"distinct","stepKind":"displacement-contest","verifiedOrdinaryOpportunities":0},"spatialEffect":{"kind":"push","feet":10}},
+              {"id":"trait.equipment.sweeping-trip","name":"sweeping-trip","kind":"trait","traitCategory":"equipment-mastery","techniquePattern":{"activity":"action","bonusAction":false,"minimumSteps":1,"maximumSteps":3,"targetPolicy":"distinct","stepKind":"trip-contest","verifiedOrdinaryOpportunities":0}},
+              {"id":"trait.equipment.hail-of-ammunition","name":"hail-of-ammunition","kind":"trait","traitCategory":"equipment-mastery","techniquePattern":{"activity":"action","bonusAction":false,"minimumSteps":1,"maximumSteps":3,"targetPolicy":"distinct","stepKind":"attack","verifiedOrdinaryOpportunities":0}},
+              {"id":"trait.equipment.piercing-shot","name":"piercing-shot","kind":"trait","traitCategory":"equipment-mastery","techniquePattern":{"activity":"replace-attack","bonusAction":false,"minimumSteps":1,"maximumSteps":2,"targetPolicy":"distinct","stepKind":"attack","verifiedOrdinaryOpportunities":0}},
+              {"id":"trait.equipment.concentrated-shot","name":"concentrated-shot","kind":"trait","traitCategory":"equipment-mastery","techniquePattern":{"activity":"replace-two-ordinary-attacks","bonusAction":false,"minimumSteps":1,"maximumSteps":1,"targetPolicy":"any","stepKind":"attack","verifiedOrdinaryOpportunities":2}},
+              {"id":"trait.equipment.suppressive-shot","name":"suppressive-shot","kind":"trait","traitCategory":"equipment-mastery","techniquePattern":{"activity":"replace-attack","bonusAction":false,"minimumSteps":1,"maximumSteps":1,"targetPolicy":"any","stepKind":"attack","verifiedOrdinaryOpportunities":1}},
+              {"id":"trait.equipment.shield-slam","name":"shield-slam","kind":"trait","traitCategory":"equipment-mastery","techniquePattern":{"activity":"replace-attack","bonusAction":false,"minimumSteps":1,"maximumSteps":1,"targetPolicy":"any","stepKind":"attack","verifiedOrdinaryOpportunities":0},"spatialEffect":{"kind":"push-and-prone","feet":5}},
+              {"id":"trait.equipment.wrap","name":"wrap","kind":"trait","traitCategory":"equipment-mastery","techniquePattern":{"activity":"replace-attack","bonusAction":false,"minimumSteps":1,"maximumSteps":1,"targetPolicy":"any","stepKind":"weapon-grapple-contest","verifiedOrdinaryOpportunities":0}},
               {"id":"trait.equipment.quick-parry","name":"quick-parry","kind":"trait","traitCategory":"equipment-mastery","defenseEffect":{"kind":"reaction-armor-class","amount":4}},
               {"id":"trait.equipment.nimble-duelist","name":"nimble-duelist","kind":"trait","traitCategory":"equipment-mastery","defenseEffect":{"kind":"dodge-armor-class","amount":1}},
               {"id":"trait.equipment.fortified-position","name":"fortified-position","kind":"trait","traitCategory":"equipment-mastery","defenseEffect":{"kind":"brace-armor-class","amount":2}},
@@ -5150,6 +5150,36 @@ public sealed class NativeEquipmentProfileTests
         Assert.False(sourceComponent.Matches(NativeTraitRollWindow.Attack, null, "other", "different", null, "fixture-source"));
         Assert.False(sourceComponent.Matches(NativeTraitRollWindow.SavingThrow, "strength", null, "fixture-source", null, "fixture-source"));
         Assert.False(NativeTraitRollMode.TryRead(catalog, "trait.equipment.cleave", out _));
+    }
+
+    [Fact]
+    public void CanonicalTechniquePatternsPreservePaymentAndConstituentContracts()
+    {
+        var catalog = CanonicalEquipmentCatalog();
+        Assert.True(NativeTraitTechniquePatterns.TryRead(catalog, "trait.equipment.battery-strike", out var battery));
+        Assert.Equal("replace-attack", battery!.Activity);
+        Assert.True(battery.BonusAction);
+        Assert.True(battery.MatchesTargets(["a", "a"]));
+        Assert.False(battery.MatchesTargets(["a", "b"]));
+        Assert.False(battery.MatchesTargets(["a"]));
+        Assert.True(NativeTraitTechniquePatterns.TryRead(catalog, "trait.equipment.shockwave", out var shockwave));
+        Assert.Equal("action", shockwave!.Activity);
+        Assert.Equal(NativeEquipmentTechniqueStepKind.DisplacementContest, shockwave.StepKind);
+        Assert.True(shockwave.MatchesTargets(["a", "b", "c"]));
+        Assert.False(shockwave.MatchesTargets(["a", "a"]));
+        Assert.True(NativeTraitTechniquePatterns.TryRead(catalog, "trait.equipment.concentrated-shot", out var concentrated));
+        Assert.Equal(2, concentrated!.VerifiedOrdinaryOpportunities);
+        Assert.Equal(1, concentrated.MaximumSteps);
+        var payment = new NativeEquipmentOrdinaryAttackCommitment("sequence", ["one", "two"], true);
+        var candidate = new NativeEquipmentTechniqueCandidate("staged",
+            RequiredActivity: concentrated.Activity,
+            Steps: [new("a", NativeEquipmentTechniqueStepKind.Attack, "profile")],
+            OrdinaryAttackCommitment: payment);
+        Assert.True(concentrated.MatchesDeclaration(candidate));
+        Assert.False(concentrated.MatchesDeclaration(candidate with { OrdinaryAttackCommitment = null }));
+        Assert.False(concentrated.MatchesDeclaration(candidate with { RequiresBonusAction = true }));
+        Assert.False(concentrated.MatchesDeclaration(candidate with { Steps = [new("a", NativeEquipmentTechniqueStepKind.TripContest, "profile")] }));
+        Assert.False(NativeTraitTechniquePatterns.TryRead(catalog, "trait.equipment.sap", out _));
     }
 
     [Fact]
