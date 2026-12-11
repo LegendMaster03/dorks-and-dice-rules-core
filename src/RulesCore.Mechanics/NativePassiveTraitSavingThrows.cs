@@ -32,6 +32,18 @@ internal sealed record NativePassiveTraitSaveRead(string Status, bool Advantage 
 
 internal static class NativePassiveTraitSavingThrows
 {
+    private static bool VerifiedSource(NativeCatalogSnapshot catalog,
+        NativeCreaturePassiveDefenseContribution grant, NativeCreatureFoundationScope individual)
+    {
+        if (grant.Acquisition is not { } acquisition)
+            return grant.SourceDefinitionId == individual.DefinitionId;
+        return grant.SourceDefinitionId == acquisition.Acquisition.FeatureId &&
+            grant.GrantId == NativeCreaturePassiveTraits.AcquisitionKey(acquisition) &&
+            NativeRecipientFeatureGrants.Read(catalog, acquisition.Acquisition) is { } source &&
+            source.Grants.Any(g => g.Identity == acquisition && g.Recipient == "companion" &&
+                g.EffectKind == "trait" && g.EffectId == grant.TraitId);
+    }
+
     internal static NativePassiveTraitSaveRead Read(NativeCatalogSnapshot catalog,
         NativeVerifiedSavingThrowRequest request, INativeSavingThrowAuthority authority)
     {
@@ -67,7 +79,7 @@ internal static class NativePassiveTraitSavingThrows
         foreach (var grant in possessed)
         {
             if (grant.RecipientOccurrenceId != individual.OccurrenceId ||
-                grant.SourceDefinitionId != individual.DefinitionId ||
+                !VerifiedSource(catalog, grant, individual) ||
                 !catalog.TryGetById(grant.TraitId, out var canonical) ||
                 !NativeTraitDefinitionCatalog.IsTrait(canonical) ||
                 !canonical.Definition.TryGetProperty("trait", out var effect) ||

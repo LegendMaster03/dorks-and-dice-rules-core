@@ -282,7 +282,8 @@ internal static class NativeEffectiveCreature
     internal static NativeEffectiveCreatureProjection Resolve(NativeCatalogSnapshot catalog,
         NativeEffectiveCreatureRequest request, IReadOnlyList<NativeCreatureStatisticInputs>? recipientLayers = null,
         NativeCreatureFoundationEvidence? foundation = null,
-        IReadOnlyList<NativeCreatureCapabilityContribution>? capabilityRules = null)
+        IReadOnlyList<NativeCreatureCapabilityContribution>? capabilityRules = null,
+        IReadOnlyList<NativeApplicableRecipientGrant>? recipientTraits = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         var values = new Dictionary<string, NativeNumeric>(StringComparer.Ordinal);
@@ -381,10 +382,11 @@ internal static class NativeEffectiveCreature
                 return Result("invalid");
             }
         }
-        // Only the native definition, never the occurrence request, can supply
-        // inherent trait declarations. Compose before existing advancement gates.
+        // Inherent declarations come only from the native definition; acquired
+        // traits come only from the existing verified recipient binder.
+        // Compose before existing advancement gates.
         if (!NativeCreaturePassiveTraits.TryCompose(catalog, request.DefinitionId,
-                request.OccurrenceId, innate, out var withTraits, out passiveMovement, out passiveLight, out passiveDefense))
+                request.OccurrenceId, innate, recipientTraits, out var withTraits, out passiveMovement, out passiveLight, out passiveDefense))
         {
             Issue("creature-passive-trait-unresolved", request.DefinitionId,
                 "Unknown, conflicting or unsupported inherent passive trait declaration.");

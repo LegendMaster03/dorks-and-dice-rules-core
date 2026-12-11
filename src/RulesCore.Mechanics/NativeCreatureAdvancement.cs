@@ -342,7 +342,8 @@ internal static class NativeCreatureAdvancement
     internal static NativeCreatureAdvancementReadResult ProjectEvidence(NativeCatalogSnapshot catalog,
         NativeCreatureFoundationScope scope, NativeCreatureAdvancementEvidence? evidence,
         NativeEffectiveCreatureRequest? composedRequest = null,
-        IReadOnlyList<NativeCreatureStatisticInputs>? recipientLayers = null)
+        IReadOnlyList<NativeCreatureStatisticInputs>? recipientLayers = null,
+        IReadOnlyList<NativeApplicableRecipientGrant>? recipientTraits = null)
     {
         NativeCreatureAdvancementReadResult Fail(string reason) => new("unresolved", Reason: reason);
         if (scope is null || scope.OwnerId == Guid.Empty || scope.StateRevision < 0 ||
@@ -556,7 +557,7 @@ internal static class NativeCreatureAdvancement
             };
         }
         var effective = NativeEffectiveCreature.Resolve(catalog, effectiveRequest,
-            layers.Concat(recipientLayers ?? []).ToArray(), foundation, capabilityRules);
+            layers.Concat(recipientLayers ?? []).ToArray(), foundation, capabilityRules, recipientTraits);
         if (effective.Status != "partial")
             return Fail("Effective advancement or foundation composition unresolved.");
         if (NativeCombatActivityResolution.ResolveAttackCapacity(attackCapacity).Status != "resolved")

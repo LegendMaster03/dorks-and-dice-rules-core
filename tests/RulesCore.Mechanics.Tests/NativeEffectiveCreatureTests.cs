@@ -823,6 +823,103 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         Assert.Equal("unauthorized", Resolve(request).Status);
     }
 
+    [Fact]
+    public void OwnerRestoredClassAndFeatAcquireSameCanonicalTraitWithoutDuplicatingBenefits()
+    {
+        // Use real canonical traits; the class/feat assignments are isolated
+        // test content, not decisions about live class or feat balance.
+        _ = PassiveTraitCatalog("[]");
+        var native = Path.Combine(root, "first-party-001", "native");
+        File.WriteAllText(Path.Combine(native, "recipient-trait-fixtures.json"), """
+            [
+              {"id":"class-feature.a.traits","name":"Trait fixture","kind":"classFeature",
+               "parentClass":"class.a","classLevel":2,"recipientGrants":[
+                 {"id":"climb","recipient":"companion","effectKind":"trait","effectId":"trait.natural-climber",
+                  "persistence":"entitlement","repeatable":false,"eligibilityKey":"a"},
+                 {"id":"poison","recipient":"companion","effectKind":"trait","effectId":"trait.poison-resilience",
+                  "persistence":"entitlement","repeatable":false,"eligibilityKey":"a"}]},
+              {"id":"feat.trait-fixture","name":"Trait fixture feat","kind":"feat",
+               "companionInvocation":{"integration":"limited","establishesAccess":false,
+                 "eligibility":{"sizes":["size.medium"]},"advancementGrantSelectorIds":["trait"]},
+               "recipientGrants":[
+                 {"id":"poison","recipient":"companion","effectKind":"trait","effectId":"trait.poison-resilience",
+                  "persistence":"relationship-dependent","repeatable":false,"eligibilityKey":"trait"}]},
+              {"id":"feat.unsupported-trait-fixture","name":"Unsupported trait","kind":"feat","recipientGrants":[
+                 {"id":"conditional","recipient":"companion","effectKind":"trait","effectId":"trait.cloudy-escape",
+                  "persistence":"entitlement","repeatable":false,"eligibilityKey":"a"}]}
+            ]
+            """);
+        var pinned = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(root, "first-party-001"));
+        var character = Guid.NewGuid();
+        var owner = Guid.NewGuid();
+        var ownerId = character.ToString("D");
+        var featScope = new NativeRecipientFeatScope(owner, character, 6, pinned.RulesetId, pinned.Fingerprint);
+        var featOwner = new FeatOwner(new(featScope, [], [], []));
+        var command = new NativeRecipientFeatCommand(featScope, "trait-receipt", "feat.trait-fixture",
+            "trait-opportunity", "earned-opportunity-source");
+        var plan = NativeRecipientFeatAcquisition.Plan(pinned, command, featOwner);
+        Assert.Equal("ready-for-owner-commit", plan.Status);
+        Assert.Empty(NativeRecipientFeatAcquisition.Restore(pinned, featScope, featOwner).Restored!.Scopes);
+        featOwner.Receive(plan);
+        var restored = NativeRecipientFeatAcquisition.Restore(pinned, featOwner.Current.Scope, featOwner).Restored!;
+        Assert.Single(restored.Scopes);
+        Assert.Equal("unauthorized", NativeRecipientFeatAcquisition.Plan(pinned, command, featOwner).Status);
+        var invalid = new NativeFeatureAcquisitionIdentity("feat.unsupported-trait-fixture",
+            "feat.unsupported-trait-fixture", null, 0,
+            NonClass: new("feat", "unsupported", 7));
+        Assert.Null(NativeRecipientFeatureGrants.Read(pinned, invalid));
+        var access = new NativeFeatureAcquisitionIdentity("class-feature.a.access", "class.a", "track-a", 1,
+            NativeAutomaticClassAcquisition.DecisionId, 1);
+        var traits = new NativeFeatureAcquisitionIdentity("class-feature.a.traits", "class.a", "track-a", 2,
+            NativeAutomaticClassAcquisition.DecisionId, 2);
+        var track = new NativeVerifiedRecipientAcquisitionProjection(character, 7, pinned.RulesetId,
+            pinned.Fingerprint, "class.a", "track-a", 2,
+            [NativeRecipientFeatureGrants.Read(pinned, access)!, NativeRecipientFeatureGrants.Read(pinned, traits)!]);
+        var scopes = new[] { track }.Concat(restored.Scopes).ToArray();
+        var canonical = NativeCompanionRecipientBinding.ReadAcquisitions(pinned, character, 7, scopes)!;
+        var entitlements = NativeCompanionRecipientBinding.Entitlements(character, canonical);
+        var input = Request() with { Fingerprint = pinned.Fingerprint };
+        var basis = new NativeCreatureProjector(pinned).ProjectEffective(input);
+        Assert.Null(basis.PassiveDefenseTraits);
+        Assert.Null(basis.PassiveMovementTraits);
+        var health = new NativeHealthState(input.OccurrenceId, 3, 11, 8, new("temp", 2), false, false,
+            basis.HitDice.Select(d => new NativeHitDiePool(d, 0)).ToArray());
+        var individual = new NativeCompanionIndividualEvidence(input, 7, health,
+            basis.Resources.Select(r => r with { Current = 0 }).ToArray());
+        var relationship = new NativeCompanionRelationship(ownerId, "relationship-a",
+            input.DefinitionId, input.OccurrenceId, NativeCompanionPersistence.Bonded,
+            NativeCompanionDeployment.Deployed, entitlements.Select(e => e.OccurrenceId).ToArray());
+        var scope = new NativeCompanionRosterScope(owner, character, pinned.RulesetId, pinned.Fingerprint, 7, 1);
+        var state = new NativeCompanionRelationshipState(ownerId, 1, [relationship]);
+        var rosterOwner = new RosterOwner(new(scope, state, [track], [], [individual], RestoredFeats: restored));
+        var read = NativeCompanionRecipientBinding.ProjectOwnerLoaded(pinned, scope, rosterOwner);
+        Assert.Equal("partial", read.Status);
+        var effective = read.Projection!.Creatures![input.OccurrenceId];
+        Assert.Equal(15, effective.Values["movement.climb"].Value);
+        Assert.Equal(40, effective.Values["movement.walk"].Value);
+        Assert.Equal(2, effective.PassiveDefenseTraits!.Count);
+        Assert.Equal(50, Assert.Single(effective.DamageDefenses!, d => d.Id == "trait.poison-resilience").Amount);
+        Assert.Contains(effective.PassiveDefenseTraits, g => g.Acquisition?.Acquisition == traits);
+        Assert.Contains(effective.PassiveDefenseTraits, g => g.Acquisition?.Acquisition.NonClass?.OccurrenceId == "trait-receipt");
+        Assert.Equal(2, Assert.Single(read.Projection.Grants!.Contributions,
+            g => g.EffectKind == "trait" && g.EffectId == "trait.poison-resilience").Provenance.Count);
+        Assert.All(effective.PassiveDefenseTraits, g => Assert.Equal(input.OccurrenceId, g.RecipientOccurrenceId));
+        var save = new NativeVerifiedSavingThrowRequest("encounter", "save", "mapped-actor", "source",
+            pinned.RulesetId, pinned.Fingerprint, "fortitude", 13,
+            new("constitution", 1, 0, ExtendedSaveModifier: 0), 5, 15, false, []);
+        var saveOwner = new PassiveSaveOwner(new(save,
+            new(owner, pinned.RulesetId, pinned.Fingerprint, input.DefinitionId, input.OccurrenceId, 7),
+            effective, effective.PassiveDefenseTraits.Select(g => g.GrantId).ToArray(), true));
+        Assert.Equal(NativeRollMode.Advantage, NativeVerifiedSavingThrow.Resolve(pinned, save, saveOwner).Mode);
+        Assert.Equal(8, health.CurrentHitPoints);
+        Assert.Equal(0, Assert.Single(individual.Resources).Current);
+        Assert.Equal("unauthorized", NativeCompanionRecipientBinding.ProjectOwnerLoaded(pinned,
+            scope with { CharacterRevision = 8 }, rosterOwner).Status);
+        // A detached independent projection never gains these class/feat
+        // entitlements simply because their catalog definitions exist.
+        Assert.Null(new NativeCreatureProjector(pinned).ProjectEffective(input).PassiveDefenseTraits);
+    }
+
     private NativeEffectiveCreatureRequest Request(string occurrence = "runner-a",
         string definition = "monster.native-test-runner") =>
         new(catalog.RulesetId, catalog.Fingerprint, definition, occurrence, [],

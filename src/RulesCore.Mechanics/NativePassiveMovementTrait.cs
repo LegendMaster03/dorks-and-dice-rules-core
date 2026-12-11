@@ -9,7 +9,9 @@ namespace RulesCore.Mechanics;
 /// responsibility; a retained grant need not currently be usable.</summary>
 public sealed record NativeCreaturePassiveMovementContribution(string GrantId,
     string TraitId, string SourceDefinitionId, string RecipientOccurrenceId,
-    string Mode, int BaseSpeedFeet, JsonElement CompleteEffect);
+    string Mode, int BaseSpeedFeet, JsonElement CompleteEffect,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    NativeRecipientGrantIdentity? Acquisition = null);
 
 internal sealed record NativePassiveMovementComponent(string Mode, int SpeedFeet);
 

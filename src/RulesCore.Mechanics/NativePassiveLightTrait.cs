@@ -9,7 +9,9 @@ public sealed record NativeLightPerception(string Status, string? PerceivedLight
 
 public sealed record NativeCreaturePassiveLightContribution(string GrantId,
     string TraitId, string SourceDefinitionId, string RecipientOccurrenceId,
-    string RuleId, string ActualLightLevel, string PerceivedLightLevel, JsonElement CompleteEffect);
+    string RuleId, string ActualLightLevel, string PerceivedLightLevel, JsonElement CompleteEffect,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    NativeRecipientGrantIdentity? Acquisition = null);
 
 internal sealed record NativePassiveLightComponent(string ActualLightLevel, string PerceivedLightLevel);
 

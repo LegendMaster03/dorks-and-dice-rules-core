@@ -354,6 +354,17 @@ internal static class NativeRecipientFeatureGrants
                 if (castingMethod is not { } method || NativeSpellCompatibility.Evaluate(facts, method).Status != "compatible")
                     return null;
             }
+            else if (kind == "trait")
+            {
+                // Initially only the existing creature passive receiver has
+                // complete typed support. No generic character, learned,
+                // repeatable or active trait execution is implied.
+                if (recipient != "companion" || amount is not null || executor is not null ||
+                    provider is not null || repeatable.GetBoolean() ||
+                    persistence is not ("entitlement" or "relationship-dependent") ||
+                    !NativeCreaturePassiveTraits.Supports(catalog, effectId))
+                    return null;
+            }
             else if (kind == "capability")
             {
                 // Native identity only. Execution is still owned by the referenced

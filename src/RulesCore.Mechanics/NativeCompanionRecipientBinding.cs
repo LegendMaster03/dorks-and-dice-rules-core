@@ -277,11 +277,12 @@ public static class NativeCompanionRecipientBinding
             return new("unresolved-advancement-evidence", Entitlements: entitlements);
         var advancementByIndividual = (advancements ?? []).ToDictionary(a => a.Scope.OccurrenceId, StringComparer.Ordinal);
         NativeEffectiveCreatureProjection? Resolve(NativeEffectiveCreatureRequest q,
-            IReadOnlyList<NativeCreatureStatisticInputs>? layers = null) =>
+            IReadOnlyList<NativeCreatureStatisticInputs>? layers = null,
+            IReadOnlyList<NativeApplicableRecipientGrant>? traits = null) =>
             advancementByIndividual.TryGetValue(q.OccurrenceId, out var advancement)
                 ? NativeCreatureAdvancement.ProjectEvidence(catalog, advancement.Scope, advancement,
-                    q, layers).Creature
-                : NativeEffectiveCreature.Resolve(catalog, q, layers);
+                    q, layers, traits).Creature
+                : NativeEffectiveCreature.Resolve(catalog, q, layers, recipientTraits: traits);
         var resolvedBases = requests.Select(q => (q.OccurrenceId, Projection: Resolve(q))).ToArray();
         if (resolvedBases.Any(p => p.Projection is null))
             return new("unresolved-advancement-evidence", Entitlements: entitlements);
@@ -358,7 +359,8 @@ public static class NativeCompanionRecipientBinding
                 CompetencyGrants = (request.CompetencyGrants ?? [])
                     .Concat(contributions.Select(g => g.CompetencyTraining()).OfType<NativeCompetencyTrainingGrant>()
                         .Where(g => !(request.CompetencyGrants ?? []).Contains(g))).ToArray()
-            }, contributions.Select(g => g.Statistics()).OfType<NativeCreatureStatisticInputs>().ToArray());
+            }, contributions.Select(g => g.Statistics()).OfType<NativeCreatureStatisticInputs>().ToArray(),
+                contributions.Where(g => g.EffectKind == "trait").ToArray());
             if (effective is null)
                 return new("unresolved-advancement-evidence", Entitlements: entitlements);
             // If a grant changes a characteristic used by an attached

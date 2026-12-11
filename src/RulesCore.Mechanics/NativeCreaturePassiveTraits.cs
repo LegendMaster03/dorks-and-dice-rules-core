@@ -12,8 +12,62 @@ public sealed record NativeCreaturePassiveTraitGrant(string Id, string TraitId);
 /// authored occurrence once; unsupported effects never become partial grants.</summary>
 internal static class NativeCreaturePassiveTraits
 {
+    private sealed record Candidate(string Id, string TraitId, string SourceDefinitionId,
+        NativeRecipientGrantIdentity? Acquisition = null);
+
+    internal static bool Supports(NativeCatalogSnapshot catalog, string traitId) =>
+        catalog.TryGetById(traitId, out var definition) &&
+        NativeTraitDefinitionCatalog.IsTrait(definition) &&
+        definition.Definition.TryGetProperty("trait", out var effect) &&
+        effect.ValueKind == JsonValueKind.Object &&
+        effect.EnumerateObject().Select(p => p.Name).Distinct(StringComparer.Ordinal).Count() ==
+            effect.EnumerateObject().Count() &&
+        (NativePassiveMovementTrait.TryRead(effect, false, out var movement) &&
+            movement.Mode == "climb" && NativePassiveMovementTrait.SupportsOrdinaryClimb(effect) ||
+         NativePassiveLightTrait.TryRead(catalog, effect, out _) ||
+         NativePassiveResistanceTrait.TryReadPoisonResilience(effect, out _, out _));
+
+    // Only the verified existing recipient binder can supply acquired
+    // contributions. Preserve each exact acquisition, not a chosen source.
+    internal static string AcquisitionKey(NativeRecipientGrantIdentity identity) =>
+        "acquired-trait:" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+            System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(identity))));
+
+    private static IReadOnlyList<Candidate>? Candidates(NativeCatalogSnapshot catalog,
+        string definitionId, string occurrenceId, NativeCreatureInnateProfile innate,
+        IReadOnlyList<NativeApplicableRecipientGrant>? acquired)
+    {
+        var result = new List<Candidate>();
+        foreach (var grant in innate.PassiveTraitGrants ?? [])
+        {
+            if (grant is null) return null;
+            result.Add(new(grant.Id, grant.TraitId, definitionId));
+        }
+        foreach (var grant in acquired ?? [])
+        {
+            if (grant is null || grant.Recipient != "companion" ||
+                grant.RecipientOccurrenceId != occurrenceId || grant.EffectKind != "trait" ||
+                grant.Amount is not null || grant.ExecutorOccurrenceId is not null ||
+                grant.ResourceProviderOccurrenceId is not null ||
+                grant.Provenance is not { Count: > 0 and <= 100 })
+                return null;
+            foreach (var source in grant.Provenance)
+            {
+                if (source is null || source.EffectKind != "trait" ||
+                    source.Recipient != "companion" || source.EffectId != grant.EffectId ||
+                    source.Repeatable ||
+                    NativeRecipientFeatureGrants.Read(catalog, source.Identity.Acquisition) is not { } canonical ||
+                    !canonical.Grants.Contains(source))
+                    return null;
+                result.Add(new(AcquisitionKey(source.Identity), source.EffectId,
+                    source.Identity.Acquisition.FeatureId, source.Identity));
+            }
+        }
+        return result;
+    }
     internal static bool TryCompose(NativeCatalogSnapshot catalog,
         string definitionId, string occurrenceId, NativeCreatureInnateProfile innate,
+        IReadOnlyList<NativeApplicableRecipientGrant>? acquired,
         [NotNullWhen(true)] out NativeCreatureInnateProfile? composed,
         out IReadOnlyList<NativeCreaturePassiveMovementContribution>? movementContributions,
         out IReadOnlyList<NativeCreaturePassiveLightContribution>? lightContributions,
@@ -23,12 +77,13 @@ internal static class NativeCreaturePassiveTraits
         movementContributions = null;
         lightContributions = null;
         defenseContributions = null;
-        if (innate.PassiveTraitGrants is not { Count: > 0 } grants)
+        var grants = Candidates(catalog, definitionId, occurrenceId, innate, acquired);
+        if (grants is null || grants.Count > 100) return false;
+        if (grants.Count == 0)
         {
             composed = innate;
             return true;
         }
-        if (grants.Count > 100) return false;
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var speeds = innate.MovementSpeeds is null ? new Dictionary<string, int>(StringComparer.Ordinal) :
             new Dictionary<string, int>(innate.MovementSpeeds, StringComparer.Ordinal);
@@ -57,17 +112,17 @@ internal static class NativeCreaturePassiveTraits
                 if (speeds.TryGetValue(movement.Mode, out var prior) && prior != movement.SpeedFeet)
                     return false;
                 speeds[movement.Mode] = movement.SpeedFeet;
-                movements.Add(new(grant.Id, grant.TraitId, definitionId, occurrenceId,
-                    movement.Mode, movement.SpeedFeet, effect.Clone()));
+                movements.Add(new(grant.Id, grant.TraitId, grant.SourceDefinitionId, occurrenceId,
+                    movement.Mode, movement.SpeedFeet, effect.Clone(), grant.Acquisition));
             }
             else if (NativePassiveLightTrait.TryRead(catalog, effect, out var light))
             {
                 // Never encode a range-free light rule as a numeric sense.
                 if (innate.Senses?.ContainsKey(NativePassiveLightTrait.SenseId) == true)
                     return false;
-                lights.Add(new(grant.Id, grant.TraitId, definitionId, occurrenceId,
+                lights.Add(new(grant.Id, grant.TraitId, grant.SourceDefinitionId, occurrenceId,
                     NativePassiveLightTrait.RuleId, light.ActualLightLevel,
-                    light.PerceivedLightLevel, effect.Clone()));
+                    light.PerceivedLightLevel, effect.Clone(), grant.Acquisition));
             }
             else if (NativePassiveResistanceTrait.TryReadPoisonResilience(effect, out var resistance, out var against))
             {
@@ -81,8 +136,8 @@ internal static class NativeCreaturePassiveTraits
                     !defenses.Any(d => d.DamageDefenseId == id)))
                     return false;
                 if (existing is null) typedDefenses.Add(typed);
-                defenses.Add(new(grant.Id, grant.TraitId, definitionId, occurrenceId,
-                    id, resistance.DamageTypeId, resistance.Percent, against, effect.Clone()));
+                defenses.Add(new(grant.Id, grant.TraitId, grant.SourceDefinitionId, occurrenceId,
+                    id, resistance.DamageTypeId, resistance.Percent, against, effect.Clone(), grant.Acquisition));
             }
             else return false;
         }

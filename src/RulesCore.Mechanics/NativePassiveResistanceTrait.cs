@@ -10,7 +10,9 @@ namespace RulesCore.Mechanics;
 public sealed record NativeCreaturePassiveDefenseContribution(string GrantId,
     string TraitId, string SourceDefinitionId, string RecipientOccurrenceId,
     string DamageDefenseId, string DamageTypeId, int ResistancePercent,
-    IReadOnlyList<string> SavingThrowAdvantageAgainst, JsonElement CompleteEffect);
+    IReadOnlyList<string> SavingThrowAdvantageAgainst, JsonElement CompleteEffect,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    NativeRecipientGrantIdentity? Acquisition = null);
 
 internal sealed record NativePassiveResistanceComponent(string DamageTypeId, int Percent);
 
