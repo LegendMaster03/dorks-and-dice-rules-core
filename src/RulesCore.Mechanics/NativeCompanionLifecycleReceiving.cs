@@ -956,7 +956,8 @@ public static class NativeCompanionLifecycleReceiving
             r.NewBalances is { } balances && (balances.HitDice is null || balances.Resources is null) ||
             (r.Source is not null) != (r.Operation == NativeCompanionAdvancementBindingOperation.Bind) ||
             r.RetainFoundationAndCapabilities && r.Operation != NativeCompanionAdvancementBindingOperation.Suspend ||
-            r.ReconcileRetainedGrowth && r.Operation != NativeCompanionAdvancementBindingOperation.Restore ||
+            r.ReconcileRetainedGrowth && r.Operation is not
+                (NativeCompanionAdvancementBindingOperation.Restore or NativeCompanionAdvancementBindingOperation.Reestablish) ||
             r.Loss is { } loss && loss.Health is null && loss.Resources is null)
             return Fail("invalid-input", "Exact binding operation and current owner-restored character evidence required.");
         var relationship = state.Relationships.Maintained.SingleOrDefault(rel => rel.CreatureOccurrenceId == input.OccurrenceId);
@@ -970,23 +971,27 @@ public static class NativeCompanionLifecycleReceiving
             return Fail("unresolved-individual-state", "Actual current roster entitlements must match.");
         var priorEvidence = individual.Advancement;
         var sources = priorEvidence?.Sources ?? [];
-        if (priorEvidence is { Establishment: not NativeCreatureFoundationEstablishment.Ordinary } &&
-            r.Operation is NativeCompanionAdvancementBindingOperation.Bind or NativeCompanionAdvancementBindingOperation.Remove)
-            return Fail("advancement-transition-required", "Foundation disposition requires its own authorized procedure.");
+        // A genuinely additive peer may bind to an already governed
+        // individual. The canonical source test below excludes replacement
+        // foundations and capability gates; no primary source is implied.
         var selected = sources.SingleOrDefault(s => s.OccurrenceId == r.BindingOccurrenceId);
         var target = r.Operation == NativeCompanionAdvancementBindingOperation.Bind ? r.Source : selected;
         if (target is null || target.OccurrenceId != r.BindingOccurrenceId ||
             target.CharacterId != state.CharacterId || target.CharacterAcquisition is null || target.Milestone is not null ||
-            target.Retirement is not null ||
+            (target.Retirement is not null) != (r.Operation == NativeCompanionAdvancementBindingOperation.Reestablish) ||
             NativeCreatureAdvancement.Read(catalog, target.DefinitionId) is not { } definition ||
             !(r.RetainFoundationAndCapabilities ||
-                r.Operation == NativeCompanionAdvancementBindingOperation.Restore && target.Suspension?.RetainedMilestone is not null
+                r.Operation is (NativeCompanionAdvancementBindingOperation.Restore or NativeCompanionAdvancementBindingOperation.Reestablish) &&
+                    target.Suspension?.RetainedMilestone is not null
                     ? NativeCreatureAdvancement.SupportsRetainedSuspension(definition)
                     : NativeCreatureAdvancement.SupportsAdditiveBinding(definition)) ||
             (r.Operation == NativeCompanionAdvancementBindingOperation.Bind && (selected is not null || target.Suspension is not null ||
                 target.ElectiveReceipts is { Count: > 0 })) ||
             (r.Operation == NativeCompanionAdvancementBindingOperation.Suspend && target.Suspension is not null) ||
-            (r.Operation == NativeCompanionAdvancementBindingOperation.Restore && target.Suspension is null))
+            (r.Operation is (NativeCompanionAdvancementBindingOperation.Restore or NativeCompanionAdvancementBindingOperation.Reestablish) &&
+                target.Suspension is null) ||
+            (r.Operation == NativeCompanionAdvancementBindingOperation.Reestablish &&
+                target.Retirement!.LastCharacterRevision >= state.CharacterRevision))
             return Fail("unsupported-advancement-binding", "Exact character-derived source and explicit supported disposition required.");
         if (r.Operation == NativeCompanionAdvancementBindingOperation.Remove &&
             (target.Suspension is not null || target.ElectiveReceipts is { Count: > 0 }))
@@ -1017,6 +1022,8 @@ public static class NativeCompanionLifecycleReceiving
                 nextSources[index] = target with { Suspension = new(r.EventId, [], [], retainedMilestone) }; break;
             case NativeCompanionAdvancementBindingOperation.Restore:
                 nextSources[index] = target with { Suspension = null }; break;
+            case NativeCompanionAdvancementBindingOperation.Reestablish:
+                nextSources[index] = target with { Suspension = null, Retirement = null }; break;
         }
         var scope = new NativeCreatureFoundationScope(ownerId, catalog.RulesetId, catalog.Fingerprint,
             input.DefinitionId, input.OccurrenceId, nextRevision);
@@ -1048,7 +1055,8 @@ public static class NativeCompanionLifecycleReceiving
             removedResources.Concat(addedResources).Any(p =>
                 !NativeCreatureAdvancement.DeclaresResource(definition, p.Id)))
             return Fail("entitlement-transition-unresolved", "Partial or unrelated entitlement change requires its owning rule.");
-        var restoring = r.Operation == NativeCompanionAdvancementBindingOperation.Restore;
+        var restoring = r.Operation is NativeCompanionAdvancementBindingOperation.Restore or
+            NativeCompanionAdvancementBindingOperation.Reestablish;
         var adding = r.Operation == NativeCompanionAdvancementBindingOperation.Bind || restoring;
         if (adding ? removedDice.Length != 0 || removedResources.Length != 0 || r.Loss is not null :
             addedDice.Length != 0 || addedResources.Length != 0 || r.NewBalances is not null)

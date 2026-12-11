@@ -2371,6 +2371,72 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         Assert.Equal("ready-for-owner-commit", learned.Status);
         Assert.Equal(direct.Sources[0], learned.Next!.Sources[0]);
         Assert.Equal(0, learned.Creature!.Values["movement.walk"].Value);
+
+        // Reacquisition and rebonding the same actual individual do not
+        // themselves reactivate its retired advancement. Explicit receiving
+        // must reconcile that original binding and its historical balances.
+        var learnedEvidence = learned.Next!;
+        var currentTrack = track with { CharacterRevision = 7 };
+        var currentHistory = new NativeCreatureAdvancementCharacterEvidence(character, 7, [currentTrack]);
+        var returningIndividual = individual with { StateRevision = learnedEvidence.Scope.StateRevision,
+            Advancement = learnedEvidence, Health = learned.Health ?? directResult.EntitlementHealth,
+            Resources = learned.Resources ?? directResult.EntitlementResources! };
+        state = state with { CharacterRevision = 7, Acquisitions = [currentTrack],
+            Relationships = directResult.Relationships!, Individual = returningIndividual };
+        var rebondCommand = new NativeCompanionLifecycleCommand("rebond-retired", state.Relationships.Revision,
+            character.ToString("D"), "relationship", new("bond", invocation.OccurrenceId,
+                NativeCompanionLifecycleOperation.Bond, NativeCompanionPersistence.Bonded), relationship);
+        NativeCompanionIndividualRevision CurrentRevision() =>
+            new(request.OccurrenceId, state.Individual.StateRevision, state.Individual.Health.Revision);
+        var rebond = new NativeCompanionLifecycleReceivingRequest(catalog.RulesetId, catalog.Fingerprint,
+            7, CurrentRevision(), rebondCommand);
+        var rebondScope = new NativeCompanionOwnerScope(owner, character, catalog.RulesetId, catalog.Fingerprint,
+            7, state.Relationships.Revision, rebond.Individual, rebondCommand.EventId, NativeCompanionOwnerOperation.Lifecycle);
+        authority.Loaded = new(rebondScope, state, Lifecycle: rebond);
+        var bonded = NativeCompanionLifecycleReceiving.PlanOwnerLoaded(catalog, rebondScope, authority);
+        Assert.Equal("ready-for-owner-commit", bonded.Status);
+        Assert.Null(bonded.EntitlementHealth);
+        Assert.Null(bonded.EntitlementResources);
+        Assert.Null(bonded.NextAdvancements);
+        state = state with { Relationships = bonded.Relationships! };
+        var reestablish = new NativeCompanionAdvancementBindingRequest(catalog.RulesetId, catalog.Fingerprint,
+            "reestablish-governed", 7, state.Relationships.Revision, CurrentRevision(),
+            NativeCompanionAdvancementBindingOperation.Reestablish, source.OccurrenceId, currentHistory);
+        NativeCompanionLifecycleReceivingPlan Reestablish(NativeCompanionAdvancementBindingRequest command)
+        {
+            var selector = new NativeCompanionOwnerScope(owner, character, catalog.RulesetId, catalog.Fingerprint,
+                7, state.Relationships.Revision, command.Individual, command.EventId, NativeCompanionOwnerOperation.AdvancementBinding);
+            authority.Loaded = new(selector, state, AdvancementBinding: command);
+            return NativeCompanionLifecycleReceiving.PlanOwnerLoaded(catalog, selector, authority);
+        }
+        Assert.Equal("unsupported-advancement-binding", Reestablish(reestablish with
+        { Operation = NativeCompanionAdvancementBindingOperation.Restore }).Status);
+        Assert.Equal("retained-balance-required", Reestablish(reestablish).Status);
+        var exact = new NativeCompanionNewEntitlementBalances(new Dictionary<string, int>
+        { [development.OccurrenceId] = 1 }, new Dictionary<string, int> { [resource] = 1 });
+        Assert.Equal("retained-balance-required", Reestablish(reestablish with { NewBalances = exact with
+        { HitDice = new Dictionary<string, int> { [development.OccurrenceId] = 2 } } }).Status);
+        authority.AllowAdvancement = false;
+        Assert.Equal("unauthorized", Reestablish(reestablish with { NewBalances = exact }).Status);
+        authority.AllowAdvancement = true;
+        authority.Claims.Add(reestablish.EventId);
+        Assert.Equal("duplicate-event", Reestablish(reestablish with { NewBalances = exact }).Status);
+        authority.Claims.Clear();
+        var reestablished = Reestablish(reestablish with { NewBalances = exact });
+        Assert.Equal("ready-for-owner-commit", reestablished.Status);
+        var final = Assert.Single(reestablished.NextAdvancements!);
+        var returnedSource = final.Sources.Single(s => s.OccurrenceId == source.OccurrenceId);
+        Assert.Null(returnedSource.Suspension);
+        Assert.Null(returnedSource.Retirement);
+        Assert.Equal(identity, returnedSource.CharacterAcquisition);
+        Assert.Equal(learnedEvidence.Sources.Single(s => s.OccurrenceId == "independent").ElectiveReceipts,
+            final.Sources.Single(s => s.OccurrenceId == "independent").ElectiveReceipts);
+        Assert.Equal(1, Assert.Single(reestablished.EntitlementHealth!.HitDice, p => p.Entitlement == development).Remaining);
+        Assert.Equal(0, Assert.Single(reestablished.EntitlementHealth.HitDice, p => p.Entitlement == foundation).Remaining);
+        Assert.Equal(2, reestablished.EntitlementHealth.CurrentHitPoints);
+        Assert.Equal(health.TemporaryHitPoints, reestablished.EntitlementHealth.TemporaryHitPoints);
+        Assert.Equal(1, Assert.Single(reestablished.EntitlementResources!, p => p.Id == resource).Current);
+        Assert.Equal(state.Relationships, reestablished.Relationships);
     }
 
     [Fact]
