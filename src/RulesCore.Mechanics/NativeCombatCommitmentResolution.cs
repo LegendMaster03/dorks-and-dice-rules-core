@@ -6,7 +6,8 @@ namespace RulesCore.Mechanics;
 public sealed record NativeCombatCommitmentPlan(string Status,
     NativeCombatActivityState? Activity = null, NativeCombatEventState? Events = null,
     NativeOffensiveAttackGrant? OffensiveAttack = null, string? Reason = null,
-    string? ConsumedGrantedReactionId = null);
+    string? ConsumedGrantedReactionId = null,
+    IReadOnlyList<NativeCombatExecutionRevision>? AttackCapacityReadRevisions = null);
 
 /// <summary>Additional Reaction resource owners must verify and receive the
 /// exact grant use with the event and activity candidates atomically.</summary>
@@ -79,7 +80,12 @@ public static class NativeCombatCommitmentResolution
             return Fail(advanced.Status, advanced.Reason ?? "Event checkpoint rejected.");
 
         var candidate = new NativeCombatCommitmentPlan("resolved", nextActivity, nextEvents,
-            paid.OffensiveAttack, ConsumedGrantedReactionId: paid.ConsumedGrantedReactionId);
+            paid.OffensiveAttack, ConsumedGrantedReactionId: paid.ConsumedGrantedReactionId,
+            AttackCapacityReadRevisions: paid.AttackCapacityReadRevisions);
+        if (paid.AttackCapacityReadRevisions is not null &&
+            (activityAuthority is not INativeCreatureAttackCapacityCommitmentAuthority capacityAuthority ||
+             !capacityAuthority.CanReceiveCreatureAttackCapacityAtomically(activity, events, commitment, checkpoint, candidate)))
+            return Fail("owner-transaction-unavailable", "Exact projected attack capacity, activity and checkpoint require atomic receiving.");
         if (commitment.Payment == NativeCombatPayment.GrantedReaction &&
             (activityAuthority is not INativeGrantedReactionCommitmentAuthority grantAuthority ||
              !grantAuthority.CanReceiveGrantedReactionAtomically(activity, events, commitment, checkpoint, candidate)))

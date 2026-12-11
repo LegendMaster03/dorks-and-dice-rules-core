@@ -44,9 +44,10 @@ internal static class NativeCreatureElectives
                 c.Foundation is not null || c.AdditionalHitDice is not null || c.Resources is not null || c.CapabilityRules is not null ||
                 (c.AbilityAdditions is null && c.AbilityMinimums is null && c.DerivedAbilityScores is null &&
                     c.AdditionalHitPoints == 0 && c.DefenseContributions is null && c.SkillProficiencies is null &&
-                    c.SkillModifiers is null && c.CompetencyRanks is null) ||
+                    c.SkillModifiers is null && c.CompetencyRanks is null && c.AttackCapacity is null) ||
                 o.Repeatable && (c.AbilityMinimums is not null || c.DerivedAbilityScores is not null ||
-                    c.DefenseContributions is not null || c.SkillProficiencies is not null || c.SkillModifiers is not null) ||
+                    c.DefenseContributions is not null || c.SkillProficiencies is not null || c.SkillModifiers is not null ||
+                    c.AttackCapacity is not null) ||
                 o.PrerequisiteOptionIds is not null && !Keys(o.PrerequisiteOptionIds)) ||
             opportunities.Select(o => o.Id).Distinct(StringComparer.Ordinal).Count() != opportunities.Count ||
             options.Select(o => o.Id).Distinct(StringComparer.Ordinal).Count() != options.Count) return false;

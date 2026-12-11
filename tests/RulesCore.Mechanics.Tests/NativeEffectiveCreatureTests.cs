@@ -252,6 +252,13 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
             """);
         File.WriteAllText(Path.Combine(native, "creature-advancement.json"), """
             [
+              {"id":"creature-advancement.attack-capacity","kind":"creature-advancement","name":"Attack capacity fixture",
+               "definition":{"authority":"independentCreature","authoritySourceId":"creature-advancement.attack-capacity",
+                 "progression":[{"milestone":1},{"milestone":2,"attackCapacity":[{"id":"ordinary-total","count":2}]},
+                   {"milestone":3,"attackCapacity":[{"id":"ordinary-total","count":3}]}],
+                 "electiveOpportunities":[{"id":"specialization","minimumMilestone":2,"optionIds":["additional-attack"]}],
+                 "electiveOptions":[{"id":"additional-attack","contribution":{"milestone":1,
+                   "attackCapacity":[{"id":"extra","count":1,"cumulative":true}]}}]}},
               {"id":"creature-advancement.elective-fixture","kind":"creature-advancement","name":"Elective fixture",
                "definition":{"authority":"independentCreature","authoritySourceId":"creature-advancement.elective-fixture",
                  "progression":[{"milestone":1,"abilityAdditions":{"strength":2}},{"milestone":2,"abilityAdditions":{"strength":4}}],
@@ -543,6 +550,116 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         NativeCreatureAdvancementSource[] sources, NativeCreatureAdvancementCharacterEvidence[]? characters = null) =>
         projector.ProjectOwnerLoadedAdvancement(scope, new AdvancementAuthority(new(scope, establishment,
             request, sources, characters ?? [])));
+
+    private sealed class CreatureAttackCapacityOwner(NativeCreatureAttackCapacityBasis basis) :
+        INativeCreatureAttackCapacityCommitmentAuthority, INativeCombatEventAuthority
+    {
+        internal NativeCreatureAttackCapacityBasis Basis = basis;
+        internal bool Required = true, Atomic = true;
+        public bool Authorizes(NativeCombatActivityState state, NativeCombatActivityCommand command) => true;
+        public bool Authorizes(NativeCombatEventState state, NativeCombatEventCommand command) => true;
+        public bool RequiresCreatureAttackCapacity(NativeCombatActivityState state, NativeCombatActivityCommand command) => Required;
+        public NativeCreatureAttackCapacityBasis? LoadCreatureAttackCapacity(NativeCombatActivityState state,
+            NativeCombatActivityCommand command) => Basis;
+        public bool CanReceiveCreatureAttackCapacityAtomically(NativeCombatActivityState activity, NativeCombatEventState events,
+            NativeCombatActivityCommand command, NativeCombatEventCommand checkpoint, NativeCombatCommitmentPlan candidate) => Atomic;
+    }
+
+    [Fact]
+    public void IntrinsicAndElectiveAttackCapacityUseExistingPaidAttackSequenceAndExactOwnerReads()
+    {
+        var request = Request();
+        var scope = FoundationScope(request);
+        const string id = "creature-advancement.attack-capacity";
+        NativeCreatureAdvancementEvidence Evidence(int value) =>
+            new(scope, NativeCreatureFoundationEstablishment.Ordinary, request,
+                [new(id, "attack-development", Milestone: new(id, request.OccurrenceId, scope.StateRevision, value))], []);
+        var early = projector.ProjectOwnerLoadedAdvancement(scope, new AdvancementAuthority(Evidence(1))).Creature!;
+        var current = Evidence(2);
+        var before = projector.ProjectOwnerLoadedAdvancement(scope, new AdvancementAuthority(current));
+        var later = projector.ProjectOwnerLoadedAdvancement(scope, new AdvancementAuthority(Evidence(3))).Creature!;
+        Assert.Empty(early.AdvancementAttackCapacity!);
+        var total = Assert.Single(before.Creature!.AdvancementAttackCapacity!);
+        Assert.Equal(2, total.Count);
+        Assert.False(total.Cumulative);
+        Assert.Equal(total.OccurrenceId, Assert.Single(later.AdvancementAttackCapacity!).OccurrenceId);
+        Assert.Equal(3, Assert.Single(later.AdvancementAttackCapacity!).Count);
+        var health = new NativeHealthState(request.OccurrenceId, 3, 11, 5, null, false, false,
+            before.Creature.HitDice.Select(d => new NativeHitDiePool(d, 0)).ToArray());
+        var resources = before.Creature.Resources.Select(r => r with { Current = 1 }).ToArray();
+        var opportunity = Assert.Single(before.ElectiveOpportunities!);
+        var select = new NativeCreatureElectiveSelection("choose-attack", "attack-development", opportunity.OpportunityId, "additional-attack");
+        var electiveScope = new NativeCreatureElectiveScope(scope, 3, select.EventId);
+        var acquired = NativeCreatureElectiveReceiving.PlanOwnerLoaded(catalog, electiveScope,
+            new ElectiveOwner(new(electiveScope, current, health, resources, select, [], [])));
+        Assert.Equal("ready-for-owner-commit", acquired.Status);
+        Assert.Null(acquired.Health);
+        Assert.Null(acquired.Resources);
+        var specialized = acquired.Creature!;
+        Assert.Equal(2, specialized.AdvancementAttackCapacity!.Count);
+        Assert.Equal(3, NativeCombatActivityResolution.ResolveAttackCapacity(specialized.AdvancementAttackCapacity).Capacity);
+        var actor = request.OccurrenceId;
+        var activity = NativeCombatActivityResolution.Initialize("encounter", actor, NativeActionBudgetExperiment.Independent).State!;
+        var basis = new NativeCreatureAttackCapacityBasis(actor, specialized, 8,
+            [new("creature-state", actor, 8, 8)]);
+        var authority = new CreatureAttackCapacityOwner(basis);
+        activity = NativeCombatActivityResolution.Plan(activity, new("start", activity.Revision, "encounter", actor,
+            "turn", "initiative", NativeCombatActivityKind.StartTurn), authority).State!;
+        var events = NativeCombatEventResolution.Initialize("encounter").State!;
+        var commitment = new NativeCombatActivityCommand("attack-action", activity.Revision, "encounter", actor,
+            "turn", "attack", NativeCombatActivityKind.BeginAttackAction, NativeCombatPayment.PrimaryAction,
+            AttackCapacityGrants: specialized.AdvancementAttackCapacity);
+        var checkpoint = new NativeCombatEventCommand("commit-attack", events.Revision, "encounter",
+            NativeCombatEventOperation.Open, commitment.EventId,
+            Opening: new(commitment.EventId, actor, "attack", NativeCombatEventKind.Activity, "opening"));
+        NativeCombatCommitmentPlan Plan(NativeCombatActivityCommand command) =>
+            NativeCombatCommitmentResolution.Plan(activity, events, command, checkpoint, authority, authority);
+        Assert.Equal("creature-attack-capacity-unresolved", Plan(commitment with { AttackCapacityGrants = null }).Status);
+        Assert.Equal("creature-attack-capacity-unresolved", Plan(commitment with
+        { AttackCapacityGrants = [total with { Count = 10 }, specialized.AdvancementAttackCapacity!.Single(g => g.Cumulative)] }).Status);
+        authority.Basis = basis with { CreatureStateRevision = 9 };
+        Assert.Equal("creature-attack-capacity-unresolved", Plan(commitment).Status);
+        authority.Basis = basis with { Creature = early };
+        Assert.Equal("creature-attack-capacity-unresolved", Plan(commitment).Status);
+        var ordinary = Plan(commitment with { AttackCapacityGrants = null });
+        Assert.Equal("resolved", ordinary.Status);
+        Assert.Equal(1, Assert.Single(ordinary.Activity!.AttackSequences).Remaining);
+        authority.Basis = basis;
+        authority.Required = false;
+        Assert.Equal("unauthorized", Plan(commitment).Status);
+        authority.Required = true;
+        authority.Atomic = false;
+        Assert.Equal("owner-transaction-unavailable", Plan(commitment).Status);
+        authority.Atomic = true;
+        var result = Plan(commitment);
+        Assert.Equal("resolved", result.Status);
+        Assert.Equal(Assert.Single(basis.ReadRevisions), Assert.Single(result.AttackCapacityReadRevisions!));
+        Assert.False(result.Activity!.PrimaryActionAvailable);
+        Assert.True(result.Activity.Budget.BonusActionAvailable);
+        Assert.Equal(3, Assert.Single(result.Activity.AttackSequences).InitialCapacity);
+        // Ordinary and explicitly cumulative peer grants use the same
+        // existing highest-plus-additional calculation, not a new formula.
+        var withPeer = Plan(commitment with
+        { AttackCapacityGrants = specialized.AdvancementAttackCapacity!.Append(new("verified-peer", 3)).ToArray() });
+        Assert.Equal(4, Assert.Single(withPeer.Activity!.AttackSequences).Remaining);
+        var spent = result.Activity;
+        for (int i = 0; i < 3; i++)
+        {
+            var attack = new NativeCombatActivityCommand("strike-" + i, spent.Revision, "encounter", actor,
+                "turn", "bite", NativeCombatActivityKind.IndividualAttack, NativeCombatPayment.AttackSlot,
+                AttackSequenceId: commitment.EventId);
+            var step = NativeCombatActivityResolution.Plan(spent, attack, authority);
+            Assert.Equal("resolved", step.Status);
+            spent = step.State!;
+        }
+        Assert.Equal(0, Assert.Single(spent.AttackSequences).Remaining);
+        Assert.Equal("unavailable", NativeCombatActivityResolution.Plan(spent, new("fourth-strike", spent.Revision,
+            "encounter", actor, "turn", "bite", NativeCombatActivityKind.IndividualAttack,
+            NativeCombatPayment.AttackSlot, AttackSequenceId: commitment.EventId), authority).Status);
+        Assert.True(spent.Budget.BonusActionAvailable);
+        Assert.True(activity.PrimaryActionAvailable);
+        Assert.Empty(activity.AttackSequences);
+    }
 
     private sealed class ElectiveOwner(NativeCreatureElectiveEvidence evidence) : INativeCreatureElectiveReceivingAuthority
     {

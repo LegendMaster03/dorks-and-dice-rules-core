@@ -96,7 +96,8 @@ public interface INativeGrantedReactionActivityAuthority : INativeCombatActivity
 
 public sealed record NativeCombatActivityPlan(string Status,
     NativeCombatActivityState? State = null, string? Reason = null,
-    NativeOffensiveAttackGrant? OffensiveAttack = null, string? ConsumedGrantedReactionId = null);
+    NativeOffensiveAttackGrant? OffensiveAttack = null, string? ConsumedGrantedReactionId = null,
+    IReadOnlyList<NativeCombatExecutionRevision>? AttackCapacityReadRevisions = null);
 
 /// <summary>Bounded resource settlement for verified activities. Does not
 /// generate permissions, order initiative, resolve effects, or decide refunds.</summary>
@@ -225,10 +226,15 @@ public static class NativeCombatActivityResolution
                 !granted.AuthorizesGrantedReaction(state, c)))
             return Fail("unauthorized", "The host did not verify the exact activity, current snapshot and applicable grant.");
 
+        var capacityEvidence = NativeCreatureAttackCapacity.Receive(state, c, authority);
+        if (capacityEvidence.Status != "resolved")
+            return Fail(capacityEvidence.Status, capacityEvidence.Reason ?? "Creature advancement attack capacity rejected.");
+
         NativeCombatActivityPlan Commit(NativeCombatActivityState next, NativeOffensiveAttackGrant? attack = null) =>
             new("resolved", next with { Revision = state.Revision + 1,
                 AttackSequences = Array.AsReadOnly(next.AttackSequences.ToArray()) }, OffensiveAttack: attack,
-                ConsumedGrantedReactionId: c.GrantedReactionId);
+                ConsumedGrantedReactionId: c.GrantedReactionId,
+                AttackCapacityReadRevisions: capacityEvidence.Revisions);
 
         // Expiration is an explicit verified logical boundary receipt, including
         // the original deadline of a delayed turn. It spends no action.

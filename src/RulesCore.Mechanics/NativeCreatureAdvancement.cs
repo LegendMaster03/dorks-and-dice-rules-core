@@ -85,7 +85,8 @@ internal sealed record NativeCreatureAdvancementRow(int Milestone,
     IReadOnlyDictionary<string, int>? DerivedAbilityScores = null,
     IReadOnlyList<string>? SkillProficiencies = null,
     IReadOnlyDictionary<string, int>? SkillModifiers = null,
-    IReadOnlyDictionary<string, int>? CompetencyRanks = null);
+    IReadOnlyDictionary<string, int>? CompetencyRanks = null,
+    IReadOnlyList<NativeCreatureAttackCapacityContribution>? AttackCapacity = null);
 public enum NativeCreatureAdvancementReferencePoint { Definition, EstablishedFoundation, EffectiveProjection }
 internal sealed record NativeCreatureAdvancementEligibility(
     NativeCreatureAdvancementReferencePoint? ReferencePoint, NativeCompanionEligibility Predicate);
@@ -174,7 +175,8 @@ internal static class NativeCreatureAdvancement
                 row => ValidTraining(catalog, row) && AbilityMap(row.AbilityAdditions, -1000) &&
                     AbilityMap(row.AbilityMinimums, 0) && AbilityMap(row.DerivedAbilityScores, 0) &&
                     NativeCreatureFoundation.ValidDefense(row.DefenseContributions) &&
-                    row.AdditionalHitPoints is >= 0 and <= 1000000) ||
+                    row.AdditionalHitPoints is >= 0 and <= 1000000 &&
+                    NativeCreatureAttackCapacity.Valid(row.AttackCapacity)) ||
             result.Progression is not { Count: > 0 and <= 1000 } rows ||
             rows.Any(r => r is null || r.Milestone is < 1 or > 1000 ||
                 !AbilityMap(r.AbilityAdditions, -1000) || !AbilityMap(r.AbilityMinimums, 0) ||
@@ -182,6 +184,7 @@ internal static class NativeCreatureAdvancement
                 !ValidTraining(catalog, r) ||
                 r.AdditionalHitPoints is < -1000000 or > 1000000 || !Dice(r.AdditionalHitDice) ||
                 !NativeCreatureCapabilities.ValidRules(r.CapabilityRules) || !ValidResources(r.Resources) ||
+                !NativeCreatureAttackCapacity.Valid(r.AttackCapacity) ||
                 r.Foundation is { } f && (!Dice(f.HitDice) || !AbilityMap(f.AbilityScores, 0) ||
                     f.BaseAttackBonus is < 0 or > 1000000 || f.ProficiencyBonus is < 0 or > 1000000 ||
                     !NativeCreatureFoundation.ValidDefense(f.DefenseContributions) ||
@@ -375,6 +378,7 @@ internal static class NativeCreatureAdvancement
         var proficiencies = new List<NativeCharacterSkillProficiencyGrant>();
         var modifiers = new List<NativeCharacterSkillModifierGrant>();
         var competencies = new List<NativeCompetencyTrainingGrant>();
+        var attackCapacity = new List<NativeCombatAttackCapacityGrant>();
         // An advancement definition is nonrepeatable for one creature. Equivalent
         // earned peer bindings share its contribution and retain source provenance.
         // Different selected rows for that same benefit need an authored rule.
@@ -392,6 +396,8 @@ internal static class NativeCreatureAdvancement
                 choice.Contribution, [choice.BindingOccurrenceId]));
         foreach (var (id, key, row, provenance) in contributions)
         {
+            attackCapacity.AddRange((row.AttackCapacity ?? []).Select(g =>
+                new NativeCombatAttackCapacityGrant(Key(NativeCreatureAttackCapacity.GrantPrefix, key, g.Id), g.Count, g.Cumulative)));
             capabilityRules.AddRange((row.CapabilityRules ?? []).Select(rule =>
                 new NativeCreatureCapabilityContribution(rule, provenance)));
             if (row.Foundation is { } f)
@@ -441,6 +447,11 @@ internal static class NativeCreatureAdvancement
             layers.Concat(recipientLayers ?? []).ToArray(), foundation, capabilityRules);
         if (effective.Status != "partial")
             return Fail("Effective advancement or foundation composition unresolved.");
+        if (NativeCombatActivityResolution.ResolveAttackCapacity(attackCapacity).Status != "resolved")
+            return Fail("Advancement attack capacity contributions unresolved.");
+        // This coverage is of advancement grants only. It does not imply
+        // conversion of a source creature's Multiattack or any other activity.
+        effective = effective with { AdvancementAttackCapacity = attackCapacity.AsReadOnly() };
         // A parked balance must not coexist with a newly active pool of
         // the same identity. Reconciliation is an explicit owner operation.
         var suspendedBalances = sources.Select(s => s.Suspension).OfType<NativeCreatureAdvancementSuspension>().ToArray();

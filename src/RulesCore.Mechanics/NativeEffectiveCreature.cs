@@ -234,7 +234,9 @@ public sealed record NativeEffectiveCreatureProjection(string RulesetId, string 
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     IReadOnlyList<NativeCreatureAttackConditionRider>? AttackConditionRiders = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    IReadOnlyList<NativeCreatureRegenerationProfile>? Regeneration = null);
+    IReadOnlyList<NativeCreatureRegenerationProfile>? Regeneration = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<NativeCombatAttackCapacityGrant>? AdvancementAttackCapacity = null);
 
 internal static class NativeEffectiveCreature
 {
