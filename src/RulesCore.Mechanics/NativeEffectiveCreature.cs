@@ -241,7 +241,9 @@ public sealed record NativeEffectiveCreatureProjection(string RulesetId, string 
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     IReadOnlyList<NativeCreaturePassiveMovementContribution>? PassiveMovementTraits = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    IReadOnlyList<NativeCreaturePassiveLightContribution>? PassiveLightTraits = null);
+    IReadOnlyList<NativeCreaturePassiveLightContribution>? PassiveLightTraits = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<NativeCreaturePassiveDefenseContribution>? PassiveDefenseTraits = null);
 
 internal static class NativeEffectiveCreature
 {
@@ -298,6 +300,7 @@ internal static class NativeEffectiveCreature
         var sourceKeys = new List<string>();
         IReadOnlyList<NativeCreaturePassiveMovementContribution>? passiveMovement = null;
         IReadOnlyList<NativeCreaturePassiveLightContribution>? passiveLight = null;
+        IReadOnlyList<NativeCreaturePassiveDefenseContribution>? passiveDefense = null;
         void Issue(string code, string path, string message) => issues.Add(new(code, path, message));
         void Unknown(string key, string message)
         {
@@ -316,6 +319,7 @@ internal static class NativeEffectiveCreature
             SavingThrowBases: saveBases.Count == 0 ? null : saveBases.ToFrozenDictionary(StringComparer.Ordinal),
             PassiveMovementTraits: status == "partial" ? passiveMovement : null,
             PassiveLightTraits: status == "partial" ? passiveLight : null,
+            PassiveDefenseTraits: status == "partial" ? passiveDefense : null,
             DamageDefenses: innate?.DamageDefenses is { } defenses && NativeCreatureDamageDefenses.Valid(defenses)
                 ? Array.AsReadOnly(defenses.ToArray()) : null);
         if (!Id(request.DefinitionId) || !Id(request.OccurrenceId) ||
@@ -380,7 +384,7 @@ internal static class NativeEffectiveCreature
         // Only the native definition, never the occurrence request, can supply
         // inherent trait declarations. Compose before existing advancement gates.
         if (!NativeCreaturePassiveTraits.TryCompose(catalog, request.DefinitionId,
-                request.OccurrenceId, innate, out var withTraits, out passiveMovement, out passiveLight))
+                request.OccurrenceId, innate, out var withTraits, out passiveMovement, out passiveLight, out passiveDefense))
         {
             Issue("creature-passive-trait-unresolved", request.DefinitionId,
                 "Unknown, conflicting or unsupported inherent passive trait declaration.");

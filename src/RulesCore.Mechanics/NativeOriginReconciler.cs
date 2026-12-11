@@ -582,39 +582,23 @@ internal sealed class NativeOriginReconciler(NativeCatalogSnapshot catalog)
             !JsonElement.DeepEquals(resistance, effectiveResistance))
             return [];
 
-        if (resistance.TryGetProperty("percent", out var percent))
-        {
-            if (percent.ValueKind != JsonValueKind.Number ||
-                !percent.TryGetInt32(out var amount) || amount is <= 0 or > 100)
-                return [];
-            if (resistance.TryGetProperty("damageType", out var damageType) &&
-                damageType.ValueKind == JsonValueKind.String &&
-                !string.IsNullOrWhiteSpace(damageType.GetString()))
-                return [damageType.GetString()!];
-            if (resistance.TryGetProperty("damageTypeFrom", out var sourceField) &&
-                sourceField.ValueKind == JsonValueKind.String &&
-                selected.Grant.Parameters?.TryGetValue("damageType", out var bound) == true &&
-                bound.ValueKind == JsonValueKind.String &&
-                !string.IsNullOrWhiteSpace(bound.GetString()) &&
-                authored.TryGetProperty("originBindings", out var bindings) &&
-                bindings.ValueKind == JsonValueKind.Object &&
-                bindings.TryGetProperty("damageType", out var binding) &&
-                binding.ValueKind == JsonValueKind.Object &&
-                JsonString(binding, "lookup") is "leaf" or "nearest" &&
-                JsonString(binding, "sourceField") == "damageType")
-                return [bound.GetString()!];
-            return [];
-        }
-
-        // This older native record shape is a typed damage map, not an
-        // percentage object. Ignore partially specified or mixed value maps.
-        var entries = resistance.EnumerateObject().ToArray();
-        if (entries.Length == 0 || entries.Any(p =>
-            string.IsNullOrWhiteSpace(p.Name) ||
-            p.Value.ValueKind != JsonValueKind.Number ||
-            !p.Value.TryGetInt32(out var amount) || amount is <= 0 or > 100))
-            return [];
-        return entries.Select(p => p.Name).ToArray();
+        // Origin owns the verified lineage binding. The component reader
+        // receives only its resolved type, never a caller-provided guess.
+        string? boundType = null;
+        if (resistance.TryGetProperty("damageTypeFrom", out var sourceField) &&
+            sourceField.ValueKind == JsonValueKind.String &&
+            selected.Grant.Parameters?.TryGetValue("damageType", out var bound) == true &&
+            bound.ValueKind == JsonValueKind.String &&
+            !string.IsNullOrWhiteSpace(bound.GetString()) &&
+            authored.TryGetProperty("originBindings", out var bindings) &&
+            bindings.ValueKind == JsonValueKind.Object &&
+            bindings.TryGetProperty("damageType", out var binding) &&
+            binding.ValueKind == JsonValueKind.Object &&
+            JsonString(binding, "lookup") is "leaf" or "nearest" &&
+            JsonString(binding, "sourceField") == "damageType")
+            boundType = bound.GetString();
+        return NativePassiveResistanceTrait.TryRead(resistance, boundType, out var components)
+            ? components.Select(c => c.DamageTypeId).ToArray() : [];
     }
 
     private static (string, string) OrderedPair(string a, string b) =>

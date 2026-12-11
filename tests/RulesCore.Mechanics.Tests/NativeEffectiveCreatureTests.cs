@@ -470,7 +470,7 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
 
     // The creature is deliberately a fixture, not a new ruling about an SRD
     // creature. Its trait definition is the actual native Dragonborn gene.
-    private NativeCatalogSnapshot PassiveTraitCatalog(string grants, int? climb = null, bool alterLightRule = false)
+    private NativeCatalogSnapshot PassiveTraitCatalog(string grants, int? climb = null, bool alterLightRule = false, bool completeDefenses = true)
     {
         var native = Path.Combine(root, "first-party-001", "native");
         DirectoryInfo? source = new(AppContext.BaseDirectory);
@@ -478,7 +478,7 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         while (source is not null && !Directory.Exists(Path.Combine(source.FullName, relative)))
             source = source.Parent;
         if (source is null) throw new InvalidOperationException("Canonical movement traits unavailable.");
-        foreach (var name in new[] { "natural-climber", "sand-burrower", "draconic-wings", "low-light-vision", "stonebound-tremorsense" })
+        foreach (var name in new[] { "natural-climber", "sand-burrower", "draconic-wings", "low-light-vision", "stonebound-tremorsense", "poison-resilience", "damage-type-resistance", "born-of-flame", "cloudy-escape" })
             File.Copy(Path.Combine(source.FullName, relative, "trait." + name + ".json"),
                 Path.Combine(native, "trait." + name + ".json"), overwrite: true);
         var lightRule = File.ReadAllText(Path.Combine(source.FullName,
@@ -497,7 +497,10 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
                 {
                     movementSpeeds = speeds,
                     senses = new Dictionary<string, int> { ["sense.darkvision"] = 60 },
-                    abilityScores = new Dictionary<string, int> { ["strength"] = 12 },
+                    abilityScores = new Dictionary<string, int> { ["strength"] = 12, ["constitution"] = 12 },
+                    hitDice = new[] { new { poolId = "innate", sourceId = "monster.passive-trait-fixture", faces = 8, baseHitPointGains = new[] { 4, 5 } } },
+                    resources = Array.Empty<NativeResource>(),
+                    damageDefenses = completeDefenses ? Array.Empty<NativeCreatureDamageDefense>() : null,
                     passiveTraitGrants = document.RootElement
                 }}
             }));
@@ -659,6 +662,95 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
             request with { Fingerprint = conditional.Fingerprint });
         Assert.Equal("invalid", unresolved.Status);
         Assert.Null(unresolved.PassiveLightTraits);
+    }
+
+    [Fact]
+    public void CanonicalPoisonResilienceRetainsCompoundEvidenceAndReceivesActualGroupedDamage()
+    {
+        var pinned = PassiveTraitCatalog("""
+            [{"id":"first","traitId":"trait.poison-resilience"},
+             {"id":"second","traitId":"trait.poison-resilience"},
+             {"id":"climb","traitId":"trait.natural-climber"}]
+            """);
+        var receiver = new NativeCreatureProjector(pinned);
+        var request = new NativeEffectiveCreatureRequest(pinned.RulesetId, pinned.Fingerprint,
+            "monster.passive-trait-fixture", "individual-a", []);
+        var effective = receiver.ProjectEffective(request);
+        Assert.Equal("partial", effective.Status);
+        var defense = Assert.Single(effective.DamageDefenses!);
+        Assert.Equal("trait.poison-resilience", defense.Id);
+        Assert.Equal("poison", defense.DamageTypeId);
+        Assert.Equal("resistance", defense.Kind);
+        Assert.Equal(50, defense.Amount);
+        Assert.Equal(2, effective.PassiveDefenseTraits!.Count);
+        Assert.True(pinned.TryGetById("trait.poison-resilience", out var canonical));
+        Assert.All(effective.PassiveDefenseTraits, grant =>
+        {
+            Assert.Equal(defense.Id, grant.DamageDefenseId);
+            Assert.Equal(request.OccurrenceId, grant.RecipientOccurrenceId);
+            Assert.Equal(request.DefinitionId, grant.SourceDefinitionId);
+            Assert.Equal(new[] { "poison-effects" }, grant.SavingThrowAdvantageAgainst);
+            Assert.True(System.Text.Json.JsonElement.DeepEquals(
+                canonical!.Definition.GetProperty("trait"), grant.CompleteEffect));
+        });
+        Assert.Equal(15, effective.Values["movement.climb"].Value);
+        Assert.Equal(60, effective.Senses!["sense.darkvision"]);
+        Assert.Equal(11, effective.Values["hit-points.maximum"].Value);
+        var health = new NativeHealthState(request.OccurrenceId, 3, 11, 10, new("temp", 2), false, false,
+            effective.HitDice.Select(d => new NativeHitDiePool(d, 0)).ToArray());
+        var scope = new NativeCreatureDamageTargetScope(FoundationScope(request));
+        var individual = new NativeCompanionIndividualEvidence(request, scope.Individual.StateRevision, health, []);
+        var owner = new CreatureDamageOwner(new(scope, individual));
+        var damage = new NativeVerifiedDamageRequest("encounter", "damage", "source", request.OccurrenceId,
+            health.OwnerId, health.Revision, pinned.RulesetId, pinned.Fingerprint, NativeDamageOriginKind.Other, 10,
+            DamageGroups: [new("poison", [8]), new("fire", [2])], CreatureDefenseTarget: scope);
+        NativeVerifiedDamagePlan Plan(NativeVerifiedDamageRequest r) =>
+            NativeVerifiedCombatDamage.Plan(pinned, health, r, owner);
+        var plan = Plan(damage);
+        Assert.Equal("resolved", plan.Status);
+        Assert.Equal(6, plan.Mitigation!.FinalDamage);
+        Assert.Equal(50, Assert.Single(plan.GroupedMitigation!.Groups!, g => g.DamageTypeId == "poison").EffectivePercentage);
+        Assert.Equal(6, plan.Health!.State!.CurrentHitPoints);
+        Assert.Null(plan.Health.State.TemporaryHitPoints);
+        Assert.All(plan.Health.State.HitDice, d => Assert.Equal(0, d.Remaining));
+        Assert.Equal(10, health.CurrentHitPoints);
+        Assert.Equal("stale-revision", Plan(damage with
+        {
+            CreatureDefenseTarget = new(scope.Individual with { StateRevision = scope.Individual.StateRevision + 1 })
+        }).Status);
+        Assert.Equal("creature-defense-target-required", Plan(damage with { CreatureDefenseTarget = null }).Status);
+        owner.Allow = false;
+        Assert.Equal("unauthorized", Plan(damage).Status);
+    }
+
+    [Fact]
+    public void KnownResistanceDoesNotEstablishCompleteDefenseCoverage()
+    {
+        var pinned = PassiveTraitCatalog("""[{"id":"poison","traitId":"trait.poison-resilience"}]""",
+            completeDefenses: false);
+        var request = new NativeEffectiveCreatureRequest(pinned.RulesetId, pinned.Fingerprint,
+            "monster.passive-trait-fixture", "individual-a", []);
+        var effective = new NativeCreatureProjector(pinned).ProjectEffective(request);
+        Assert.Equal("partial", effective.Status);
+        Assert.Single(effective.DamageDefenses!);
+        Assert.DoesNotContain(NativeCreatureCapabilityKind.DamageDefense, effective.CapabilityFacts!.CompleteCategories);
+        Assert.Null(NativeCreatureCapabilities.Matches(effective.CapabilityFacts,
+            new(NativeCreatureCapabilityKind.DamageDefense, "unknown-defense", NativeCreatureCapabilityRequirement.Absent)));
+    }
+
+    [Theory]
+    [InlineData("trait.damage-type-resistance")]
+    [InlineData("trait.born-of-flame")]
+    [InlineData("trait.cloudy-escape")]
+    public void UnboundLevelGatedOrConditionalResistanceIsNotAnUnconditionalCreatureDefense(string id)
+    {
+        var grants = System.Text.Json.JsonSerializer.Serialize(new[] { new { id = "resistance", traitId = id } });
+        var pinned = PassiveTraitCatalog(grants);
+        var effective = new NativeCreatureProjector(pinned).ProjectEffective(new(
+            pinned.RulesetId, pinned.Fingerprint, "monster.passive-trait-fixture", "individual-a", []));
+        Assert.Equal("invalid", effective.Status);
+        Assert.Null(effective.PassiveDefenseTraits);
+        Assert.Contains(effective.Issues, issue => issue.Code == "creature-passive-trait-unresolved");
     }
 
     private NativeEffectiveCreatureRequest Request(string occurrence = "runner-a",

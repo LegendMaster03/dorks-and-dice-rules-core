@@ -16,11 +16,13 @@ internal static class NativeCreaturePassiveTraits
         string definitionId, string occurrenceId, NativeCreatureInnateProfile innate,
         [NotNullWhen(true)] out NativeCreatureInnateProfile? composed,
         out IReadOnlyList<NativeCreaturePassiveMovementContribution>? movementContributions,
-        out IReadOnlyList<NativeCreaturePassiveLightContribution>? lightContributions)
+        out IReadOnlyList<NativeCreaturePassiveLightContribution>? lightContributions,
+        out IReadOnlyList<NativeCreaturePassiveDefenseContribution>? defenseContributions)
     {
         composed = null;
         movementContributions = null;
         lightContributions = null;
+        defenseContributions = null;
         if (innate.PassiveTraitGrants is not { Count: > 0 } grants)
         {
             composed = innate;
@@ -32,6 +34,10 @@ internal static class NativeCreaturePassiveTraits
             new Dictionary<string, int>(innate.MovementSpeeds, StringComparer.Ordinal);
         var movements = new List<NativeCreaturePassiveMovementContribution>();
         var lights = new List<NativeCreaturePassiveLightContribution>();
+        var defenses = new List<NativeCreaturePassiveDefenseContribution>();
+        var typedDefenses = (innate.DamageDefenses ?? []).ToList();
+        if (innate.DamageDefenses is not null && !NativeCreatureDamageDefenses.Valid(innate.DamageDefenses))
+            return false;
         foreach (var grant in grants)
         {
             if (grant is null || string.IsNullOrWhiteSpace(grant.Id) ||
@@ -63,11 +69,28 @@ internal static class NativeCreaturePassiveTraits
                     NativePassiveLightTrait.RuleId, light.ActualLightLevel,
                     light.PerceivedLightLevel, effect.Clone()));
             }
+            else if (NativePassiveResistanceTrait.TryReadPoisonResilience(effect, out var resistance, out var against))
+            {
+                // A single nonrepeatable canonical effect receives one stable
+                // typed defense identity. All independent occurrences survive.
+                var id = grant.TraitId;
+                var typed = new NativeCreatureDamageDefense(id, resistance.DamageTypeId,
+                    "resistance", resistance.Percent);
+                var existing = typedDefenses.SingleOrDefault(d => d.Id == id);
+                if (existing is not null && (existing != typed ||
+                    !defenses.Any(d => d.DamageDefenseId == id)))
+                    return false;
+                if (existing is null) typedDefenses.Add(typed);
+                defenses.Add(new(grant.Id, grant.TraitId, definitionId, occurrenceId,
+                    id, resistance.DamageTypeId, resistance.Percent, against, effect.Clone()));
+            }
             else return false;
         }
         composed = movements.Count == 0 ? innate : innate with { MovementSpeeds = speeds };
+        if (defenses.Count != 0) composed = composed with { DamageDefenses = typedDefenses.AsReadOnly() };
         movementContributions = movements.Count == 0 ? null : movements.AsReadOnly();
         lightContributions = lights.Count == 0 ? null : lights.AsReadOnly();
+        defenseContributions = defenses.Count == 0 ? null : defenses.AsReadOnly();
         return true;
     }
 }

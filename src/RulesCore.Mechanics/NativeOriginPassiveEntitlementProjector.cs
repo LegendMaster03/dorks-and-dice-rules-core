@@ -225,9 +225,7 @@ public static class NativeOriginPassiveEntitlementProjector
         advantage = null;
         if (value.ValueKind != JsonValueKind.Object) return false;
         var properties = value.EnumerateObject().Select(x => x.Name).ToArray();
-        if (properties.Length == 1 && properties[0] == "advantageAgainst" &&
-            value.TryGetProperty("advantageAgainst", out var against) &&
-            TryStrings(against, out var effects))
+        if (NativePassiveResistanceTrait.TryReadSaveAdvantageAgainst(value, out var effects))
         {
             advantage = new(effects, [], null);
             return true;
