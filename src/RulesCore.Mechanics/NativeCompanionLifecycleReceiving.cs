@@ -1241,11 +1241,25 @@ public static class NativeCompanionLifecycleReceiving
             // A retained class-based advancement may progress even when
             // this level contains no new recipient feature acquisition.
         }
-        else if (!newIds.IsProperSubsetOf(oldIds) || r.NewBalances is not null || r.OtherNewBalances is not null ||
-            loss.ReleaseRelationshipIds is null || loss.IndividualLosses is null ||
-            loss.ReleaseRelationshipIds.Any(id => !Id(id)) ||
-            loss.ReleaseRelationshipIds.Distinct(StringComparer.Ordinal).Count() != loss.ReleaseRelationshipIds.Count)
-            return Fail("invalid-input", "An acquisition-loss procedure must identify a pure removal and explicit dispositions.");
+        else
+        {
+            // A real downward class milestone can remove applicable creature
+            // development without removing any earned feature occurrence.
+            // Accept only pure loss: no new tracks, higher levels or newly
+            // earned acquisitions in this operation.
+            bool SameTrack(NativeVerifiedRecipientAcquisitionProjection a, NativeVerifiedRecipientAcquisitionProjection b) =>
+                a.ClassId == b.ClassId && a.ClassOccurrenceId == b.ClassOccurrenceId && a.NonClass == b.NonClass;
+            bool lower = r.PriorAcquisitions.Any(old =>
+                !state.Acquisitions.Any(next => SameTrack(old, next) && next.ClassLevel >= old.ClassLevel));
+            if (!newIds.IsSubsetOf(oldIds) || !newIds.IsProperSubsetOf(oldIds) && !lower ||
+                state.Acquisitions.Any(next => !r.PriorAcquisitions.Any(old =>
+                    SameTrack(old, next) && old.ClassLevel >= next.ClassLevel)) ||
+                r.NewBalances is not null || r.OtherNewBalances is not null ||
+                loss.ReleaseRelationshipIds is null || loss.IndividualLosses is null ||
+                loss.ReleaseRelationshipIds.Any(id => !Id(id)) ||
+                loss.ReleaseRelationshipIds.Distinct(StringComparer.Ordinal).Count() != loss.ReleaseRelationshipIds.Count)
+                return Fail("invalid-input", "A loss procedure must identify a pure removal or downward milestone and explicit dispositions.");
+        }
         var target = state.Relationships.Maintained.SingleOrDefault(rel => rel.CreatureOccurrenceId == r.Individual.OccurrenceId);
         if (target is null || !RosterMatches(state, target.RelationshipId, r.Individual, r.OtherIndividualRevisions))
             return Fail("incomplete-roster-evidence", "Advancement requires complete maintained roster and exact individual revisions.");

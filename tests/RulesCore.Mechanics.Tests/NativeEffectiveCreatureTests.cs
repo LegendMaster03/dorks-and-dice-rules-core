@@ -794,6 +794,81 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         Assert.All(received.EntitlementHealth.HitDice.Where(p => p.Entitlement != pool), p => Assert.Equal(0, p.Remaining));
         Assert.Equal(2, Assert.Single(received.EntitlementResources!, r => r.Id == "resource.creature-advancement.elective-reserve").Current);
         Assert.Equal(1, Assert.Single(received.EntitlementResources!, r => r.Id == "resource.creature-advancement.roster").Current);
+
+        // A class-level loss with no lost feature occurrence may deactivate
+        // the already accepted elective, but must not erase or refill it.
+        const string reserveId = "resource.creature-advancement.elective-reserve";
+        const string intrinsicId = "resource.creature-advancement.roster";
+        var chosen = Assert.Single(received.NextAdvancements!);
+        var receipt = Assert.Single(chosen.Sources[0].ElectiveReceipts!);
+        var selectedHealth = received.EntitlementHealth!;
+        var selectedResources = received.EntitlementResources!;
+        var intrinsicPool = Assert.Single(selectedHealth.HitDice, p => p.Entitlement.SourceId == source.DefinitionId &&
+            p.Entitlement != pool);
+        var parked = new NativeCreatureInactiveElective(receipt.EventId,
+            [Assert.Single(selectedHealth.HitDice, p => p.Entitlement == pool)],
+            [Assert.Single(selectedResources, p => p.Id == reserveId)]);
+        var loweredTrack = track with { CharacterRevision = 6, ClassLevel = 1 };
+        var lowered = chosen with { Scope = chosen.Scope with { StateRevision = 9 },
+            Characters = [new(character, 6, [loweredTrack])],
+            Sources = [chosen.Sources[0] with { InactiveElectives = [parked] }] };
+        state = state with { CharacterRevision = 6, Acquisitions = [loweredTrack],
+            Individual = individual with { StateRevision = 8, Advancement = chosen,
+                Health = selectedHealth, Resources = selectedResources } };
+        var down = new NativeCompanionAdvancementReceivingRequest(catalog.RulesetId, catalog.Fingerprint,
+            "lower-without-feature-loss", 5, 6, 1, new(request.OccurrenceId, 8, selectedHealth.Revision),
+            [track], NextAdvancements: [lowered]);
+        var losses = new NativeCompanionAcquisitionLoss([], new Dictionary<string, NativeCompanionEntitlementLoss>
+        {
+            [request.OccurrenceId] = new(new(5, new Dictionary<string, int?>
+            { [intrinsicPool.Entitlement.OccurrenceId] = 0, [pool.OccurrenceId] = null }),
+                new Dictionary<string, int?> { [intrinsicId] = 1, [reserveId] = null })
+        });
+        NativeCompanionLifecycleReceivingPlan Change(NativeCompanionAdvancementReceivingRequest change,
+            NativeCompanionAcquisitionLoss? disposition = null)
+        {
+            var selector = new NativeCompanionOwnerScope(owner, character, catalog.RulesetId, catalog.Fingerprint,
+                change.ExpectedCharacterRevision, 1, change.Individual, change.EventId, disposition is null ?
+                NativeCompanionOwnerOperation.Advancement : NativeCompanionOwnerOperation.AcquisitionLoss);
+            authority.Loaded = new(selector, state, Advancement: change, Loss: disposition);
+            return NativeCompanionLifecycleReceiving.PlanOwnerLoaded(catalog, selector, authority);
+        }
+        Assert.Equal("entitlement-transition-unresolved", Change(down).Status);
+        Assert.Equal("retained-balance-required", Change(down with { NextAdvancements = [lowered with
+        { Sources = [lowered.Sources[0] with { InactiveElectives = [parked with
+        { Resources = [parked.Resources[0] with { Current = 3 }] }] }] }] }, losses).Status);
+        var reduced = Change(down, losses);
+        Assert.Equal("ready-for-owner-commit", reduced.Status);
+        Assert.Equal("inactive", Assert.Single(reduced.EffectiveCreature!.ElectiveOpportunities!).Status);
+        Assert.Equal(state.Relationships, reduced.Relationships);
+        Assert.Equal(5, reduced.EntitlementHealth!.CurrentHitPoints);
+        Assert.DoesNotContain(reduced.EntitlementResources!, p => p.Id == reserveId);
+        Assert.Equal(receipt, Assert.Single(Assert.Single(reduced.NextAdvancements!).Sources[0].ElectiveReceipts!));
+
+        var regainedTrack = track with { CharacterRevision = 7 };
+        var regained = lowered with { Scope = lowered.Scope with { StateRevision = 10 },
+            Characters = [new(character, 7, [regainedTrack])],
+            Sources = [lowered.Sources[0] with { InactiveElectives = null }] };
+        state = state with { CharacterRevision = 7, Acquisitions = [regainedTrack],
+            Individual = state.Individual with { StateRevision = 9, Advancement = lowered,
+                Health = reduced.EntitlementHealth, Resources = reduced.EntitlementResources! } };
+        var up = new NativeCompanionAdvancementReceivingRequest(catalog.RulesetId, catalog.Fingerprint,
+            "regain-without-new-feature", 6, 7, 1, new(request.OccurrenceId, 9, reduced.EntitlementHealth.Revision),
+            [loweredTrack], NextAdvancements: [regained], IncreasedHitDice: new Dictionary<string, IReadOnlyDictionary<string, int>>
+            { [request.OccurrenceId] = new Dictionary<string, int> { [intrinsicPool.Entitlement.OccurrenceId] = 0 } });
+        Assert.Equal("invalid-input", Change(up, new([], new Dictionary<string, NativeCompanionEntitlementLoss>())).Status);
+        Assert.Equal("retained-balance-required", Change(up).Status);
+        var restored = Change(up with { NewBalances = new(new Dictionary<string, int>
+        { [pool.OccurrenceId] = 1 }, new Dictionary<string, int> { [reserveId] = 2 }) });
+        Assert.Equal("ready-for-owner-commit", restored.Status);
+        Assert.Equal("selected", Assert.Single(restored.EffectiveCreature!.ElectiveOpportunities!).Status);
+        Assert.Equal(1, Assert.Single(restored.EntitlementHealth!.HitDice, p => p.Entitlement == pool).Remaining);
+        Assert.Equal(0, Assert.Single(restored.EntitlementHealth.HitDice, p =>
+            p.Entitlement.OccurrenceId == intrinsicPool.Entitlement.OccurrenceId).Remaining);
+        Assert.Equal(2, Assert.Single(restored.EntitlementResources!, p => p.Id == reserveId).Current);
+        Assert.Equal(1, Assert.Single(restored.EntitlementResources!, p => p.Id == intrinsicId).Current);
+        Assert.Equal(receipt, Assert.Single(Assert.Single(restored.NextAdvancements!).Sources[0].ElectiveReceipts!));
+        Assert.Equal(5, restored.EntitlementHealth.CurrentHitPoints);
     }
 
     [Fact]
