@@ -259,6 +259,84 @@ public sealed class NativeOriginResistanceOverlapTests
             .GetProperty("damageType").GetProperty("lookup").GetString());
     }
 
+    private sealed class ConfiguredDamageOwner(NativePersonalTraitDamageEvidence evidence)
+        : INativePersonalTraitDamageAuthority
+    {
+        public NativePersonalTraitDamageEvidence Current { get; set; } = evidence;
+        public bool RequiresPersonalTraitDamage(NativeCatalogSnapshot catalog, NativeHealthState health,
+            NativeVerifiedDamageRequest request) => true;
+        public NativePersonalTraitDamageEvidence? LoadPersonalTraitDamage(NativeCatalogSnapshot catalog,
+            NativeHealthState health, NativeVerifiedDamageRequest request) => Current;
+        public bool Authorizes(NativeCatalogSnapshot catalog, NativeHealthState health,
+            NativeVerifiedDamageRequest request) => true;
+        public bool Authorizes(NativeCatalogSnapshot catalog, NativeVerifiedCombatAttackRequest request) => true;
+        public bool Authorizes(NativeHealthState health, NativeHealthCommand command) => true;
+        public bool AuthorizesGroupedDamage(NativeCatalogSnapshot catalog, NativeHealthState health,
+            NativeVerifiedDamageRequest request, NativeGroupedCombatDamageResult mitigation,
+            NativeTypedCriticalResult? critical) => true;
+    }
+
+    [Theory]
+    [InlineData("ancestry.dragonborn.red", "fire", "cold")]
+    [InlineData("ancestry.dragonborn.white", "cold", "fire")]
+    public void VerifiedDirectLineageResistanceReceivesActualGroupedDamage(string ancestry,
+        string type, string otherType)
+    {
+        var catalog = Catalog();
+        var origin = new NativeOriginConstructionEngine(catalog).Evaluate(
+            new(new NativeOriginProposal("direct-" + ancestry, NativeOriginIntent.Direct,
+                new("rule.creature-origination", "biological"), [], [], [], SelectedAncestryId: ancestry),
+                AutoManifestDirectDefaults: true));
+        Assert.Equal(NativeOriginConstructionStatus.Authorized, origin.Status);
+        var selected = Assert.Single(origin.Profile!.Current.InherentGrants,
+            g => g.Identity.MechanicalDefinitionId == "trait.damage-type-resistance");
+        var configured = new NativePersonalConfiguredResistanceEvidence(origin, [selected.Id]);
+        Assert.True(NativeConfiguredResistanceTrait.TryReadDirect(catalog, configured, out var bound));
+        Assert.Equal(type, Assert.Single(bound).DamageTypeId);
+
+        var character = Guid.NewGuid();
+        var id = character.ToString("D");
+        var projection = new NativeCharacterProjection(1, catalog.RulesetId, catalog.Fingerprint,
+            "partial", new Dictionary<string, NativeNumeric>(), [], [], [], []);
+        var health = new NativeHealthState(id, 3, 11, 10, new("temp", 2), false, false, []);
+        var request = new NativeVerifiedDamageRequest("encounter", "configured-damage", "source", "actor",
+            id, 3, catalog.RulesetId, catalog.Fingerprint, NativeDamageOriginKind.Other, 10,
+            DamageGroups: [new(type, [8]), new(otherType, [2])]);
+        var dependency = new NativeCombatExecutionRevision("character", id, 7, 7);
+        var evidence = new NativePersonalTraitDamageEvidence(request, health, character, 7,
+            projection, [], [dependency], configured);
+        var owner = new ConfiguredDamageOwner(evidence);
+        NativeVerifiedDamagePlan Receive() => NativeVerifiedCombatDamage.Plan(catalog, health, request, owner);
+        var plan = Receive();
+        Assert.Equal("resolved", plan.Status);
+        Assert.Equal(6, plan.Mitigation!.FinalDamage);
+        Assert.Equal(6, plan.Health!.State!.CurrentHitPoints);
+        Assert.Equal(dependency, Assert.Single(plan.DefenseReadRevisions!));
+        owner.Current = evidence with { ConfiguredResistance = configured with { ApplicableGrantIds = [] } };
+        Assert.Equal(10, Receive().Mitigation!.FinalDamage);
+        owner.Current = evidence with { ConfiguredResistance = configured with { ApplicableGrantIds = ["unknown"] } };
+        Assert.Equal("personal-trait-defense-required", Receive().Status);
+
+        // Alter both the stored grant and the saved offer. Fresh native
+        // deconstruction must still reject the substituted damage type.
+        var wrong = JsonSerializer.SerializeToElement(otherType);
+        var configuration = origin.Profile.Current with {
+            InherentGrants = origin.Profile.Current.InherentGrants.Select(g => g.Id == selected.Id
+                ? g with { Parameters = new Dictionary<string, JsonElement> { ["damageType"] = wrong } } : g).ToArray()
+        };
+        var altered = origin with {
+            Profile = origin.Profile with { Current = configuration, Underlying = configuration },
+            EvaluatedProposal = origin.EvaluatedProposal with {
+                Candidates = origin.EvaluatedProposal.Candidates.Select(c => selected.SourceCandidateIds.Contains(c.Id)
+                    ? c with { OfferedParameters = new Dictionary<string, JsonElement> { ["damageType"] = wrong } } : c).ToArray()
+            }
+        };
+        owner.Current = evidence with { ConfiguredResistance = configured with { Origin = altered } };
+        Assert.Equal("personal-trait-defense-required", Receive().Status);
+        owner.Current = evidence with { ReadRevisions = [] };
+        Assert.Equal("personal-trait-defense-required", Receive().Status);
+    }
+
     [Fact]
     public void FireAndNecroticAreVariantsOfOneGeneNotAutomaticDualExpression()
     {

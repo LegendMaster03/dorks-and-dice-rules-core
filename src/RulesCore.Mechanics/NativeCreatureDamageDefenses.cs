@@ -36,7 +36,8 @@ public interface INativeCreatureDamageAuthority : INativeGroupedCombatDamageAuth
 public sealed record NativePersonalTraitDamageEvidence(NativeVerifiedDamageRequest Request,
     NativeHealthState Health, Guid CharacterId, long CharacterRevision,
     NativeCharacterProjection Projection, IReadOnlyList<string> ApplicableGrantIds,
-    IReadOnlyList<NativeCombatExecutionRevision> ReadRevisions);
+    IReadOnlyList<NativeCombatExecutionRevision> ReadRevisions,
+    NativePersonalConfiguredResistanceEvidence? ConfiguredResistance = null);
 
 /// <summary>Opt-in extension of the ordinary grouped damage owner, not another
 /// health or acquisition authority. The owner verifies the target mapping,
@@ -179,6 +180,14 @@ internal static class NativeCreatureDamageDefenses
             }
             else if (grant.Resistance is { } resistance)
                 defenses.Add(new(grant.TraitId, resistance.DamageTypeId, "resistance", resistance.Percent));
+        }
+        // For opted-in configured Origin receiving the ordinary groups
+        // exclude these terms, just as they exclude acquired passive terms.
+        if (evidence.ConfiguredResistance is { } configured)
+        {
+            if (!NativeConfiguredResistanceTrait.TryReadDirect(catalog, configured, out var bound))
+                return Fail("Exact current authorized lineage and configured resistance required.");
+            defenses.AddRange(bound);
         }
         if (!Valid(defenses)) return Fail("Canonical applicable typed defense composition required.");
         return Compose(groups, defenses, evidence.ReadRevisions.ToArray());
