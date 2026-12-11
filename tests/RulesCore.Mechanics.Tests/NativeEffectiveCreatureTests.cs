@@ -1887,7 +1887,7 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         Assert.Equal(0, Assert.Single(read.Sources!).AppliedMilestone);
         Assert.Equal(1, Assert.Single(read.Sources!).RetainedMilestone);
         Assert.Equal(0, read.Creature!.Values["movement.walk"].Value);
-        Assert.Equal(1, read.Creature.Values["attack.base"].Value);
+        Assert.Equal(1, read.Creature.Values["combat.base-attack-bonus"].Value);
         Assert.Empty(read.Creature.NaturalAttackAccuracy);
         state = state with { Individual = individual with { StateRevision = next.Scope.StateRevision, Advancement = next,
             Health = suspended.EntitlementHealth, Resources = suspended.EntitlementResources! } };
