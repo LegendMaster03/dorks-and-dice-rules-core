@@ -192,7 +192,7 @@ internal static class NativeOriginBiologicalCombinationProjector
     {
         if (kind != NativeOriginCharacteristicKind.Trait ||
             !catalog.TryGetById(id, out var entity) || entity is null ||
-            entity.Category != "origin-trait" ||
+            !NativeTraitDefinitionCatalog.IsOriginTrait(entity) ||
             entity.Definition.ValueKind != JsonValueKind.Object ||
             !entity.Definition.TryGetProperty("trait", out var trait) ||
             trait.ValueKind != JsonValueKind.Object)

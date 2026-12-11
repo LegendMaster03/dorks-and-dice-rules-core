@@ -210,7 +210,7 @@ public static class NativeOriginAllocationPreview
                 component.GrantId);
         var unsupported = grants.Where(g => g.Identity.Kind == NativeOriginCharacteristicKind.Trait &&
                 g.Identity.MechanicalDefinitionId is { } id &&
-                catalog.TryGetById(id, out var entity) && entity?.Category == "origin-trait" &&
+                catalog.TryGetById(id, out var entity) && NativeTraitDefinitionCatalog.IsOriginTrait(entity) &&
                 entity.Definition.TryGetProperty("trait", out var canonical) &&
                 (!NativeOriginBiologicalTraitShape.IsRecognized(canonical) ||
                  creationScope && (g.EffectiveValue is not { } actual ||
@@ -404,7 +404,7 @@ public static class NativeOriginAllocationPreview
         if (grant.Identity.Kind != NativeOriginCharacteristicKind.Trait ||
             grant.Identity.MechanicalDefinitionId is not { } id ||
             !catalog.TryGetById(id, out var trait) || trait is null ||
-            trait.Category != "origin-trait" ||
+            !NativeTraitDefinitionCatalog.IsOriginTrait(trait) ||
             !trait.Definition.TryGetProperty("trait", out var definition) ||
             definition.ValueKind != JsonValueKind.Object)
             return null;

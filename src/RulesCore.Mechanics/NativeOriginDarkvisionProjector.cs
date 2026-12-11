@@ -114,7 +114,7 @@ public static class NativeOriginDarkvisionProjector
             if (id is not null)
                 catalog.TryGetById(id, out definition);
             var hasCanonicalDefinition = definition is not null &&
-                definition.Category == "origin-trait" &&
+                NativeTraitDefinitionCatalog.IsOriginTrait(definition) &&
                 definition.Definition.ValueKind == JsonValueKind.Object &&
                 definition.Definition.TryGetProperty("trait", out var trait) &&
                 trait.ValueKind == JsonValueKind.Object;
@@ -266,7 +266,7 @@ public static class NativeOriginDarkvisionProjector
     {
         sensitivity = null;
         if (!catalog.TryGetById(traitId, out var entity) ||
-            entity is null || entity.Category != "origin-trait" ||
+            entity is null || !NativeTraitDefinitionCatalog.IsOriginTrait(entity) ||
             !entity.Definition.TryGetProperty("trait", out var effect) ||
             effect.ValueKind != JsonValueKind.Object ||
             !effect.TryGetProperty("condition", out var condition) ||

@@ -56,7 +56,7 @@ public static class NativeOriginTremorsenseProjector
             if (id is not null)
                 catalog.TryGetById(id, out definition);
             var hasDefinition = definition is not null &&
-                definition.Category == "origin-trait" &&
+                NativeTraitDefinitionCatalog.IsOriginTrait(definition) &&
                 definition.Definition.TryGetProperty("trait", out var trait) &&
                 trait.ValueKind == JsonValueKind.Object;
             var hasEffectiveSense = IsTremorsense(grant.EffectiveValue);

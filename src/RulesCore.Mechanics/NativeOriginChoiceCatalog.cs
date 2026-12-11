@@ -38,7 +38,7 @@ public static class NativeOriginChoiceCatalog
         NativeOriginCandidate candidate, IReadOnlyList<NativeOriginChoiceSelection>? choices)
     {
         if (candidate.Identity.MechanicalDefinitionId is not { } id ||
-            !snapshot.TryGetById(id, out var entity) || entity?.Category != "origin-trait" ||
+            !snapshot.TryGetById(id, out var entity) || !NativeTraitDefinitionCatalog.IsOriginTrait(entity) ||
             !entity.Definition.TryGetProperty("trait", out var trait) ||
             trait.ValueKind != JsonValueKind.Object)
             return true; // Other inherited characteristics use their own validators.

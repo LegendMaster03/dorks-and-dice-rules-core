@@ -498,7 +498,7 @@ internal sealed class NativeOriginSynergyEvaluator(NativeCatalogSnapshot catalog
                 inputsJson.ValueKind != JsonValueKind.Array ||
                 inputsJson.GetArrayLength() is < 1 or > 16 ||
                 !catalog.TryGetById(resultTraitId, out var result) ||
-                result is null || result.Category != "origin-trait" ||
+                result is null || !NativeTraitDefinitionCatalog.IsOriginTrait(result) ||
                 !result.Definition.TryGetProperty("trait", out var effect) ||
                 effect.ValueKind != JsonValueKind.Object ||
                 // A display-only entry is not a mechanical entitlement. Apply

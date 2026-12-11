@@ -222,7 +222,7 @@ internal static class NativeOriginDependentBinder
         var id = grant.Identity.MechanicalDefinitionId;
         return id is not null &&
             catalog.TryGetById(id, out var entity) && entity is not null &&
-            entity.Category == "origin-trait" &&
+            NativeTraitDefinitionCatalog.IsOriginTrait(entity) &&
             entity.Definition.TryGetProperty("trait", out var trait) &&
             trait.TryGetProperty("originBindings", out var bindings) &&
             bindings.TryGetProperty(key, out var canonical) &&
@@ -233,7 +233,7 @@ internal static class NativeOriginDependentBinder
         string traitId, string value)
     {
         return catalog.TryGetById(traitId, out var entity) &&
-            entity is not null && entity.Category == "origin-trait" &&
+            entity is not null && NativeTraitDefinitionCatalog.IsOriginTrait(entity) &&
             entity.Definition.TryGetProperty("trait", out var trait) &&
             trait.TryGetProperty("abilityChoice", out var choice) &&
             choice.TryGetProperty("from", out var from) &&

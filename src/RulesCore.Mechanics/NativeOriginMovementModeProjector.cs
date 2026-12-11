@@ -64,7 +64,7 @@ public static class NativeOriginMovementModeProjector
                  payload.TryGetProperty("walkingSpeedFeet", out _));
             if (definitionId is null ||
                 !catalog.TryGetById(definitionId, out var definition) ||
-                definition?.Category != "origin-trait" ||
+                !NativeTraitDefinitionCatalog.IsOriginTrait(definition) ||
                 !definition.Definition.TryGetProperty("trait", out var canonical) ||
                 canonical.ValueKind != JsonValueKind.Object)
             {
@@ -147,7 +147,7 @@ public static class NativeOriginMovementModeProjector
             var definitionId = grant.Identity.MechanicalDefinitionId;
             var hasDefinition = definitionId is not null &&
                 catalog.TryGetById(definitionId, out var found) &&
-                found is not null && found.Category == "origin-trait" &&
+                found is not null && NativeTraitDefinitionCatalog.IsOriginTrait(found) &&
                 found.Definition.TryGetProperty("trait", out var authored) &&
                 authored.ValueKind == JsonValueKind.Object;
             if (!hasDefinition)

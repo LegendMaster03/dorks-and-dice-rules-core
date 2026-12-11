@@ -61,7 +61,7 @@ public static class NativeOriginSkillRankEntitlementProjector
         if (grant.Identity.MechanicalDefinitionId is not { } id ||
             grant.Identity.Occurrence.Source.Kind != NativeOriginSourceKind.Native ||
             !catalog.TryGetById(id, out var definition) || definition is null ||
-            definition.Category != "origin-trait" ||
+            !NativeTraitDefinitionCatalog.IsOriginTrait(definition) ||
             !catalog.TryGetById(grant.Identity.Occurrence.Source.Id, out var source) ||
             source is null || source.Category is not ("species" or "ancestry") ||
             !definition.Definition.TryGetProperty("trait", out var canonical) ||
