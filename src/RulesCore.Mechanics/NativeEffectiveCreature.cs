@@ -245,7 +245,9 @@ public sealed record NativeEffectiveCreatureProjection(string RulesetId, string 
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     IReadOnlyList<NativeCreaturePassiveDefenseContribution>? PassiveDefenseTraits = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    IReadOnlyList<NativeCreaturePassiveTypedDefenseContribution>? PassiveTypedDefenseTraits = null);
+    IReadOnlyList<NativeCreaturePassiveTypedDefenseContribution>? PassiveTypedDefenseTraits = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<NativeCreatureActivatedTrait>? ActivatedTraits = null);
 
 internal static class NativeEffectiveCreature
 {
@@ -833,9 +835,16 @@ internal static class NativeEffectiveCreature
             Issue("creature-regeneration-unresolved", request.DefinitionId, "Malformed or conflicting native regeneration.");
             return Result("invalid");
         }
-        return withRegeneration with
+        var withActivated = NativeCreatureActivatedTraits.Compose(catalog, record.Definition,
+            withRegeneration, capabilityRules ?? []);
+        if (withActivated is null)
         {
-            CapabilityFacts = NativeCreatureCapabilities.Facts(innate, withRegeneration, complete)
+            Issue("creature-activated-trait-unresolved", request.DefinitionId, "Malformed or conflicting native activated trait gates.");
+            return Result("invalid");
+        }
+        return withActivated with
+        {
+            CapabilityFacts = NativeCreatureCapabilities.Facts(innate, withActivated, complete)
         };
     }
 }

@@ -12,7 +12,7 @@ public sealed record NativeCreatureBreathTerms(string Activation, NativeBreathAr
 
 public sealed record NativeCreatureBreathBasis(string CreatureOccurrenceId, string DefinitionId, long StateRevision,
     string TraitId, string ResourceOwnerId, long ResourceRevision, NativeResource Resource,
-    IReadOnlyList<NativeCombatExecutionRevision> ReadRevisions);
+    IReadOnlyList<NativeCombatExecutionRevision> ReadRevisions, NativeEffectiveCreatureProjection? Effective = null);
 
 public interface INativeCreatureBreathActivationAuthority : INativeCombatActivityAuthority, INativeCombatEventAuthority
 {
@@ -51,32 +51,47 @@ public static class NativeCreatureBreathExecution
             reads.Select(x => (x.Domain, x.OwnerId)).Distinct().Count() != reads.Count ||
             !reads.Any(x => x.Domain == "creature-state" && x.OwnerId == basis.CreatureOccurrenceId &&
                 x.ExpectedRevision == basis.StateRevision) ||
-            !catalog.TryGetById(basis.DefinitionId, out var creature) || creature.Category != "monster" ||
+            basis.Effective is not { Status: "partial", CapabilityFacts: { } facts } effective ||
+            effective.RulesetId != catalog.RulesetId || effective.Fingerprint != catalog.Fingerprint ||
+            effective.DefinitionId != basis.DefinitionId || effective.OccurrenceId != basis.CreatureOccurrenceId ||
+            facts.States.Count(s => s.Kind == NativeCreatureCapabilityKind.ActivatedTrait && s.TargetId == basis.TraitId) != 1 ||
+            facts.States.Single(s => s.Kind == NativeCreatureCapabilityKind.ActivatedTrait && s.TargetId == basis.TraitId)
+                .Possession != NativeCreatureCapabilityPossession.Possessed ||
+            !effective.Resources.Contains(basis.Resource with { Current = null }))
+            return null;
+        var terms = ReadAuthoredTerms(catalog, basis.DefinitionId, basis.TraitId, effective.Resources);
+        return terms?.ResourceId == basis.Resource.Id ? terms : null;
+    }
+
+    // One canonical source reader for projection and execution. Resource
+    // entitlement is the actual effective pool, not a synthesized grant.
+    internal static NativeCreatureBreathTerms? ReadAuthoredTerms(NativeCatalogSnapshot catalog, string definitionId,
+        string traitId, IReadOnlyList<NativeResource> resources)
+    {
+        if (!catalog.TryGetById(definitionId, out var creature) || creature.Category != "monster" ||
             !NativeTraitGrantCatalog.TryReadGrants(creature.Definition, out var grants) ||
-            grants.Count(g => g.TraitId == basis.TraitId) != 1 ||
-            !grants.Any(g => g.TraitId == basis.TraitId && g.RequiredTrainingLevel == 0 &&
+            grants.Count(g => g.TraitId == traitId) != 1 ||
+            !grants.Any(g => g.TraitId == traitId && g.RequiredTrainingLevel == 0 &&
                 g.RequiredFactIds is not { Count: > 0 }) ||
-            !catalog.TryGetById(basis.TraitId, out var trait) || !NativeTraitDefinitionCatalog.SupportsDirectGrants(trait) ||
+            !catalog.TryGetById(traitId, out var trait) || !NativeTraitDefinitionCatalog.SupportsDirectGrants(trait) ||
             !trait.Definition.TryGetProperty("trait", out var payload) || payload.ValueKind != JsonValueKind.Object ||
             payload.EnumerateObject().Any(p => p.Name is not ("id" or "name" or "description" or "areaDamage")) ||
             !Unique(payload) || !payload.TryGetProperty("areaDamage", out var raw) ||
-            raw.ValueKind != JsonValueKind.Object || !Unique(raw) ||
-            !creature.Definition.TryGetProperty("definition", out var body) || body.ValueKind != JsonValueKind.Object)
+            raw.ValueKind != JsonValueKind.Object || !Unique(raw))
             return null;
         try
         {
             var terms = raw.Deserialize<NativeCreatureBreathTerms>(Json);
             if (terms is not { Activation: "action", RechargeMinimum: >= 1 and <= 6 } ||
-                !Id(terms.ResourceId) || terms.ResourceId != basis.Resource.Id ||
+                !Id(terms.ResourceId) ||
                 !NativeSaveDamageReceiving.Valid(terms.Damage) ||
                 terms.Area is not { LengthFeet: > 0 and <= 1000 } area ||
                 !(area.Shape == "cone" && area.WidthFeet is null ||
                     area.Shape == "line" && area.WidthFeet is > 0 and <= 1000))
                 return null;
-            var innate = NativeCreatureStatblockReader.Read(catalog, basis.DefinitionId, creature.Definition, body, out _);
-            if (innate?.Resources is not { } resources ||
-                resources.Count(r => r.Id == terms.ResourceId) != 1 ||
-                !resources.Contains(basis.Resource with { Current = null }))
+            if (resources.Count(r => r.Id == terms.ResourceId) != 1 ||
+                resources.Single(r => r.Id == terms.ResourceId) is not
+                    { Maximum: 1, Current: null, Recovery: "short-or-long-rest", SpellLevel: null })
                 return null;
             return terms;
         }
@@ -111,6 +126,9 @@ public static class NativeCreatureBreathExecution
             return Fail("stale-revision", "Current activity and event required.");
         if (authority.LoadCreatureBreath(catalog, actor, events, request) is not { } basis ||
             basis.TraitId != payment.SourceId || ReadTerms(catalog, basis) is not { } terms ||
+            basis.Effective?.ActivatedTraits?.SingleOrDefault(t => t.TraitId == basis.TraitId)?.Terms != terms ||
+            basis.Effective.CapabilityFacts?.States.Single(s => s.Kind == NativeCreatureCapabilityKind.ActivatedTrait &&
+                s.TargetId == basis.TraitId).Availability != NativeCreatureCapabilityAvailability.Available ||
             !authority.AuthorizesCreatureBreathActivation(catalog, actor, events, request, basis, terms))
             return Fail("unauthorized", "Exact inherent creature trait and bound current use required.");
         var profile = new NativeBreathWeaponProfile(basis.TraitId, terms.Area, terms.Damage, 1);

@@ -1272,7 +1272,26 @@ public sealed class NativeCombatCompletionATests
         Assert.Null(Activate().Commitment);
         owner.CreatureBreath = basis with { ReadRevisions = [] };
         Assert.Null(Activate().Commitment);
-        owner.CreatureBreath = basis;
+        owner.CreatureBreath = basis with { Effective = null };
+        Assert.Null(Activate().Commitment);
+        var closedGate = f.Effective(1);
+        var openedGate = f.Effective(2);
+        var withheld = Assert.Single(closedGate.CapabilityFacts!.States,
+            x => x.Kind == NativeCreatureCapabilityKind.ActivatedTrait && x.TargetId == basis.TraitId);
+        Assert.Equal(NativeCreatureCapabilityPossession.Possessed, withheld.Possession);
+        Assert.Equal(NativeCreatureCapabilityAvailability.Unavailable, withheld.Availability);
+        Assert.Empty(closedGate.ActivatedTraits!);
+        Assert.Equal(closedGate.Resources, openedGate.Resources);
+        Assert.Contains(basis.Resource with { Current = null }, closedGate.Resources);
+        var missing = Assert.Single(openedGate.CapabilityFacts!.States, x => x.TargetId == "trait.fixture-not-granted");
+        Assert.Equal(NativeCreatureCapabilityPossession.Unresolved, missing.Possession);
+        Assert.Equal(NativeCreatureCapabilityAvailability.Unresolved, missing.Availability);
+        Assert.Single(openedGate.ActivatedTraits!);
+        owner.CreatureBreath = basis with { Effective = closedGate };
+        Assert.Null(Activate().Commitment);
+        owner.CreatureBreath = basis with { Effective = openedGate, Resource = basis.Resource with { Current = 0 } };
+        Assert.Equal("insufficient-resource", Activate().Status);
+        owner.CreatureBreath = basis with { Effective = openedGate };
         owner.AllowCommit = false;
         Assert.Null(Activate().Activity);
         owner.AllowCommit = true;
@@ -1622,11 +1641,42 @@ internal sealed class NativeCreatureBreathFixture : IDisposable
              "traitGrants":[{"traitId":"trait.fixture-fire-breath"}],
              "definition":{"resources":[{"id":"fire-breath-use","maximum":1,"recovery":"short-or-long-rest"}]}}
             """);
+        File.WriteAllText(Path.Combine(pkg, "native", "advancement.json"),
+            """
+            {"id":"creature-advancement.fixture-breath","name":"Fixture Breath Progression","kind":"creature-advancement",
+             "definition":{"authority":"independentCreature","authoritySourceId":"creature-advancement.fixture-breath",
+              "progression":[
+               {"milestone":1,"capabilityRules":[{"kind":"activatedTrait","targetId":"trait.fixture-fire-breath","available":false}]},
+               {"milestone":2,"capabilityRules":[{"kind":"activatedTrait","targetId":"trait.fixture-fire-breath","available":true},
+                 {"kind":"activatedTrait","targetId":"trait.fixture-not-granted","available":true}]}]}}
+            """);
         Catalog = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(root, "first-party-001"));
     }
+    private sealed class AdvancementOwner(NativeCreatureAdvancementEvidence evidence) : INativeCreatureAdvancementReadAuthority
+    {
+        public NativeCreatureAdvancementEvidence? Load(NativeCreatureFoundationScope scope) =>
+            scope == evidence.Scope ? evidence : null;
+    }
+
+    internal NativeEffectiveCreatureProjection Effective(int? milestone = null)
+    {
+        var input = new NativeEffectiveCreatureRequest(Catalog.RulesetId, Catalog.Fingerprint, Definition,
+            "individual-dragon", []);
+        var projector = new NativeCreatureProjector(Catalog);
+        if (milestone is null) return projector.ProjectEffective(input);
+        const string id = "creature-advancement.fixture-breath";
+        var scope = new NativeCreatureFoundationScope(Guid.NewGuid(), Catalog.RulesetId, Catalog.Fingerprint,
+            Definition, input.OccurrenceId, 7);
+        var evidence = new NativeCreatureAdvancementEvidence(scope, NativeCreatureFoundationEstablishment.Ordinary,
+            input, [new(id, "development", Milestone: new(id, input.OccurrenceId, 7, milestone.Value))], []);
+        var read = projector.ProjectOwnerLoadedAdvancement(scope, new AdvancementOwner(evidence));
+        Assert.True(read.Status == "partial", read.Status + ": " + read.Reason);
+        return read.Creature!;
+    }
+
     internal NativeCreatureBreathBasis Basis(int current = 1) =>
         new("individual-dragon", Definition, 7, Trait, "dragon-resources", 8,
             new("fire-breath-use", 1, current, "short-or-long-rest"),
-            [new("creature-state", "individual-dragon", 7, 7)]);
+            [new("creature-state", "individual-dragon", 7, 7)], Effective());
     public void Dispose() => Directory.Delete(root, true);
 }
