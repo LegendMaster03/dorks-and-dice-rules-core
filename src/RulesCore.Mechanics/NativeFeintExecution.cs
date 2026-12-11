@@ -135,8 +135,9 @@ internal static class NativeFeintExecution
         };
         if (r.DeceptionScope.EffectOwnerId == r.InsightScope.EffectOwnerId)
         {
-            if (r.DeceptionScope.Effects.Select(x => x.Occurrence.Timing.Id)
-                .Intersect(r.InsightScope.Effects.Select(x => x.Occurrence.Timing.Id), StringComparer.Ordinal).Any())
+            if (NativeActiveTraitRollReceiving.ObservedIds(r.DeceptionScope, a.Effects)
+                .Intersect(NativeActiveTraitRollReceiving.ObservedIds(r.InsightScope, b.Effects),
+                    StringComparer.Ordinal).Any())
                 return Reject("invalid-input", "Shared effect owner must have distinct recipient occurrences.");
             revisions.Add(new("timed-effects", r.DeceptionScope.EffectOwnerId, deceptionRevision,
                 Changed(a) || Changed(b) ? deceptionRevision + 1 : deceptionRevision));

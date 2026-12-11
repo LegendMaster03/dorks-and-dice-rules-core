@@ -7852,7 +7852,7 @@ public sealed class NativeEquipmentProfileTests
         VerifyCompletedTechnique(f.Catalog, engine, actor, paid, result.Events!, projectile: terminal, timed: result);
     }
 
-    private sealed class TimedRollAuthority(bool receive = true, bool allowEvent = true,
+    private class TimedRollAuthority(bool receive = true, bool allowEvent = true,
         bool allowEffects = true, bool allowRoll = true) : INativeCombatTimedRollAuthority
     {
         public bool Authorizes(NativeEquipmentTimedUseRequest r) => allowEffects;
@@ -7864,6 +7864,13 @@ public sealed class NativeEquipmentProfileTests
             NativeCombatEventState e, long revision, NativeCombatTimedRollRequest r) => true;
         public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeCombatActivityState a,
             NativeCombatEventState e, long revision, NativeCombatTimedRollRequest r, NativeCombatTimedRollPlan p) => receive;
+    }
+
+    private sealed class ActiveTraitRollOwner(
+        Func<NativeActiveTraitRollScope, NativeActiveTraitRollEvidence?> load,
+        bool receive = true) : TimedRollAuthority(receive), INativeActiveTraitRollAuthority
+    {
+        public NativeActiveTraitRollEvidence? LoadActiveTraitRoll(NativeActiveTraitRollScope scope) => load(scope);
     }
 
     [Theory]
@@ -7936,6 +7943,48 @@ public sealed class NativeEquipmentProfileTests
             Assert.Null(p.Attack);
             Assert.Null(p.Effects);
         }
+        // Actual non-equipment source, same existing effect owner, same
+        // atomic roll receipt. A different source is not a synthetic weapon.
+        var generic = new NativeActiveTraitRollObservation("trait.equipment.vex",
+            new("other-vex", "encounter", "feature.fixture-vex", "feature-occurrence",
+                "actor", "feature-activation", 0,
+                [new("deadline", NativeEffectCriterionKind.FixedTime, Duration: 12)]),
+            new("encounter", "roll", 6, []), RestrictedTargetId: "target");
+        var combined = r with { Attack = attack with { AdvantageGranted = false } };
+        ActiveTraitRollOwner Owner(params NativeActiveTraitRollObservation[] observations) =>
+            new(scope => new(scope, observations));
+        var shared = Plan(combined, Owner(generic));
+        Assert.Equal("ready-for-owner-commit", shared.Status);
+        Assert.Equal(NativeRollMode.Normal, shared.Attack!.Attack!.RollMode);
+        Assert.Equal(new[] { "sap", "suppression", "other-vex" }, shared.Effects!.ConsumedOccurrenceIds);
+        Assert.Equal(generic, Assert.Single(shared.Effects.ActiveTraitRollOccurrences!));
+        Assert.Equal(new NativeCombatExecutionRevision("timed-effects", "effect-owner", 4, 5),
+            shared.Envelope!.Revisions.Single(v => v.Domain == "timed-effects"));
+        var nonmatching = Plan(combined with { Attack = combined.Attack! with { SecondDie = 6 } },
+            Owner(generic with { RestrictedTargetId = "other-target" }));
+        Assert.Equal("ready-for-owner-commit", nonmatching.Status);
+        Assert.Equal(NativeRollMode.Disadvantage, nonmatching.Attack!.Attack!.RollMode);
+        Assert.DoesNotContain("other-vex", nonmatching.Effects!.ConsumedOccurrenceIds!);
+        var ended = Plan(combined with { Attack = combined.Attack! with { SecondDie = 6 } },
+            Owner(generic with { Timing = generic.Timing with { ElapsedWorldSeconds = 12 } }));
+        Assert.Equal("ready-for-owner-commit", ended.Status);
+        Assert.Equal("other-vex", Assert.Single(ended.Effects!.ExpiredOccurrenceIds!));
+        Rejected("active-trait-roll-evidence-required", Plan(combined, new ActiveTraitRollOwner(_ => null)));
+        Rejected("active-trait-roll-evidence-required", Plan(combined, Owner(generic, generic)));
+        Rejected("active-trait-roll-evidence-required", Plan(combined,
+            Owner(generic with { Occurrence = generic.Occurrence with { Id = "sap" } })));
+        Rejected("active-trait-roll-evidence-required", Plan(combined,
+            Owner(generic with { Occurrence = generic.Occurrence with { TargetId = "wrong" } })));
+        Rejected("active-trait-roll-evidence-required", Plan(combined,
+            new ActiveTraitRollOwner(scope => new(scope with { EffectRevision = 3 }, [generic]))));
+        Rejected("owner-transaction-unavailable", Plan(combined,
+            new ActiveTraitRollOwner(scope => new(scope, [generic]), receive: false)));
+        var focused = generic with { TraitId = "trait.equipment.focused-strike",
+            RestrictedTargetId = null, RestrictedSourceOccurrenceId = "actual-spell-source" };
+        Rejected("active-trait-roll-evidence-required", Plan(combined, Owner(focused)));
+        Assert.Equal(NativeRollMode.Normal, Plan(combined, new ActiveTraitRollOwner(scope =>
+            new(scope, [focused], "actual-spell-source"))).Attack!.Attack!.RollMode);
+
         Rejected("stale-revision", Plan(r, revision: 5));
         Rejected("invalid-input", Plan(r with { Effects = effects with { AttackTargetId = "wrong" } }));
         Rejected("invalid-input", Plan(r with { Checkpoint = r.Checkpoint with { CommandId = "roll" } }));
@@ -8352,7 +8401,7 @@ public sealed class NativeEquipmentProfileTests
         Assert.Equal(0m, mover.MovementSpent);
     }
 
-    private sealed class TimedContestAuthority(bool receive = true, bool allowEvent = true,
+    private class TimedContestAuthority(bool receive = true, bool allowEvent = true,
         bool allowContest = true) : INativeCombatTimedContestAuthority
     {
         public bool Authorizes(NativeEquipmentTimedUseRequest r) => true;
@@ -8364,6 +8413,13 @@ public sealed class NativeEquipmentProfileTests
         public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeCombatActivityState a, NativeCombatActivityState b,
             NativeCombatEventState e, long ar, long br, NativeCombatTimedContestRequest r,
             NativeCombatTimedContestPlan p) => receive;
+    }
+
+    private sealed class ActiveTraitContestOwner(
+        Func<NativeActiveTraitRollScope, NativeActiveTraitRollEvidence?> load,
+        bool receive = true) : TimedContestAuthority(receive), INativeActiveTraitRollAuthority
+    {
+        public NativeActiveTraitRollEvidence? LoadActiveTraitRoll(NativeActiveTraitRollScope scope) => load(scope);
     }
 
     [Theory]
@@ -8435,6 +8491,24 @@ public sealed class NativeEquipmentProfileTests
         var emphasis = Plan(r with { InitiatorCheck = ac with { Emphasis = true } });
         Assert.Equal("ready-for-owner-commit", emphasis.Status);
         Assert.Equal(NativeRollMode.Disadvantage, emphasis.Initiator!.Mode);
+        NativeActiveTraitRollEvidence Active(NativeActiveTraitRollScope scope, bool alias = false) =>
+            new(scope, [new("trait.equipment.concussive-blow",
+                new(alias ? "same-occurrence" : "other-" + scope.Roll.ActorId, "encounter",
+                    "feature.fixture-concussion", "feature-occurrence", scope.Roll.ActorId,
+                    "feature-activation", 0, [new("deadline", NativeEffectCriterionKind.FixedTime, Duration: 12)]),
+                new("encounter", "roll", 6, []))]);
+        var cross = Plan(r, new ActiveTraitContestOwner(scope => Active(scope)));
+        Assert.Equal("ready-for-owner-commit", cross.Status);
+        Assert.Equal(NativeRollMode.Disadvantage, cross.Initiator!.Mode);
+        Assert.Equal(NativeRollMode.Normal, cross.Opponent!.Mode);
+        Assert.Equal(new[] { "concussion-a", "other-a" }, cross.Initiator.Effects.ConsumedOccurrenceIds);
+        Assert.Equal(new[] { "concussion-b", "other-b" }, cross.Opponent.Effects.ConsumedOccurrenceIds);
+        Assert.Equal(shared ? 1 : 2, cross.Envelope!.Revisions.Count(v => v.Domain == "timed-effects"));
+        if (shared)
+            Rejected("invalid-input", Plan(r, new ActiveTraitContestOwner(scope => Active(scope, true))));
+        Rejected("owner-transaction-unavailable", Plan(r,
+            new ActiveTraitContestOwner(scope => Active(scope), receive: false)));
+
         Rejected("stale-revision", Plan(r, ar: 4));
         Rejected("unauthorized", Plan(r, new TimedContestAuthority(allowContest: false)));
         Rejected("unauthorized", Plan(r, new TimedContestAuthority(allowEvent: false)));
