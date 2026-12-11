@@ -919,6 +919,114 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
     }
 
     [Fact]
+    public void OwnerRestoredCompanionActivatedTraitRetainsSourcesAndNeverRefillsResource()
+    {
+        var native = Path.Combine(root, "first-party-001", "native");
+        var creatures = Path.Combine(native, "creatures.json");
+        var original = File.ReadAllText(creatures);
+        const string pool = """
+            {"id":"resource.test","maximum":2,"current":null,"recovery":"long-rest"}
+            """;
+        Assert.Contains(pool, original);
+        File.WriteAllText(creatures, original.Replace(pool, pool + """
+            ,{"id":"fire-breath-use","maximum":1,"recovery":"short-or-long-rest"}
+            """));
+        File.WriteAllText(Path.Combine(native, "activated-recipient-fixtures.json"), """
+            [
+              {"id":"trait.fixture-fire-breath","name":"Fixture Fire Breath","kind":"trait",
+               "trait":{"id":"fixture-fire-breath","areaDamage":{"activation":"action",
+                "area":{"shape":"cone","lengthFeet":60},"damage":{"saveId":"dexterity","dc":21,
+                "damageTypeId":"fire","diceCount":17,"dieFaces":6},"resourceId":"fire-breath-use","rechargeMinimum":5}}},
+              {"id":"class-feature.a.traits","name":"Trait fixture","kind":"classFeature",
+               "parentClass":"class.a","classLevel":2,"recipientGrants":[
+                 {"id":"breath","recipient":"companion","effectKind":"trait","effectId":"trait.fixture-fire-breath",
+                  "persistence":"relationship-dependent","repeatable":false,"eligibilityKey":"a"}]},
+              {"id":"creature-advancement.fixture-breath","name":"Fixture Breath Progression","kind":"creature-advancement",
+               "definition":{"authority":"independentCreature","authoritySourceId":"creature-advancement.fixture-breath",
+                "progression":[
+                  {"milestone":1,"capabilityRules":[{"kind":"activatedTrait","targetId":"trait.fixture-fire-breath","available":false}]},
+                  {"milestone":2,"capabilityRules":[{"kind":"activatedTrait","targetId":"trait.fixture-fire-breath","available":true}]}]}}
+            ]
+            """);
+        var pinned = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(root, "first-party-001"));
+        var character = Guid.NewGuid();
+        var owner = Guid.NewGuid();
+        var ownerId = character.ToString("D");
+        var access = new NativeFeatureAcquisitionIdentity("class-feature.a.access", "class.a", "track-a", 1,
+            NativeAutomaticClassAcquisition.DecisionId, 1);
+        var trait = new NativeFeatureAcquisitionIdentity("class-feature.a.traits", "class.a", "track-a", 2,
+            NativeAutomaticClassAcquisition.DecisionId, 2);
+        var acquired = NativeRecipientFeatureGrants.Read(pinned, trait)!;
+        var source = Assert.Single(acquired.Grants);
+        var track = new NativeVerifiedRecipientAcquisitionProjection(character, 7, pinned.RulesetId,
+            pinned.Fingerprint, "class.a", "track-a", 2,
+            [NativeRecipientFeatureGrants.Read(pinned, access)!, acquired]);
+        var canonical = NativeCompanionRecipientBinding.ReadAcquisitions(pinned, character, 7, [track])!;
+        var entitlements = NativeCompanionRecipientBinding.Entitlements(character, canonical);
+        var input = Request() with { Fingerprint = pinned.Fingerprint };
+        var baseline = new NativeCreatureProjector(pinned).ProjectEffective(input);
+        Assert.Null(baseline.ActivatedTraits);
+        var health = new NativeHealthState(input.OccurrenceId, 3, 11, 8, new("temp", 2), false, false,
+            baseline.HitDice.Select(d => new NativeHitDiePool(d, 0)).ToArray());
+        var balances = baseline.Resources.Select(r => r with { Current = 0 }).ToArray();
+        var relationship = new NativeCompanionRelationship(ownerId, "relationship-a",
+            input.DefinitionId, input.OccurrenceId, NativeCompanionPersistence.Bonded,
+            NativeCompanionDeployment.Deployed, entitlements.Select(e => e.OccurrenceId).ToArray());
+        var scope = new NativeCompanionRosterScope(owner, character, pinned.RulesetId, pinned.Fingerprint, 7, 1);
+        var state = new NativeCompanionRelationshipState(ownerId, 1, [relationship]);
+        const string progression = "creature-advancement.fixture-breath";
+        NativeCompanionIndividualEvidence Individual(int milestone, long revision) =>
+            new(input, revision, health, balances, new(
+                new(owner, pinned.RulesetId, pinned.Fingerprint, input.DefinitionId, input.OccurrenceId, revision),
+                NativeCreatureFoundationEstablishment.Ordinary, input,
+                [new(progression, "development", Milestone: new(progression, input.OccurrenceId, revision, milestone))], []));
+        var rosterOwner = new RosterOwner(new(scope, state, [track], [], [Individual(1, 7)]));
+        NativeCompanionOwnerRosterProjection Read() =>
+            NativeCompanionRecipientBinding.ProjectOwnerLoaded(pinned, rosterOwner.Current.Scope, rosterOwner);
+        NativeEffectiveCreatureProjection Effective(NativeCompanionOwnerRosterProjection read)
+        {
+            Assert.True(read.Status == "partial", read.Status + ": " + read.Reason);
+            return read.Projection!.Creatures![input.OccurrenceId];
+        }
+        var withheld = Effective(Read());
+        Assert.Empty(withheld.ActivatedTraits!);
+        Assert.Equal(source.Identity, Assert.Single(withheld.ActivatedTraitGrants!).Acquisition);
+        Assert.Equal(NativeCreatureCapabilityPossession.Possessed, Assert.Single(withheld.CapabilityFacts!.States,
+            x => x.Kind == NativeCreatureCapabilityKind.ActivatedTrait).Possession);
+        Assert.Equal(NativeCreatureCapabilityAvailability.Unavailable, Assert.Single(withheld.CapabilityFacts.States,
+            x => x.Kind == NativeCreatureCapabilityKind.ActivatedTrait).Availability);
+        rosterOwner.Current = rosterOwner.Current with { Individuals = [Individual(2, 8)] };
+        var openRead = Read();
+        var open = Effective(openRead);
+        var profile = Assert.Single(open.ActivatedTraits!);
+        Assert.Equal("trait.fixture-fire-breath", profile.TraitId);
+        Assert.Equal(21, profile.Terms.Damage.Dc);
+        Assert.Equal(source.Identity, Assert.Single(open.ActivatedTraitGrants!).Acquisition);
+        Assert.Equal(withheld.Resources, open.Resources);
+        var poolBalance = Assert.Single(balances, r => r.Id == profile.Terms.ResourceId);
+        Assert.Equal(0, poolBalance.Current);
+        var basis = new NativeCreatureBreathBasis(input.OccurrenceId, input.DefinitionId, 8, profile.TraitId,
+            "resources", 9, poolBalance, openRead.ReadRevisions!, open);
+        Assert.Equal(profile.Terms, NativeCreatureBreathExecution.ReadTerms(pinned, basis));
+        Assert.Null(NativeCreatureBreathExecution.ReadTerms(pinned, basis with
+        { ReadRevisions = basis.ReadRevisions.Where(r => r.Domain != "companion-relationship").ToArray() }));
+        Assert.Null(NativeCreatureBreathExecution.ReadTerms(pinned, basis with
+        { Effective = open with { ActivatedTraitGrants = [] } }));
+        // Owner-restored loss of the acquisition removes the effect even
+        // while the independent progression and resource remain in place.
+        var lower = track with { CharacterRevision = 8, ClassLevel = 1,
+            Acquisitions = [NativeRecipientFeatureGrants.Read(pinned, access)!] };
+        rosterOwner.Current = rosterOwner.Current with {
+            Scope = scope with { CharacterRevision = 8 }, ClassAcquisitions = [lower] };
+        var removed = Effective(Read());
+        Assert.Empty(removed.ActivatedTraits!);
+        Assert.Empty(removed.ActivatedTraitGrants!);
+        Assert.Equal(open.Resources, removed.Resources);
+        Assert.Null(NativeCreatureBreathExecution.ReadTerms(pinned, basis with { Effective = removed }));
+        Assert.Equal(0, poolBalance.Current);
+    }
+
+    [Fact]
     public void OwnerRestoredClassAndFeatAcquireSameCanonicalTraitWithoutDuplicatingBenefits()
     {
         // Use real canonical traits; the class/feat assignments are isolated

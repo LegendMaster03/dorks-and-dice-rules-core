@@ -59,21 +59,44 @@ public static class NativeCreatureBreathExecution
                 .Possession != NativeCreatureCapabilityPossession.Possessed ||
             !effective.Resources.Contains(basis.Resource with { Current = null }))
             return null;
-        var terms = ReadAuthoredTerms(catalog, basis.DefinitionId, basis.TraitId, effective.Resources);
+        var grants = effective.ActivatedTraitGrants?.Where(g => g.TraitId == basis.TraitId).ToArray();
+        if (grants is not { Length: > 0 and <= 100 } ||
+            grants.Select(g => g.Acquisition).Distinct().Count() != grants.Length ||
+            grants.Any(g => g.RecipientOccurrenceId != basis.CreatureOccurrenceId ||
+                (g.Acquisition is { } acquisition
+                    ? !NativeAcquiredPassiveTraits.VerifiedSource(catalog, acquisition, g.TraitId, g.GrantId, "companion")
+                    : g.GrantId != g.TraitId || !HasDirectGrant(catalog, basis.DefinitionId, g.TraitId))) ||
+            grants.Any(g => g.Acquisition is not null) &&
+                !reads.Any(r => r.Domain == "companion-relationship" &&
+                    reads.Any(c => c.Domain == "character" && c.OwnerId == r.OwnerId)))
+            return null;
+        var terms = ReadAuthoredTerms(catalog, basis.TraitId, effective.Resources);
         return terms?.ResourceId == basis.Resource.Id ? terms : null;
     }
 
     // One canonical source reader for projection and execution. Resource
     // entitlement is the actual effective pool, not a synthesized grant.
-    internal static NativeCreatureBreathTerms? ReadAuthoredTerms(NativeCatalogSnapshot catalog, string definitionId,
+    internal static bool HasDirectGrant(NativeCatalogSnapshot catalog, string definitionId, string traitId) =>
+        catalog.TryGetById(definitionId, out var creature) && creature.Category == "monster" &&
+        NativeTraitGrantCatalog.TryReadGrants(creature.Definition, out var grants) &&
+        grants.Count(g => g.TraitId == traitId) == 1 &&
+        grants.Any(g => g.TraitId == traitId && g.RequiredTrainingLevel == 0 &&
+            g.RequiredFactIds is not { Count: > 0 });
+
+    internal static NativeCreatureBreathTerms? ReadAuthoredTerms(NativeCatalogSnapshot catalog,
         string traitId, IReadOnlyList<NativeResource> resources)
     {
-        if (!catalog.TryGetById(definitionId, out var creature) || creature.Category != "monster" ||
-            !NativeTraitGrantCatalog.TryReadGrants(creature.Definition, out var grants) ||
-            grants.Count(g => g.TraitId == traitId) != 1 ||
-            !grants.Any(g => g.TraitId == traitId && g.RequiredTrainingLevel == 0 &&
-                g.RequiredFactIds is not { Count: > 0 }) ||
-            !catalog.TryGetById(traitId, out var trait) || !NativeTraitDefinitionCatalog.SupportsDirectGrants(trait) ||
+        var terms = Decode(catalog, traitId);
+        if (terms is null || resources.Count(r => r.Id == terms.ResourceId) != 1 ||
+            resources.Single(r => r.Id == terms.ResourceId) is not
+                { Maximum: 1, Current: null, Recovery: "short-or-long-rest", SpellLevel: null })
+            return null;
+        return terms;
+    }
+
+    internal static NativeCreatureBreathTerms? Decode(NativeCatalogSnapshot catalog, string traitId)
+    {
+        if (!catalog.TryGetById(traitId, out var trait) || !NativeTraitDefinitionCatalog.SupportsDirectGrants(trait) ||
             !trait.Definition.TryGetProperty("trait", out var payload) || payload.ValueKind != JsonValueKind.Object ||
             payload.EnumerateObject().Any(p => p.Name is not ("id" or "name" or "description" or "areaDamage")) ||
             !Unique(payload) || !payload.TryGetProperty("areaDamage", out var raw) ||
@@ -88,10 +111,6 @@ public static class NativeCreatureBreathExecution
                 terms.Area is not { LengthFeet: > 0 and <= 1000 } area ||
                 !(area.Shape == "cone" && area.WidthFeet is null ||
                     area.Shape == "line" && area.WidthFeet is > 0 and <= 1000))
-                return null;
-            if (resources.Count(r => r.Id == terms.ResourceId) != 1 ||
-                resources.Single(r => r.Id == terms.ResourceId) is not
-                    { Maximum: 1, Current: null, Recovery: "short-or-long-rest", SpellLevel: null })
                 return null;
             return terms;
         }
