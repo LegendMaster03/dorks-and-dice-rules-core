@@ -753,6 +753,76 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         Assert.Contains(effective.Issues, issue => issue.Code == "creature-passive-trait-unresolved");
     }
 
+    private sealed class PassiveSaveOwner(NativePassiveTraitSavingThrowEvidence? evidence)
+        : INativePassiveTraitSavingThrowAuthority
+    {
+        public NativePassiveTraitSavingThrowEvidence? Evidence = evidence;
+        public bool Allow = true;
+        public bool Authorizes(NativeCatalogSnapshot catalog, NativeVerifiedSavingThrowRequest request) => Allow;
+        public NativePassiveTraitSavingThrowEvidence? LoadPassiveTraitSavingThrow(
+            NativeCatalogSnapshot catalog, NativeVerifiedSavingThrowRequest request) => Evidence;
+    }
+
+    [Fact]
+    public void CanonicalPoisonResilienceReceivesVerifiedSaveAdvantageOnlyForApplicablePoisonEffects()
+    {
+        var pinned = PassiveTraitCatalog("""
+            [{"id":"first","traitId":"trait.poison-resilience"},
+             {"id":"second","traitId":"trait.poison-resilience"}]
+            """);
+        var input = new NativeEffectiveCreatureRequest(pinned.RulesetId, pinned.Fingerprint,
+            "monster.passive-trait-fixture", "individual-a", []);
+        var creature = new NativeCreatureProjector(pinned).ProjectEffective(input);
+        var scope = FoundationScope(input);
+        var request = new NativeVerifiedSavingThrowRequest("encounter", "poison-save", "mapped-actor",
+            "poison-source", pinned.RulesetId, pinned.Fingerprint, "fortitude", 13,
+            new("constitution", 1, 0, ExtendedSaveModifier: 0), 5, 15, false, []);
+        var evidence = new NativePassiveTraitSavingThrowEvidence(request, scope, creature,
+            ["first", "second"], true);
+        var owner = new PassiveSaveOwner(evidence);
+        NativeVerifiedSavingThrowResult Resolve(NativeVerifiedSavingThrowRequest r) =>
+            NativeVerifiedSavingThrow.Resolve(pinned, r, owner);
+        var save = Resolve(request);
+        Assert.Equal("resolved", save.Status);
+        Assert.Equal(NativeRollMode.Advantage, save.Mode);
+        Assert.Equal(15, save.NaturalFace);
+        Assert.True(save.Succeeded);
+        Assert.Equal(16, save.Total);
+
+        // Nonpoison event, suppression, and ordinary cancellation all flow
+        // through the existing save resolver instead of rolling twice.
+        var single = request with { SecondDie = null };
+        owner.Evidence = evidence with { Request = single, IsPoisonEffect = false };
+        var ordinary = Resolve(single);
+        Assert.Equal("resolved", ordinary.Status);
+        Assert.Equal(NativeRollMode.Normal, ordinary.Mode);
+        Assert.False(ordinary.Succeeded);
+        owner.Evidence = evidence with { Request = single, ApplicableGrantIds = [] };
+        Assert.Equal(NativeRollMode.Normal, Resolve(single).Mode);
+        var cancelled = single with { DisadvantageGranted = true };
+        owner.Evidence = evidence with { Request = cancelled };
+        Assert.Equal(NativeRollMode.Normal, Resolve(cancelled).Mode);
+        Assert.Single(creature.DamageDefenses!);
+        Assert.Equal(2, creature.PassiveDefenseTraits!.Count);
+
+        // Owner evidence is exact to a single event and individual, and
+        // neither missing classification nor a foreign grant can authorize.
+        owner.Evidence = evidence with { IsPoisonEffect = null };
+        Assert.Equal("trait-save-evidence-required", Resolve(request).Status);
+        owner.Evidence = evidence with { ApplicableGrantIds = ["unknown"] };
+        Assert.Equal("trait-save-evidence-required", Resolve(request).Status);
+        owner.Evidence = evidence with { Individual = scope with { OccurrenceId = "other" } };
+        Assert.Equal("trait-save-evidence-required", Resolve(request).Status);
+        owner.Evidence = evidence;
+        Assert.Equal("trait-save-evidence-required", Resolve(request with { EventId = "other-save" }).Status);
+        Assert.Equal("ruleset-version-mismatch", Resolve(request with { Fingerprint = "stale" }).Status);
+        owner.Evidence = null;
+        Assert.Equal("trait-save-evidence-required", Resolve(request).Status);
+        owner.Evidence = evidence;
+        owner.Allow = false;
+        Assert.Equal("unauthorized", Resolve(request).Status);
+    }
+
     private NativeEffectiveCreatureRequest Request(string occurrence = "runner-a",
         string definition = "monster.native-test-runner") =>
         new(catalog.RulesetId, catalog.Fingerprint, definition, occurrence, [],
