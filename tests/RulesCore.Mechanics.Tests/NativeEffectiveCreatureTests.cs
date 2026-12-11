@@ -478,7 +478,7 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         while (source is not null && !Directory.Exists(Path.Combine(source.FullName, relative)))
             source = source.Parent;
         if (source is null) throw new InvalidOperationException("Canonical movement traits unavailable.");
-        foreach (var name in new[] { "natural-climber", "sand-burrower", "draconic-wings", "low-light-vision", "stonebound-tremorsense", "poison-resilience", "damage-type-resistance", "born-of-flame", "cloudy-escape" })
+        foreach (var name in new[] { "natural-climber", "coldwater-swimmer", "sand-burrower", "draconic-wings", "low-light-vision", "stonebound-tremorsense", "poison-resilience", "damage-type-resistance", "born-of-flame", "cloudy-escape" })
             File.Copy(Path.Combine(source.FullName, relative, "trait." + name + ".json"),
                 Path.Combine(native, "trait." + name + ".json"), overwrite: true);
         var lightRule = File.ReadAllText(Path.Combine(source.FullName,
@@ -560,6 +560,44 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         Assert.Null(result.PassiveMovementTraits);
         Assert.Empty(result.Values);
         Assert.Contains(result.Issues, issue => issue.Code == "creature-passive-trait-unresolved");
+    }
+
+    [Fact]
+    public void CanonicalSwimPreservesOrdinaryMovementAndDoesNotGrantWaterBreathing()
+    {
+        var pinned = PassiveTraitCatalog("""
+            [{"id":"first-swim","traitId":"trait.coldwater-swimmer"},
+             {"id":"second-swim","traitId":"trait.coldwater-swimmer"},
+             {"id":"climb","traitId":"trait.natural-climber"}]
+            """);
+        var receiver = new NativeCreatureProjector(pinned);
+        var request = new NativeEffectiveCreatureRequest(pinned.RulesetId, pinned.Fingerprint,
+            "monster.passive-trait-fixture", "individual-a", []);
+        var effective = receiver.ProjectEffective(request);
+        Assert.Equal("partial", effective.Status);
+        Assert.Equal(15, effective.Values["movement.swim.base"].Value);
+        Assert.Equal(15, effective.Values["movement.swim"].Value);
+        Assert.Equal(15, effective.Values["movement.climb"].Value);
+        Assert.Equal(30, effective.Values["movement.walk"].Value);
+        var sources = effective.PassiveMovementTraits!.Where(g => g.Mode == "swim").ToArray();
+        Assert.Equal(2, sources.Length);
+        Assert.All(sources, grant =>
+        {
+            Assert.Equal("trait.coldwater-swimmer", grant.TraitId);
+            Assert.Equal(15, grant.BaseSpeedFeet);
+            Assert.False(grant.CompleteEffect.GetProperty("grantsWaterBreathing").GetBoolean());
+        });
+        var replaced = receiver.ProjectEffective(request with
+        {
+            Temporary = new(MovementSpeeds: new Dictionary<string, int> { ["swim"] = 25 })
+        });
+        Assert.Equal(25, replaced.Values["movement.swim"].Value);
+        Assert.All(replaced.PassiveMovementTraits!.Where(g => g.Mode == "swim"),
+            grant => Assert.Equal(15, grant.BaseSpeedFeet));
+        using var unsupported = System.Text.Json.JsonDocument.Parse("""
+            {"movementMode":"swim","speedFeet":15,"grantsWaterBreathing":true}
+            """);
+        Assert.False(NativePassiveMovementTrait.TryReadOrdinary(unsupported.RootElement, out _));
     }
 
     [Fact]
@@ -935,6 +973,8 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
                "parentClass":"class.personal-trait-fixture","classLevel":1,"recipientGrants":[
                  {"id":"climb","recipient":"character","effectKind":"trait","effectId":"trait.natural-climber",
                   "persistence":"entitlement","repeatable":false},
+                 {"id":"swim","recipient":"character","effectKind":"trait","effectId":"trait.coldwater-swimmer",
+                  "persistence":"entitlement","repeatable":false},
                  {"id":"light","recipient":"character","effectKind":"trait","effectId":"trait.low-light-vision",
                   "persistence":"entitlement","repeatable":false},
                  {"id":"poison","recipient":"character","effectKind":"trait","effectId":"trait.poison-resilience",
@@ -972,8 +1012,11 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         Assert.NotNull(projection);
         Assert.NotEqual("invalid", projection.Status);
         var acquired = Assert.IsAssignableFrom<IReadOnlyList<NativeAcquiredPassiveTrait>>(projection.AcquiredPassiveTraits);
-        Assert.Equal(4, acquired.Count);
-        Assert.Equal(15, Assert.Single(acquired, g => g.Movement is not null).Movement!.BaseSpeedFeet);
+        Assert.Equal(5, acquired.Count);
+        Assert.Equal(15, Assert.Single(acquired, g => g.Movement?.Mode == "climb").Movement!.BaseSpeedFeet);
+        var swimGrant = Assert.Single(acquired, g => g.Movement?.Mode == "swim");
+        Assert.Equal(15, swimGrant.Movement!.BaseSpeedFeet);
+        Assert.False(swimGrant.CompleteEffect.GetProperty("grantsWaterBreathing").GetBoolean());
         Assert.Equal("bright", NativeAcquiredPassiveTraits.Perceive(acquired, "dim").PerceivedLightLevel);
         Assert.Equal("darkness", NativeAcquiredPassiveTraits.Perceive(acquired, "darkness").PerceivedLightLevel);
         Assert.Equal(2, acquired.Count(g => g.Resistance is not null));
@@ -1043,7 +1086,7 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         var movement = new NativeMovementSpeedRequest("encounter", actor.ActorId, "climb-event", "movement.climb",
             actor.Revision, new(pinned.RulesetId, pinned.Fingerprint, "effects", 3, []), 15,
             [new("feature.speed-bonus", "bonus", NativeMovementSpeedOperation.Add, 5)], []);
-        var climbGrant = Assert.Single(acquired, g => g.Movement is not null);
+        var climbGrant = Assert.Single(acquired, g => g.Movement?.Mode == "climb");
         var movementEvidence = new NativePersonalTraitMovementEvidence(movement, character, 7, projection,
             [climbGrant.GrantId], null, [dependency]);
         var movementOwner = new PersonalTraitMovementOwner(movementEvidence);
@@ -1053,6 +1096,11 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         Assert.Equal("resolved", actualSpeed.Status);
         Assert.Equal(20m, actualSpeed.EffectiveSpeed);
         Assert.Equal(dependency, Assert.Single(actualSpeed.TraitReadRevisions!));
+        var swim = movement with { MovementModeId = "movement.swim" };
+        movementOwner.Current = movementEvidence with { Request = swim, ApplicableGrantIds = [swimGrant.GrantId] };
+        Assert.Equal(20m, Speed(swim).EffectiveSpeed);
+        movementOwner.Current = movementEvidence with { Request = swim, ApplicableGrantIds = [climbGrant.GrantId] };
+        Assert.Equal("personal-trait-movement-required", Speed(swim).Status);
         movementOwner.Current = movementEvidence with { OtherBaseSpeed = 15 };
         Assert.Equal(20m, Speed(movement).EffectiveSpeed);
         movementOwner.Current = movementEvidence with { OtherBaseSpeed = 30 };

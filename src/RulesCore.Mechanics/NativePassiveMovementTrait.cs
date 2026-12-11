@@ -38,10 +38,31 @@ internal static class NativePassiveMovementTrait
         return true;
     }
 
-    // The existing creature receiver supports ordinary climb speed. Do not
-    // flatten sand-only burrowing, powered constructs or limited wing flight
-    // into unrestricted base speeds. Explicitly preserve the canonical
-    // ordinary-climb exclusions; no additional climbing permission follows.
+    // Only complete supported ordinary movement shapes enter the shared
+    // receiver. Conditional burrowing, powered movement and limited flight
+    // must retain their own applicability procedures.
+    internal static bool TryReadOrdinary(JsonElement effect,
+        [NotNullWhen(true)] out NativePassiveMovementComponent? movement)
+    {
+        movement = null;
+        if (!TryRead(effect, false, out var candidate)) return false;
+        if (candidate.Mode == "climb" && SupportsOrdinaryClimb(effect) ||
+            candidate.Mode == "swim" && SupportsOrdinarySwim(effect))
+        {
+            movement = candidate;
+            return true;
+        }
+        return false;
+    }
+
+    private static bool SupportsOrdinarySwim(JsonElement effect) =>
+        effect.EnumerateObject().All(p => p.Name is "id" or "name" or
+            "description" or "movementMode" or "speedFeet" or "grantsWaterBreathing") &&
+        effect.TryGetProperty("grantsWaterBreathing", out var breathing) &&
+        breathing.ValueKind == JsonValueKind.False;
+
+    // Preserve the ordinary-climb exclusions; no additional climbing
+    // permission follows from the base Speed contribution.
     internal static bool SupportsOrdinaryClimb(JsonElement effect)
     {
         if (!effect.EnumerateObject().All(p => p.Name is "id" or "name" or

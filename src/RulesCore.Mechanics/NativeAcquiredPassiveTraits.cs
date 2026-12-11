@@ -33,7 +33,7 @@ internal static class NativeAcquiredPassiveTraits
     internal static bool Supports(NativeCatalogSnapshot catalog, string traitId) =>
         TryDecode(catalog, traitId, out _, out _, out _, out _);
 
-    private static bool TryDecode(NativeCatalogSnapshot catalog, string traitId,
+    internal static bool TryDecode(NativeCatalogSnapshot catalog, string traitId,
         out JsonElement effect, out NativeAcquiredMovementTerm? movement,
         out NativeAcquiredLightTerm? light, out NativeAcquiredResistanceTerm? resistance)
     {
@@ -46,8 +46,7 @@ internal static class NativeAcquiredPassiveTraits
             effect.EnumerateObject().Select(p => p.Name).Distinct(StringComparer.Ordinal).Count() !=
                 effect.EnumerateObject().Count())
             return false;
-        if (NativePassiveMovementTrait.TryRead(effect, false, out var speed) &&
-            speed.Mode == "climb" && NativePassiveMovementTrait.SupportsOrdinaryClimb(effect))
+        if (NativePassiveMovementTrait.TryReadOrdinary(effect, out var speed))
             movement = new(speed.Mode, speed.SpeedFeet);
         else if (NativePassiveLightTrait.TryRead(catalog, effect, out var perception))
             light = new(NativePassiveLightTrait.RuleId, perception.ActualLightLevel, perception.PerceivedLightLevel);

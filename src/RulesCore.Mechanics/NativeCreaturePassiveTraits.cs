@@ -67,23 +67,18 @@ internal static class NativeCreaturePassiveTraits
                 grant.Id.Length > 160 || grant.Id != grant.Id.Trim() ||
                 grant.Id.Any(char.IsControl) || !seen.Add(grant.Id) ||
                 string.IsNullOrWhiteSpace(grant.TraitId) ||
-                !catalog.TryGetById(grant.TraitId, out var definition) ||
-                !NativeTraitDefinitionCatalog.IsTrait(definition) ||
-                !definition.Definition.TryGetProperty("trait", out var effect) ||
-                effect.ValueKind != JsonValueKind.Object ||
-                effect.EnumerateObject().Select(p => p.Name).Distinct(StringComparer.Ordinal).Count() !=
-                    effect.EnumerateObject().Count())
+                !NativeAcquiredPassiveTraits.TryDecode(catalog, grant.TraitId, out var effect,
+                    out var movement, out var light, out var resistance))
                 return false;
-            if (NativePassiveMovementTrait.TryRead(effect, false, out var movement) &&
-                movement.Mode == "climb" && NativePassiveMovementTrait.SupportsOrdinaryClimb(effect))
+            if (movement is not null)
             {
-                if (speeds.TryGetValue(movement.Mode, out var prior) && prior != movement.SpeedFeet)
+                if (speeds.TryGetValue(movement.Mode, out var prior) && prior != movement.BaseSpeedFeet)
                     return false;
-                speeds[movement.Mode] = movement.SpeedFeet;
+                speeds[movement.Mode] = movement.BaseSpeedFeet;
                 movements.Add(new(grant.Id, grant.TraitId, grant.SourceDefinitionId, occurrenceId,
-                    movement.Mode, movement.SpeedFeet, effect.Clone(), grant.Acquisition));
+                    movement.Mode, movement.BaseSpeedFeet, effect.Clone(), grant.Acquisition));
             }
-            else if (NativePassiveLightTrait.TryRead(catalog, effect, out var light))
+            else if (light is not null)
             {
                 // Never encode a range-free light rule as a numeric sense.
                 if (innate.Senses?.ContainsKey(NativePassiveLightTrait.SenseId) == true)
@@ -92,7 +87,7 @@ internal static class NativeCreaturePassiveTraits
                     NativePassiveLightTrait.RuleId, light.ActualLightLevel,
                     light.PerceivedLightLevel, effect.Clone(), grant.Acquisition));
             }
-            else if (NativePassiveResistanceTrait.TryReadPoisonResilience(effect, out var resistance, out var against))
+            else if (resistance is not null)
             {
                 // A single nonrepeatable canonical effect receives one stable
                 // typed defense identity. All independent occurrences survive.
@@ -105,7 +100,8 @@ internal static class NativeCreaturePassiveTraits
                     return false;
                 if (existing is null) typedDefenses.Add(typed);
                 defenses.Add(new(grant.Id, grant.TraitId, grant.SourceDefinitionId, occurrenceId,
-                    id, resistance.DamageTypeId, resistance.Percent, against, effect.Clone(), grant.Acquisition));
+                    id, resistance.DamageTypeId, resistance.Percent, resistance.SavingThrowAdvantageAgainst,
+                    effect.Clone(), grant.Acquisition));
             }
             else return false;
         }
