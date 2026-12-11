@@ -37,6 +37,14 @@ public enum NativeCompanionDepartingAdvancementOperation { Retain, Remove }
 public sealed record NativeCompanionDepartingAdvancementDisposition(string BindingOccurrenceId,
     NativeCompanionDepartingAdvancementOperation Operation);
 
+/// <summary>Explicit same-individual foundation transformation; no new relationship,
+/// acquisition, recipient selection or fresh occurrence is created.</summary>
+public sealed record NativeCompanionTransformationReceivingRequest(string RulesetId, string Fingerprint,
+    string EventId, long ExpectedCharacterRevision, long ExpectedRelationshipRevision,
+    NativeCompanionIndividualRevision Individual, NativeCreatureEstablishmentScope Transformation,
+    IReadOnlyList<NativeCompanionIndividualRevision>? OtherIndividualRevisions = null,
+    IReadOnlyList<NativeCompanionRecipientSelection>? Selections = null);
+
 public sealed record NativeCompanionNewEntitlementBalances(IReadOnlyDictionary<string, int> HitDice,
     IReadOnlyDictionary<string, int> Resources);
 
@@ -242,7 +250,7 @@ public interface INativeCompanionAttachmentReceivingAuthority : INativeCompanion
 
 // Existing service selects the operation and loads its exact typed evidence.
 // This is an in-process invocation contract, not an HTTP request DTO.
-public enum NativeCompanionOwnerOperation { Lifecycle, Attachment, Advancement, AcquisitionLoss, Training, Statistic, AdvancementBinding, Elective, EstablishmentLifecycle, Synchronization }
+public enum NativeCompanionOwnerOperation { Lifecycle, Attachment, Advancement, AcquisitionLoss, Training, Statistic, AdvancementBinding, Elective, EstablishmentLifecycle, Synchronization, Transformation }
 
 public sealed record NativeCompanionOwnerScope(Guid OwnerId, Guid CharacterId,
     string RulesetId, string Fingerprint, long CharacterRevision, long RelationshipRevision,
@@ -258,7 +266,8 @@ public sealed record NativeCompanionOwnerEvidence(NativeCompanionOwnerScope Scop
     NativeCompanionStatisticReceivingRequest? Statistic = null,
     NativeCompanionAdvancementBindingRequest? AdvancementBinding = null,
     NativeCompanionElectiveReceivingRequest? Elective = null,
-    NativeCompanionSynchronizationReceivingRequest? Synchronization = null);
+    NativeCompanionSynchronizationReceivingRequest? Synchronization = null,
+    NativeCompanionTransformationReceivingRequest? Transformation = null);
 
 /// <summary>Existing owning service independently authenticates the actor,
 /// restores current and prior acquired scopes, full roster/individual state,
@@ -269,6 +278,17 @@ public sealed record NativeCompanionOwnerEvidence(NativeCompanionOwnerScope Scop
 public interface INativeCompanionOwnerReceivingAuthority : INativeCompanionLifecycleReceivingAuthority
 {
     NativeCompanionOwnerEvidence? Load(NativeCompanionOwnerScope scope);
+}
+
+/// <summary>The existing establishment and roster owners jointly receive the same
+/// individual transformation, its costs, receipt and all read revisions.
+/// No separate establishment candidate may commit independently.</summary>
+public interface INativeCompanionTransformationReceivingAuthority : INativeCompanionOwnerReceivingAuthority,
+    INativeCreatureEstablishmentAuthority
+{
+    bool CanReceiveTransformationAtomically(NativeCatalogSnapshot catalog, NativeCompanionLifecycleReceivingState state,
+        NativeCompanionTransformationReceivingRequest request, NativeCreatureEstablishmentEvidence establishment,
+        NativeCompanionLifecycleReceivingPlan candidate);
 }
 
 /// <summary>Lifecycle receiving over canonical earned acquisitions and
@@ -324,7 +344,7 @@ public static class NativeCompanionLifecycleReceiving
             synchronized.Any(a => a is null || a.Scope is null || a.Scope.OwnerId != scope.OwnerId))
             return Fail("unresolved-advancement-evidence", "Proposed synchronization must belong to the same existing owner.");
         int count = new object?[] { e.Lifecycle, e.Attachment, e.Advancement, e.Training, e.Statistic,
-            e.AdvancementBinding, e.Elective, e.Synchronization }.Count(x => x is not null);
+            e.AdvancementBinding, e.Elective, e.Synchronization, e.Transformation }.Count(x => x is not null);
         if (count != 1 || (scope.Operation == NativeCompanionOwnerOperation.AcquisitionLoss) != (e.Loss is not null))
             return Fail("invalid-input", "Exactly one owner-loaded operation required.");
         bool Exact(string ruleset, string fingerprint, string eventId, long characterRevision,
@@ -373,6 +393,11 @@ public static class NativeCompanionLifecycleReceiving
             NativeCompanionOwnerOperation.Synchronization when e.Synchronization is { } sync &&
                 Exact(sync.RulesetId, sync.Fingerprint, sync.EventId, sync.ExpectedCharacterRevision,
                     sync.ExpectedRelationshipRevision, sync.Individual) => PlanSynchronization(catalog, state, sync, authority),
+            NativeCompanionOwnerOperation.Transformation when e.Transformation is { } transformation &&
+                Exact(transformation.RulesetId, transformation.Fingerprint, transformation.EventId,
+                    transformation.ExpectedCharacterRevision, transformation.ExpectedRelationshipRevision, transformation.Individual) &&
+                authority is INativeCompanionTransformationReceivingAuthority transforming =>
+                    PlanTransformation(catalog, scope, state, transformation, transforming),
             _ => Fail("receiver-required", "Exact operation evidence and existing operation-specific owner required.")
         };
     }
@@ -850,6 +875,70 @@ public static class NativeCompanionLifecycleReceiving
             EntitlementHealth: transition.Health, EntitlementResources: transition.Resources, NextAdvancements: [next]);
         return authority.CanReceiveElectiveAtomically(catalog, state, r, candidate) ? candidate :
             Fail("owner-transaction-unavailable", "Choice, costs, receipt and complete roster require atomic receiving.");
+    }
+
+    private static NativeCompanionLifecycleReceivingPlan PlanTransformation(NativeCatalogSnapshot catalog,
+        NativeCompanionOwnerScope scope, NativeCompanionLifecycleReceivingState state,
+        NativeCompanionTransformationReceivingRequest r, INativeCompanionTransformationReceivingAuthority authority)
+    {
+        var individual = state.Individual;
+        var input = individual.Projection;
+        var expected = new NativeCreatureFoundationScope(scope.OwnerId, catalog.RulesetId, catalog.Fingerprint,
+            input.DefinitionId, input.OccurrenceId, individual.StateRevision);
+        if (r.Transformation != new NativeCreatureEstablishmentScope(expected, r.EventId,
+                NativeCreatureEstablishmentOperation.Transform, individual.Health.Revision) ||
+            individual.StateRevision is < 0 or >= long.MaxValue - 1 ||
+            state.Replacement is not null || state.CombatRecoveryState is not null)
+            return Fail("invalid-input", "Exact existing individual and transformation scope required.");
+        var relationship = state.Relationships.Maintained.SingleOrDefault(rel => rel.CreatureOccurrenceId == input.OccurrenceId);
+        if (relationship is null || !RosterMatches(state, relationship.RelationshipId, r.Individual, r.OtherIndividualRevisions))
+            return Fail("incomplete-roster-evidence", "Complete actual maintained roster required.");
+        if (authority.Load(r.Transformation) is not { } evidence || evidence.Scope != r.Transformation ||
+            evidence.Prior is not { } previous || previous.Scope != expected || previous.Projection != input ||
+            (individual.Advancement is { } saved ? previous != saved :
+                previous.Establishment != NativeCreatureFoundationEstablishment.Ordinary ||
+                previous.Sources is not { Count: 0 } || previous.Characters is not { Count: 0 }) ||
+            evidence.Health != individual.Health || evidence.Resources is null ||
+            !evidence.Resources.ToHashSet().SetEquals(individual.Resources) ||
+            evidence.Next is not { } next || next.Scope != expected with { StateRevision = individual.StateRevision + 1 } ||
+            next.Projection != input)
+            return Fail("stale-revision", "Exact actual and proposed same-individual establishment evidence required.");
+        var before = BindRoster(catalog, state, state.Relationships, individual, state.CharacterRevision,
+            state.Acquisitions, r.Selections);
+        var prior = before.Creatures?.GetValueOrDefault(input.OccurrenceId);
+        if (before.Status != "partial" || !HasState(individual, prior))
+            return Fail("unresolved-individual-state", "Actual current roster entitlements required.");
+        var changed = individual with { StateRevision = next.Scope.StateRevision, Advancement = next };
+        var after = BindRoster(catalog, state, state.Relationships, changed, state.CharacterRevision,
+            state.Acquisitions, r.Selections);
+        var effective = after.Creatures?.GetValueOrDefault(input.OccurrenceId);
+        if (after.Status != "partial" || effective is not { Status: "partial" })
+            return Fail(after.Status == "partial" ? "unresolved-creature" : after.Status, "Proposed roster transformation unresolved.");
+        if ((state.OtherIndividuals ?? []).Any(other => !UnchangedIndividual(other, before, after)) ||
+            !(before.Grants?.Contributions.Select(g => (g.RecipientOccurrenceId, g.OccurrenceKey)) ?? [])
+                .ToHashSet().SetEquals(after.Grants?.Contributions.Select(g => (g.RecipientOccurrenceId, g.OccurrenceKey)) ?? []))
+            return Fail("other-recipient-transition-required", "Transformation cannot implicitly change recipient grant allocation.");
+        var staged = NativeCreatureEstablishmentReceiving.StageTransformation(catalog, evidence, authority, prior!, effective);
+        if (staged.Status != "ready-for-owner-commit" || staged.Individual != next || staged.Health is null ||
+            staged.Resources is null || staged.Revisions is null || staged.RequiresUnusedOccurrence)
+            return Fail(staged.Status, staged.Reason ?? "Same-individual transformation did not resolve.");
+        if (!authority.CanClaimReceipts(state, [r.EventId]))
+            return Fail("duplicate-event", "Transformation receipt already claimed.");
+        var revisions = staged.Revisions.ToList();
+        var characterId = state.Relationships.CharacterId;
+        if (!revisions.Any(revision => revision.Domain == "character" && revision.OwnerId == characterId))
+            revisions.Add(new("character", characterId, state.CharacterRevision, state.CharacterRevision));
+        revisions.Add(new("companion-relationship", characterId, state.Relationships.Revision, state.Relationships.Revision));
+        foreach (var other in state.OtherIndividuals ?? []) AddIndividualRevisions(revisions, other);
+        if (!NativeCreatureSynchronization.AddReads(catalog, NativeCreatureSynchronization.RosterEvidence(state), revisions))
+            return Fail("unresolved-advancement-evidence", "Consistent external progression dependencies required.");
+        var candidate = new NativeCompanionLifecycleReceivingPlan("ready-for-owner-commit", state.Relationships,
+            effective, after.Grants, NewReceiptIds: [r.EventId], Revisions: revisions.AsReadOnly(),
+            EntitlementHealth: staged.Health == individual.Health ? null : staged.Health,
+            EntitlementResources: staged.Resources.ToHashSet().SetEquals(individual.Resources) ? null : staged.Resources,
+            NextAdvancements: [next]);
+        return authority.CanReceiveTransformationAtomically(catalog, state, r, evidence, candidate) ? candidate :
+            Fail("owner-transaction-unavailable", "Transformation, complete roster, costs and receipt require one existing transaction.");
     }
 
     private static NativeCompanionLifecycleReceivingPlan PlanAdvancementBinding(NativeCatalogSnapshot catalog,

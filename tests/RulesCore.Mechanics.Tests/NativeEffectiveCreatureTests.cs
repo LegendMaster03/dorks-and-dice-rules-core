@@ -1518,6 +1518,85 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
             prior with { Sources = [new(id, "transform", Milestone: new(id, request.OccurrenceId, 7, 1))] })).Status);
     }
 
+    [Fact]
+    public void MaintainedWolfTransformationComposesExistingRecipientEntitlementsAndPreservesSpentState()
+    {
+        var catalog = EstablishmentCatalog();
+        var projector = new NativeCreatureProjector(catalog);
+        var request = Request(definition: "monster.wolf") with { Fingerprint = catalog.Fingerprint };
+        var scope = FoundationScope(request);
+        var character = Guid.NewGuid();
+        var identity = new NativeFeatureAcquisitionIdentity("class-feature.f.access", "class.f", "track-f", 1);
+        var acquired = Assert.IsType<NativeRecipientFeatureAcquisition>(NativeRecipientFeatureGrants.Read(catalog, identity));
+        var training = Assert.IsType<NativeRecipientFeatureAcquisition>(NativeRecipientFeatureGrants.Read(catalog,
+            new("class-feature.f.training", "class.f", "track-f", 2)));
+        var track = new NativeVerifiedRecipientAcquisitionProjection(character, 4, catalog.RulesetId, catalog.Fingerprint,
+            identity.SourceId, identity.ClassOccurrenceId, 2, [acquired, training]);
+        var invocation = Assert.Single(NativeCompanionRecipientBinding.Entitlements(character, [acquired, training]));
+        var relationship = new NativeCompanionRelationship(character.ToString("D"), "relationship", request.DefinitionId,
+            request.OccurrenceId, NativeCompanionPersistence.Bonded, NativeCompanionDeployment.Dismissed, [invocation.OccurrenceId]);
+        var roster = new NativeCompanionRelationshipState(character.ToString("D"), 1, [relationship]);
+        var prior = new NativeCreatureAdvancementEvidence(scope, NativeCreatureFoundationEstablishment.Ordinary, request, [], []);
+        var basis = NativeCompanionRecipientBinding.ProjectRoster(catalog, character, 4, roster, [request], [track], []).Creatures![request.OccurrenceId];
+        var ordinary = projector.ProjectEffective(request);
+        var oldPool = Assert.Single(ordinary.HitDice);
+        var granted = Assert.Single(basis.HitDice, p => p != oldPool);
+        var health = new NativeHealthState(request.OccurrenceId, 3, basis.Values["hit-points.maximum"].Value!.Value,
+            2, new("temp", 2), false, false, basis.HitDice.Select(p => new NativeHitDiePool(p, p == oldPool ? 1 : 0)).ToArray());
+        var resources = basis.Resources.Select(r => r with { Current = 1 }).ToArray();
+        Assert.NotEmpty(resources);
+        var individual = new NativeCompanionIndividualEvidence(request, 7, health, resources, prior);
+        var state = new NativeCompanionLifecycleReceivingState(character, 4, roster, [track], [], individual);
+        const string id = "creature-advancement.class-fixture";
+        var next = prior with { Scope = scope with { StateRevision = 8 },
+            Establishment = NativeCreatureFoundationEstablishment.ProgressionGovernedTransformation,
+            Sources = [new(id, "transform", character, identity)], Characters = [new(character, 4, [track])] };
+        var effective = NativeCompanionRecipientBinding.ProjectRoster(catalog, character, 4, roster, [request], [track], [],
+            advancements: [next]).Creatures![request.OccurrenceId];
+        var replacement = Assert.Single(effective.HitDice, p => p != granted);
+        var transformation = new NativeCreatureEstablishmentScope(scope, "transform-roster", NativeCreatureEstablishmentOperation.Transform, 3);
+        var command = new NativeCompanionTransformationReceivingRequest(catalog.RulesetId, catalog.Fingerprint, transformation.EventId,
+            4, 1, new(request.OccurrenceId, 7, 3), transformation);
+        var selector = new NativeCompanionOwnerScope(scope.OwnerId, character, catalog.RulesetId, catalog.Fingerprint, 4, 1,
+            command.Individual, command.EventId, NativeCompanionOwnerOperation.Transformation);
+        var loss = new NativeHealthResolution.EntitlementLoss(2, new Dictionary<string, int?> { [oldPool.OccurrenceId] = null });
+        var establishment = new NativeCreatureEstablishmentEvidence(transformation, next, prior, health, resources,
+            NewHitDice: new Dictionary<string, int> { [replacement.OccurrenceId] = 1 }, HealthLoss: loss);
+        var authority = new LifecycleReceivingAuthority { Creation = establishment };
+        NativeCompanionLifecycleReceivingPlan Plan()
+        {
+            authority.Loaded = new(selector, state, Transformation: command);
+            return NativeCompanionLifecycleReceiving.PlanOwnerLoaded(catalog, selector, authority);
+        }
+        authority.Creation = establishment with { NewHitDice = new Dictionary<string, int> { [replacement.OccurrenceId] = 2 } };
+        Assert.Equal("retained-balance-required", Plan().Status);
+        authority.Creation = establishment;
+        authority.AllowCreation = false;
+        Assert.Equal("unauthorized", Plan().Status);
+        authority.AllowCreation = true;
+        authority.Claims.Add(command.EventId);
+        Assert.Equal("duplicate-event", Plan().Status);
+        authority.Claims.Clear();
+        authority.AllowReceive = false;
+        Assert.Equal("owner-transaction-unavailable", Plan().Status);
+        authority.AllowReceive = true;
+        var result = Plan();
+        Assert.Equal("ready-for-owner-commit", result.Status);
+        Assert.Equal(roster, result.Relationships);
+        Assert.Equal(next, Assert.Single(result.NextAdvancements!));
+        Assert.Equal(2, result.EntitlementHealth!.CurrentHitPoints);
+        Assert.Equal(health.TemporaryHitPoints, result.EntitlementHealth.TemporaryHitPoints);
+        Assert.Equal(0, Assert.Single(result.EntitlementHealth.HitDice, p => p.Entitlement == granted).Remaining);
+        Assert.Equal(1, Assert.Single(result.EntitlementHealth.HitDice, p => p.Entitlement == replacement).Remaining);
+        Assert.Null(result.EntitlementResources);
+        Assert.Null(result.CreatedIndividual);
+        Assert.Equal(8, Assert.Single(result.Revisions!, r => r.Domain == "creature-state").CandidateRevision);
+        Assert.Equal(1, Assert.Single(result.Revisions!, r => r.Domain == "companion-relationship").ExpectedRevision);
+        Assert.Equal(4, Assert.Single(result.Revisions!, r => r.Domain == "character").ExpectedRevision);
+        Assert.Equal(command.EventId, Assert.Single(result.NewReceiptIds!));
+        Assert.Equal(1, Assert.Single(health.HitDice, p => p.Entitlement == oldPool).Remaining);
+    }
+
     private sealed class AdvancementTransitionOwner(NativeCreatureAdvancementTransitionEvidence evidence)
         : INativeCreatureAdvancementReceivingAuthority
     {
@@ -4799,8 +4878,12 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
     }
 
     private sealed class LifecycleReceivingAuthority : INativeCompanionAttachmentReceivingAuthority,
-        INativeCompanionStatisticReceivingAuthority, INativeCompanionEstablishmentLifecycleAuthority
+        INativeCompanionStatisticReceivingAuthority, INativeCompanionEstablishmentLifecycleAuthority,
+        INativeCompanionTransformationReceivingAuthority
     {
+        public bool CanReceiveTransformationAtomically(NativeCatalogSnapshot catalog, NativeCompanionLifecycleReceivingState state,
+            NativeCompanionTransformationReceivingRequest request, NativeCreatureEstablishmentEvidence establishment,
+            NativeCompanionLifecycleReceivingPlan candidate) => AllowReceive;
         internal NativeCompanionEstablishmentLifecycleEvidence? Compound;
         internal NativeCreatureEstablishmentEvidence? Creation;
         internal bool CreationUnused = true, AllowCreation = true;

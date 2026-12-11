@@ -68,8 +68,20 @@ public static class NativeCreatureEstablishmentReceiving
             ? PlanCore(catalog, scope, authority, true)
             : new("invalid-input", Reason: "Compound creation requires a fresh occurrence.");
 
+    // The maintained roster receiver computes both projections with the
+    // actual recipient contributions, then stages the same transformation.
+    // Only this internal path may substitute roster-composed projections.
+    internal static NativeCreatureEstablishmentPlan StageTransformation(NativeCatalogSnapshot catalog,
+        NativeCreatureEstablishmentEvidence evidence, INativeCreatureEstablishmentAuthority authority,
+        NativeEffectiveCreatureProjection prior, NativeEffectiveCreatureProjection next) =>
+        evidence.Scope.Operation == NativeCreatureEstablishmentOperation.Transform
+            ? PlanCore(catalog, evidence.Scope, authority, true, evidence, prior, next)
+            : new("invalid-input", Reason: "Maintained transformation requires an existing occurrence.");
+
     private static NativeCreatureEstablishmentPlan PlanCore(NativeCatalogSnapshot catalog,
-        NativeCreatureEstablishmentScope scope, INativeCreatureEstablishmentAuthority authority, bool compound)
+        NativeCreatureEstablishmentScope scope, INativeCreatureEstablishmentAuthority authority, bool compound,
+        NativeCreatureEstablishmentEvidence? loaded = null, NativeEffectiveCreatureProjection? composedPrior = null,
+        NativeEffectiveCreatureProjection? composedNext = null)
     {
         NativeCreatureEstablishmentPlan Fail(string status, string reason) => new(status, Reason: reason);
         if (scope is null || scope.Individual is not { } individual || authority is null ||
@@ -82,7 +94,7 @@ public static class NativeCreatureEstablishmentReceiving
         if (create ? individual.StateRevision != 0 || scope.HealthRevision is not null :
             scope.HealthRevision is null or < 0)
             return Fail("invalid-input", "Fresh occurrence or exact existing health revision required.");
-        if (authority.Load(scope) is not { } evidence || evidence.Scope != scope ||
+        if ((loaded ?? authority.Load(scope)) is not { } evidence || evidence.Scope != scope ||
             evidence.Next is not { } next || next.Scope != (create ? individual :
                 individual with { StateRevision = individual.StateRevision + 1 }) ||
             next.Establishment != (create ? NativeCreatureFoundationEstablishment.ProgressionGovernedCreation :
@@ -102,15 +114,18 @@ public static class NativeCreatureEstablishmentReceiving
         if (!NativeCreatureElectives.RetainsReceipts(evidence.Prior?.Sources ?? [], next.Sources))
             return Fail("elective-transition-required", "Establishment cannot implicitly acquire or change elective receipts.");
         var proposed = NativeCreatureAdvancement.ProjectEvidence(catalog, next.Scope, next);
-        if (proposed.Status != "partial" || proposed.Creature is not { Status: "partial" } effective ||
+        if (proposed.Status != "partial" || proposed.Creature is not { Status: "partial" } canonical ||
             proposed.Sources is not { } sources ||
             sources.Any(s => s.Suspended || !create && s.Authority == NativeCreatureAdvancementAuthorityKind.SynchronizedProgression))
             return Fail("unresolved-establishment", "Canonical governed foundation and authorized sources required.");
         var dependencies = proposed.SynchronizationDependencies ?? [];
         if (dependencies.Count != 0 && !authority.AuthorizesSynchronizedEstablishment(catalog, evidence, dependencies))
             return Fail("unauthorized", "Existing owner did not verify the exact current synchronized establishment source.");
+        var effective = composedNext ?? canonical;
         var request = next.Projection;
-        if (effective.Values.GetValueOrDefault("hit-points.maximum") is not { Status: "resolved", Value: int maximum } ||
+        if (effective.Status != "partial" || effective.DefinitionId != request.DefinitionId ||
+            effective.OccurrenceId != request.OccurrenceId ||
+            effective.Values.GetValueOrDefault("hit-points.maximum") is not { Status: "resolved", Value: int maximum } ||
             effective.Values.GetValueOrDefault("hit-dice.maximum")?.Status != "resolved" ||
             effective.Issues.Any(i => i.Code == "resource-entitlements-unresolved"))
             return Fail("unresolved-individual-state", "Exact health and resource entitlement coverage required.");
@@ -149,7 +164,7 @@ public static class NativeCreatureEstablishmentReceiving
             if (before.Sources is not { } priorSources || before.Status != "partial" ||
                 priorSources.Any(s => s.Authority == NativeCreatureAdvancementAuthorityKind.SynchronizedProgression || s.Suspended) ||
                 previous.Characters.Any(c => !histories.TryGetValue(c.CharacterId, out var revision) || revision != c.CharacterRevision) ||
-                !NativeCreatureEntitlementSettlement.Matches(request, evidence.Health!, evidence.Resources!, before.Creature))
+                !NativeCreatureEntitlementSettlement.Matches(request, evidence.Health!, evidence.Resources!, composedPrior ?? before.Creature))
                 return Fail("unresolved-individual-state", "Actual prior individual and unchanged character dependency revisions required.");
             // An existing earned development source must survive unchanged.
             // The transformation is not permission to remove another benefit.
