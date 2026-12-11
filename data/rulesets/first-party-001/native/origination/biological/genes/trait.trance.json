@@ -2,6 +2,7 @@
   "id": "trait.trance",
   "name": "Trance",
   "kind": "origin-trait",
+  "originFamily": "biological",
   "trait": {
     "id": "trance",
     "description": "Complete a Long Rest through four hours of trancelike meditation. Elves do not need to sleep.",

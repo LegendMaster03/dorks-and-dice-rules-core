@@ -2,6 +2,7 @@
   "id": "trait.dancing-lights",
   "name": "Dancing Lights",
   "kind": "origin-trait",
+  "originFamily": "biological",
   "trait": {
     "id": "dancing-lights",
     "originBindings": {

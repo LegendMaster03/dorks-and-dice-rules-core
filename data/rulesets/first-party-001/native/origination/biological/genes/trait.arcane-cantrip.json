@@ -2,6 +2,7 @@
   "id": "trait.arcane-cantrip",
   "name": "Arcane Cantrip",
   "kind": "origin-trait",
+  "originFamily": "biological",
   "trait": {
     "id": "arcane-cantrip",
     "originBindings": {

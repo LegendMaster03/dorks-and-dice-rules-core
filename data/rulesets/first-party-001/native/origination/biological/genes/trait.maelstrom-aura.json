@@ -2,6 +2,7 @@
   "id": "trait.maelstrom-aura",
   "name": "Maelstrom Aura",
   "kind": "origin-trait",
+  "originFamily": "biological",
   "trait": {
     "id": "maelstrom-aura",
     "name": "Maelstrom Aura",

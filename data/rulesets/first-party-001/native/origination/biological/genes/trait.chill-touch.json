@@ -2,6 +2,7 @@
   "id": "trait.chill-touch",
   "name": "Chill Touch",
   "kind": "origin-trait",
+  "originFamily": "biological",
   "trait": {
     "id": "chill-touch",
     "originBindings": {

@@ -2,6 +2,7 @@
   "id": "trait.poison-resilience",
   "name": "Poison Resilience",
   "kind": "origin-trait",
+  "originFamily": "biological",
   "trait": {
     "id": "poison-resilience",
     "description": "Advantage on saving throws against poison effects and 50 percent resistance to poison damage.",

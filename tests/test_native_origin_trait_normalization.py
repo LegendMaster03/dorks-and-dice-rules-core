@@ -46,6 +46,7 @@ class NativeOriginTraitNormalizationTests(unittest.TestCase):
                     self.assertIn(definition_id, self.definitions)
                     definition = self.definitions[definition_id]
                     self.assertEqual("origin-trait", definition["kind"])
+                    self.assertEqual("biological", definition["originFamily"])
                     self.assertTrue(definition["name"])
                     self.assertEqual(definition_id, definition["id"])
                     self.assertIsInstance(definition["trait"], dict)

@@ -2,6 +2,7 @@
   "id": "trait.chthonic-life-siphon",
   "name": "Chthonic Life Siphon",
   "kind": "origin-trait",
+  "originFamily": "biological",
   "trait": {
     "id": "chthonic-life-siphon",
     "name": "Chthonic Life Siphon",

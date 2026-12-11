@@ -2,6 +2,7 @@
   "id": "trait.born-of-flame",
   "name": "Born of Flame",
   "kind": "origin-trait",
+  "originFamily": "biological",
   "trait": {
     "id": "born-of-flame",
     "name": "Born of Flame",

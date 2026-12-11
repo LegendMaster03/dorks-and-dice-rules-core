@@ -2,6 +2,7 @@
   "id": "trait.forest-illusion",
   "name": "Forest Illusion",
   "kind": "origin-trait",
+  "originFamily": "biological",
   "trait": {
     "id": "forest-illusion",
     "description": "Cast Minor Illusion at will.",

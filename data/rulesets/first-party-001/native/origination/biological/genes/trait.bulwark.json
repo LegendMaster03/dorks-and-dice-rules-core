@@ -2,6 +2,7 @@
   "id": "trait.bulwark",
   "name": "Bulwark",
   "kind": "origin-trait",
+  "originFamily": "biological",
   "trait": {
     "id": "bulwark",
     "name": "Bulwark",

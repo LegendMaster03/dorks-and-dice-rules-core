@@ -2,6 +2,7 @@
   "id": "trait.displaced-voice",
   "name": "Displaced Voice",
   "kind": "origin-trait",
+  "originFamily": "biological",
   "trait": {
     "id": "displaced-voice",
     "name": "Displaced Voice",

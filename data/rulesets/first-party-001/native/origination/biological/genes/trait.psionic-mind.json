@@ -2,6 +2,7 @@
   "id": "trait.psionic-mind",
   "name": "Psionic Mind",
   "kind": "origin-trait",
+  "originFamily": "biological",
   "trait": {
     "id": "psionic-mind",
     "name": "Psionic Mind",

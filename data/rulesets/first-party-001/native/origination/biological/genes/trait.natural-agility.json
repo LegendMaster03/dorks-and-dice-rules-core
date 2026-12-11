@@ -2,6 +2,7 @@
   "id": "trait.natural-agility",
   "name": "Natural Agility",
   "kind": "origin-trait",
+  "originFamily": "biological",
   "trait": {
     "id": "natural-agility",
     "description": "Gain +2 Climb, +2 Jump and +2 Move Silently.",

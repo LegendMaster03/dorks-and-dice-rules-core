@@ -2,6 +2,7 @@
   "id": "trait.potent-venom",
   "name": "Potent Venom",
   "kind": "origin-trait",
+  "originFamily": "biological",
   "trait": {
     "id": "potent-venom",
     "name": "Potent Venom",

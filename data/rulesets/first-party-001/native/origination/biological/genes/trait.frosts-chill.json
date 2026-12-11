@@ -2,6 +2,7 @@
   "id": "trait.frosts-chill",
   "name": "Frost's Chill",
   "kind": "origin-trait",
+  "originFamily": "biological",
   "trait": {
     "id": "frosts-chill",
     "name": "Frost's Chill",

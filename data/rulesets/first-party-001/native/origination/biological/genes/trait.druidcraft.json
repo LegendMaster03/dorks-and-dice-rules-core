@@ -2,6 +2,7 @@
   "id": "trait.druidcraft",
   "name": "Druidcraft",
   "kind": "origin-trait",
+  "originFamily": "biological",
   "trait": {
     "id": "druidcraft",
     "originBindings": {

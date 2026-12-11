@@ -2,6 +2,7 @@
   "id": "trait.stability",
   "name": "Stability",
   "kind": "origin-trait",
+  "originFamily": "biological",
   "trait": {
     "id": "stability",
     "description": "While on stable ground, gain advantage on checks and saving throws resisting forced pushing or being knocked Prone; does not cover pulling or confer immunity.",

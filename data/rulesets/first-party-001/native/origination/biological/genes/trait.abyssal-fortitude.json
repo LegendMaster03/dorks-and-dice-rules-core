@@ -2,6 +2,7 @@
   "id": "trait.abyssal-fortitude",
   "name": "Abyssal Fortitude",
   "kind": "origin-trait",
+  "originFamily": "biological",
   "trait": {
     "id": "abyssal-fortitude",
     "name": "Abyssal Fortitude",

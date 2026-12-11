@@ -2,6 +2,7 @@
   "id": "trait.magical-sleep",
   "name": "Magical Sleep",
   "kind": "origin-trait",
+  "originFamily": "biological",
   "trait": {
     "id": "magical-sleep",
     "description": "Immune to magical sleep that is not willingly accepted. Can consent to a specific magical sleep effect; this is not a general immunity toggle.",

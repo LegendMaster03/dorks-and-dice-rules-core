@@ -2,6 +2,7 @@
   "id": "trait.amphibious",
   "name": "Amphibious",
   "kind": "origin-trait",
+  "originFamily": "biological",
   "trait": {
     "id": "amphibious",
     "name": "Amphibious",

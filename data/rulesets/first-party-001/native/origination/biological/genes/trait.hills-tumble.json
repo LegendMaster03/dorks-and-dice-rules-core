@@ -2,6 +2,7 @@
   "id": "trait.hills-tumble",
   "name": "Hill's Tumble",
   "kind": "origin-trait",
+  "originFamily": "biological",
   "trait": {
     "id": "hills-tumble",
     "name": "Hill's Tumble",

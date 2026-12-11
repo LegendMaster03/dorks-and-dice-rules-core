@@ -2,6 +2,7 @@
   "id": "trait.animal-speech",
   "name": "Animal Speech",
   "kind": "origin-trait",
+  "originFamily": "biological",
   "trait": {
     "id": "animal-speech",
     "description": "Cast Speak with Animals to communicate only with ordinary animals native to the habitat configured by this gene's source sub-trait. Communication can convey basic ideas and observations, but does not increase an animal's knowledge or compel cooperation. Free uses equal Proficiency Bonus per Long Rest; additional casts can use applicable spell slots. Independent spellcasting from other sources is unaffected.",

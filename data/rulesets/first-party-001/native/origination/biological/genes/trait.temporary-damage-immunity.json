@@ -2,6 +2,7 @@
   "id": "trait.temporary-damage-immunity",
   "name": "Temporary Damage Immunity",
   "kind": "origin-trait",
+  "originFamily": "biological",
   "trait": {
     "id": "temporary-damage-immunity",
     "name": "Temporary Damage Immunity",

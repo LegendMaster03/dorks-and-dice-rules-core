@@ -2,6 +2,7 @@
   "id": "trait.ancestral-aptitude",
   "name": "Ancestral Aptitude",
   "kind": "origin-trait",
+  "originFamily": "biological",
   "trait": {
     "id": "ancestral-aptitude",
     "name": "Ancestral Aptitude",

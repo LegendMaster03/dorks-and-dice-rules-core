@@ -2,6 +2,7 @@
   "id": "trait.bountiful-luck",
   "name": "Bountiful Luck",
   "kind": "origin-trait",
+  "originFamily": "biological",
   "trait": {
     "id": "bountiful-luck",
     "name": "Bountiful Luck",

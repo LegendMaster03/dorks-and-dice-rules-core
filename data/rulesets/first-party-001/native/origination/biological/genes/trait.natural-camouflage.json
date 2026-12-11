@@ -2,6 +2,7 @@
   "id": "trait.natural-camouflage",
   "name": "Natural Camouflage",
   "kind": "origin-trait",
+  "originFamily": "biological",
   "trait": {
     "id": "natural-camouflage",
     "name": "Natural Camouflage",

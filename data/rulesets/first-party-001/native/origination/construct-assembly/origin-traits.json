@@ -3,6 +3,7 @@
     "id": "trait.construct.ordinary-optical-sight",
     "name": "Construct Optical Sight",
     "kind": "origin-trait",
+    "originFamily": "construct",
     "rulesStatus": "candidate physical functional trait; nonvisual conditions apply; no special vision or bonus",
     "trait": {
       "id": "ordinary-optical-sight",
@@ -16,6 +17,7 @@
     "id": "trait.construct.physical-manipulation",
     "name": "Construct Physical Manipulation",
     "kind": "origin-trait",
+    "originFamily": "construct",
     "rulesStatus": "candidate physical functional trait; no bonus action or weapon proficiency",
     "trait": {
       "id": "physical-manipulation",
@@ -29,6 +31,7 @@
     "id": "trait.construct.ordinary-communication",
     "name": "Construct Ordinary Communication",
     "kind": "origin-trait",
+    "originFamily": "construct",
     "rulesStatus": "starting-playtest functional trait; no additional language entitlement",
     "trait": {
       "id": "ordinary-communication",
@@ -42,6 +45,7 @@
     "id": "trait.construct.ordinary-ground-movement",
     "name": "Construct Ordinary Ground Movement",
     "kind": "origin-trait",
+    "originFamily": "construct",
     "rulesStatus": "starting-playtest functional trait; movement and structural support integration remain provisional",
     "trait": {
       "id": "ordinary-ground-movement",
@@ -55,6 +59,7 @@
     "id": "trait.construct.climbing-movement",
     "name": "Construct Climbing Movement",
     "kind": "origin-trait",
+    "originFamily": "construct",
     "rulesStatus": "provisional playable movement-speed candidate; mobility, energy and physical-load balance require integrated testing",
     "trait": {
       "id": "climbing-movement",
@@ -70,6 +75,7 @@
     "id": "trait.construct.flying-movement",
     "name": "Construct Flying Movement",
     "kind": "origin-trait",
+    "originFamily": "construct",
     "rulesStatus": "provisional playable movement-speed candidate; mobility, energy and physical-load balance require integrated testing",
     "trait": {
       "id": "flying-movement",
@@ -85,6 +91,7 @@
     "id": "trait.construct.burrowing-movement",
     "name": "Construct Burrowing Movement",
     "kind": "origin-trait",
+    "originFamily": "construct",
     "rulesStatus": "provisional playable movement-speed candidate; mobility, energy and physical-load balance require integrated testing",
     "trait": {
       "id": "burrowing-movement",
@@ -101,6 +108,7 @@
     "id": "trait.construct.swimming-movement",
     "name": "Construct Swimming Movement",
     "kind": "origin-trait",
+    "originFamily": "construct",
     "rulesStatus": "provisional playable movement-speed candidate; mobility, energy and physical-load balance require integrated testing",
     "trait": {
       "id": "swimming-movement",

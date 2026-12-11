@@ -2,6 +2,7 @@
   "id": "trait.poison-tolerance",
   "name": "Poison Tolerance",
   "kind": "origin-trait",
+  "originFamily": "biological",
   "trait": {
     "id": "poison-tolerance",
     "name": "Poison Tolerance",

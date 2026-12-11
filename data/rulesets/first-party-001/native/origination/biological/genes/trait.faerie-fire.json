@@ -2,6 +2,7 @@
   "id": "trait.faerie-fire",
   "name": "Faerie Fire",
   "kind": "origin-trait",
+  "originFamily": "biological",
   "trait": {
     "id": "faerie-fire",
     "originBindings": {

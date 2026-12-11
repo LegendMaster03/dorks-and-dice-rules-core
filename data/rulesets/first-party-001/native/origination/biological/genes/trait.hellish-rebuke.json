@@ -2,6 +2,7 @@
   "id": "trait.hellish-rebuke",
   "name": "Hellish Rebuke",
   "kind": "origin-trait",
+  "originFamily": "biological",
   "trait": {
     "id": "hellish-rebuke",
     "originBindings": {

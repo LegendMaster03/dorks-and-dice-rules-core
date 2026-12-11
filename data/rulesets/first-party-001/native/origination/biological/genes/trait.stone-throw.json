@@ -2,6 +2,7 @@
   "id": "trait.stone-throw",
   "name": "Stone Throw",
   "kind": "origin-trait",
+  "originFamily": "biological",
   "trait": {
     "id": "stone-throw",
     "name": "Stone Throw",

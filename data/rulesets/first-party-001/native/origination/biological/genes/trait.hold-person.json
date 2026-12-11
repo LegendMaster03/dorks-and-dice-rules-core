@@ -2,6 +2,7 @@
   "id": "trait.hold-person",
   "name": "Hold Person",
   "kind": "origin-trait",
+  "originFamily": "biological",
   "trait": {
     "id": "hold-person",
     "originBindings": {

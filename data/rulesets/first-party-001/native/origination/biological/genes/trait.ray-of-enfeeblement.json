@@ -2,6 +2,7 @@
   "id": "trait.ray-of-enfeeblement",
   "name": "Ray Of Enfeeblement",
   "kind": "origin-trait",
+  "originFamily": "biological",
   "trait": {
     "id": "ray-of-enfeeblement",
     "originBindings": {

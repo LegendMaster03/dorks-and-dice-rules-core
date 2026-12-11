@@ -2,6 +2,7 @@
   "id": "trait.cloudy-escape",
   "name": "Cloudy Escape",
   "kind": "origin-trait",
+  "originFamily": "biological",
   "trait": {
     "id": "cloudy-escape",
     "name": "Cloudy Escape",

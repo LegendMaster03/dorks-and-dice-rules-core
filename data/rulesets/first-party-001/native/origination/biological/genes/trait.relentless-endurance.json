@@ -2,6 +2,7 @@
   "id": "trait.relentless-endurance",
   "name": "Relentless Endurance",
   "kind": "origin-trait",
+  "originFamily": "biological",
   "trait": {
     "id": "relentless-endurance",
     "name": "Relentless Endurance",

@@ -2,6 +2,7 @@
   "id": "trait.mountain-leap",
   "name": "Mountain Leap",
   "kind": "origin-trait",
+  "originFamily": "biological",
   "trait": {
     "id": "mountain-leap",
     "name": "Mountain Leap",

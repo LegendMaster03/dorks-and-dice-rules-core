@@ -2,6 +2,7 @@
   "id": "trait.dwarven-fortitude",
   "name": "Dwarven Fortitude",
   "kind": "origin-trait",
+  "originFamily": "biological",
   "trait": {
     "id": "dwarven-fortitude",
     "name": "Dwarven Fortitude",

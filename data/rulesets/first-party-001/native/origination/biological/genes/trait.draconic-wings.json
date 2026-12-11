@@ -2,6 +2,7 @@
   "id": "trait.draconic-wings",
   "name": "Draconic Wings",
   "kind": "origin-trait",
+  "originFamily": "biological",
   "trait": {
     "id": "draconic-wings",
     "name": "Draconic Wings",

@@ -2,6 +2,7 @@
   "id": "trait.storm-strike",
   "name": "Storm Strike",
   "kind": "origin-trait",
+  "originFamily": "biological",
   "trait": {
     "id": "storm-strike",
     "name": "Storm Strike",

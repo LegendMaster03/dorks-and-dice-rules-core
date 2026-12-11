@@ -224,6 +224,35 @@ public sealed class NativeCatalogTests
     }
 
     [Fact]
+    public void OriginFamilyIsAuthoredAndIndependentOfFileLocation()
+    {
+        using var fixture = new Fixture();
+        fixture.Native("other/trait.json",
+            """{"id":"trait.moved","name":"Moved","kind":"origin-trait","originFamily":"biological","trait":{"id":"moved"}}""");
+        fixture.Native("origination/biological/genes/unclassified.json",
+            """{"id":"trait.unclassified","name":"Unclassified","kind":"origin-trait","trait":{"id":"unclassified"}}""");
+        var catalog = fixture.Load();
+        Assert.True(catalog.TryGetById("trait.moved", out var moved));
+        Assert.Equal("biological", NativeTraitDefinitionCatalog.OriginFamily(moved));
+        Assert.True(catalog.TryGetById("trait.unclassified", out var unclassified));
+        Assert.Null(NativeTraitDefinitionCatalog.OriginFamily(unclassified));
+    }
+
+    [Theory]
+    [InlineData("trait", "biological")]
+    [InlineData("origin-trait", "equipment")]
+    public void InvalidOriginFamilyDeclarationsFailCatalogLoad(string kind, string family)
+    {
+        using var fixture = new Fixture();
+        fixture.Native("trait.json", JsonSerializer.Serialize(new
+        {
+            id = "trait.example", name = "Example", kind, originFamily = family,
+            trait = new { id = "example" }
+        }));
+        Assert.Equal("invalid_trait_origin_family", Failure(fixture).ReasonCode);
+    }
+
+    [Fact]
     public void SharedTraitIdentityDoesNotAuthorizeCrossDomainReferences()
     {
         using var equipmentAsOrigin = new Fixture();

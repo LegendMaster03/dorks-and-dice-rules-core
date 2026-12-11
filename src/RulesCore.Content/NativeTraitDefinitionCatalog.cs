@@ -31,13 +31,28 @@ public static class NativeTraitDefinitionCatalog
             payload.ValueKind == JsonValueKind.Object;
     }
 
-    // Preserve the existing native family partition in one place during the
-    // cutover. This is authored-family metadata, not inheritance permission.
-    // An explicit domain declaration will replace this path convention.
+    // Family is an authored Origin domain, not an acquisition or transmission
+    // entitlement. Directory placement is provenance only.
     public static string? OriginFamily(NativeRuleEntity? entity) =>
-        !IsOriginTrait(entity) ? null :
-        entity.SourcePath.StartsWith("native/origination/biological/genes/", StringComparison.Ordinal)
-            ? "biological" :
-        entity.SourcePath.StartsWith("native/origination/construct-assembly/", StringComparison.Ordinal)
-            ? "construct" : null;
+        IsOriginTrait(entity) &&
+        entity.Definition.TryGetProperty("originFamily", out var family) &&
+        family.ValueKind == JsonValueKind.String &&
+        family.GetString() is "biological" or "construct"
+            ? family.GetString() : null;
+
+    internal static void ValidateOriginFamilies(IEnumerable<NativeRuleEntity> entities)
+    {
+        foreach (var entity in entities)
+        {
+            // Unclassified older isolated fixtures remain usable as Origin
+            // payloads, but do not acquire a family from their file path.
+            if (!entity.Definition.TryGetProperty("originFamily", out _))
+                continue;
+            if (entity.Definition.EnumerateObject().Count(p => p.Name == "originFamily") != 1 ||
+                OriginFamily(entity) is null ||
+                !TryReadOriginPayload(entity, out _))
+                throw new NativeCatalogLoadException("invalid_trait_origin_family",
+                    entity.Id + ": Origin family requires an applicable canonical Origin trait payload.");
+        }
+    }
 }

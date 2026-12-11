@@ -2,6 +2,7 @@
   "id": "trait.keen-senses",
   "name": "Keen Senses",
   "kind": "origin-trait",
+  "originFamily": "biological",
   "trait": {
     "id": "keen-senses",
     "description": "Gain +2 Listen and +2 Spot. Existing Perception composite calculation uses these bonuses.",

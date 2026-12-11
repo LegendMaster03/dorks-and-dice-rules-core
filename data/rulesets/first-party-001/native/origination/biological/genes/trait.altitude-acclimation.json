@@ -2,6 +2,7 @@
   "id": "trait.altitude-acclimation",
   "name": "Altitude Acclimation",
   "kind": "origin-trait",
+  "originFamily": "biological",
   "trait": {
     "id": "altitude-acclimation",
     "name": "Altitude Acclimation",

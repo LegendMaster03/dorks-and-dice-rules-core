@@ -2,6 +2,7 @@
   "id": "trait.otherworldly-presence",
   "name": "Otherworldly Presence",
   "kind": "origin-trait",
+  "originFamily": "biological",
   "trait": {
     "id": "otherworldly-presence",
     "originBindings": {

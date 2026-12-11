@@ -2,6 +2,7 @@
   "id": "trait.adrenaline-rush",
   "name": "Adrenaline Rush",
   "kind": "origin-trait",
+  "originFamily": "biological",
   "trait": {
     "id": "adrenaline-rush",
     "name": "Adrenaline Rush",

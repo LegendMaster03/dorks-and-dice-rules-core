@@ -2,6 +2,7 @@
   "id": "trait.savage-attacks",
   "name": "Savage Attacks",
   "kind": "origin-trait",
+  "originFamily": "biological",
   "trait": {
     "id": "savage-attacks",
     "name": "Savage Attacks",

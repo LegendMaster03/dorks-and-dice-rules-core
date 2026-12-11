@@ -2,6 +2,7 @@
   "id": "trait.fade-away",
   "name": "Fade Away",
   "kind": "origin-trait",
+  "originFamily": "biological",
   "trait": {
     "id": "fade-away",
     "name": "Fade Away",

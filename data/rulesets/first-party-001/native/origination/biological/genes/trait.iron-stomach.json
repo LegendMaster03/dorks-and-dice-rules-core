@@ -2,6 +2,7 @@
   "id": "trait.iron-stomach",
   "name": "Iron Stomach",
   "kind": "origin-trait",
+  "originFamily": "biological",
   "trait": {
     "id": "iron-stomach",
     "name": "Iron Stomach",

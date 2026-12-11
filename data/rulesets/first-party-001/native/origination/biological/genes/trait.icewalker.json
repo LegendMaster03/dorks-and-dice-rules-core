@@ -2,6 +2,7 @@
   "id": "trait.icewalker",
   "name": "Icewalker",
   "kind": "origin-trait",
+  "originFamily": "biological",
   "trait": {
     "id": "icewalker",
     "name": "Icewalker",

@@ -109,6 +109,7 @@ public static class NativeCatalogLoader
         // own source-specific reference validation before promotion.
         if (expected.RulesetId == "first-party-001")
         {
+            NativeTraitDefinitionCatalog.ValidateOriginFamilies(entities);
             (resolvedEntities, traitReferences) = ResolveOriginTraitReferences(entities);
             ValidateConditionReferences(resolvedEntities);
             ValidateEquipmentReferences(resolvedEntities);

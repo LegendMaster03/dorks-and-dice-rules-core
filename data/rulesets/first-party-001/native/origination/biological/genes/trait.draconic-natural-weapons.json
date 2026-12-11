@@ -2,6 +2,7 @@
   "id": "trait.draconic-natural-weapons",
   "name": "Draconic Natural Weapons",
   "kind": "origin-trait",
+  "originFamily": "biological",
   "trait": {
     "id": "draconic-natural-weapons",
     "name": "Draconic Natural Weapons",

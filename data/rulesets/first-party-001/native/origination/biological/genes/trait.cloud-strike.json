@@ -2,6 +2,7 @@
   "id": "trait.cloud-strike",
   "name": "Cloud Strike",
   "kind": "origin-trait",
+  "originFamily": "biological",
   "trait": {
     "id": "cloud-strike",
     "name": "Cloud Strike",
