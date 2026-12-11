@@ -2247,8 +2247,45 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         Assert.Equal(foundation, Assert.Single(historicalRead.Creature!.HitDice));
         Assert.Equal(0, historicalRead.Creature.Values["movement.walk"].Value);
         Assert.Empty(historicalRead.Creature.NaturalAttackAccuracy);
-        Assert.Equal("unresolved", projector.ProjectOwnerLoadedAdvancement(retired.Scope,
-            new AdvancementAuthority(retired with { Characters = [history] })).Status);
+        // Reacquisition does not reactivate this historical binding or
+        // authorize a second fresh binding of its development.
+        var reacquired = retired with { Characters = [history] };
+        Assert.Equal(0, Assert.Single(projector.ProjectOwnerLoadedAdvancement(reacquired.Scope,
+            new AdvancementAuthority(reacquired)).Sources!).AppliedMilestone);
+        var duplicate = reacquired with { Sources = [retired.Sources[0], source with { OccurrenceId = "fresh-copy" }] };
+        Assert.Equal("unresolved", projector.ProjectOwnerLoadedAdvancement(duplicate.Scope,
+            new AdvancementAuthority(duplicate)).Status);
+
+        // The same acquisition can be lost while the source is active. Its
+        // actual retained state and the ordinary health/resource disposition
+        // must be received together, without an intermediate suspension.
+        state = state with { Individual = individual };
+        var direct = evidence with { Scope = scope with { StateRevision = scope.StateRevision + 1 }, Characters = [],
+            Sources = [source with { Retirement = new("retire-active", 5, 1),
+                Suspension = retained with { ReceiptId = "retire-active" } }] };
+        var activeRemoval = removal with { EventId = "retire-active",
+            Individual = new(request.OccurrenceId, individual.StateRevision, health.Revision), NextAdvancements = [direct] };
+        var activeLoss = disposition with { IndividualLosses = new Dictionary<string, NativeCompanionEntitlementLoss>
+        { [request.OccurrenceId] = loss } };
+        NativeCompanionLifecycleReceivingPlan RetireActive(NativeCreatureAdvancementEvidence candidate, NativeCompanionAcquisitionLoss terms)
+        {
+            var selector = new NativeCompanionOwnerScope(owner, character, catalog.RulesetId, catalog.Fingerprint,
+                6, 1, activeRemoval.Individual, activeRemoval.EventId, NativeCompanionOwnerOperation.AcquisitionLoss);
+            authority.Loaded = new(selector, state, Advancement: activeRemoval with { NextAdvancements = [candidate] }, Loss: terms);
+            return NativeCompanionLifecycleReceiving.PlanOwnerLoaded(catalog, selector, authority);
+        }
+        Assert.Equal("entitlement-transition-unresolved", RetireActive(direct, disposition).Status);
+        Assert.Equal("unresolved-advancement-evidence", RetireActive(direct with { Sources = [direct.Sources[0] with
+        { Suspension = direct.Sources[0].Suspension! with { Resources = [] } }] }, activeLoss).Status);
+        var directResult = RetireActive(direct, activeLoss);
+        Assert.Equal("ready-for-owner-commit", directResult.Status);
+        Assert.Empty(directResult.Relationships!.Maintained);
+        Assert.Equal(foundation, Assert.Single(directResult.EntitlementHealth!.HitDice).Entitlement);
+        Assert.Equal(0, Assert.Single(directResult.EntitlementHealth.HitDice).Remaining);
+        Assert.Equal(2, directResult.EntitlementHealth.CurrentHitPoints);
+        Assert.Equal(health.TemporaryHitPoints, directResult.EntitlementHealth.TemporaryHitPoints);
+        Assert.DoesNotContain(directResult.EntitlementResources!, r => r.Id == resource);
+        Assert.Equal(direct, Assert.Single(directResult.NextAdvancements!));
     }
 
     [Fact]

@@ -366,9 +366,8 @@ internal static class NativeCreatureAdvancement
                     definition.Authority == NativeCreatureAdvancementAuthorityKind.CharacterClass &&
                         (historical.NonClass is not null || historical.SourceId != definition.AuthoritySourceId) ||
                     definition.Authority == NativeCreatureAdvancementAuthorityKind.CharacterFeature &&
-                        (historical.FeatureId != definition.AuthoritySourceId || retirement.LastEarnedMilestone != 1) ||
-                    earned.TryGetValue(former, out var now) && now.Any(acquisition => acquisition.Identity == historical))
-                    return Fail("Invalid retired advancement provenance or still-current acquisition.");
+                        (historical.FeatureId != definition.AuthoritySourceId || retirement.LastEarnedMilestone != 1))
+                    return Fail("Invalid retired advancement provenance.");
                 value = retirement.LastEarnedMilestone;
                 subject = former.ToString("D");
                 revision = retirement.LastCharacterRevision;

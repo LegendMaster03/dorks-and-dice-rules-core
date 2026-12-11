@@ -87,20 +87,50 @@ internal static class NativeCompanionAdvancementTransition
                     continue;
                 }
                 // Explicit retirement is possible only on actual acquisition
-                // loss, using the exact pre-existing suspension. Do not invent
-                // parked balances or a new foundation during retirement.
-                if (!loss || prior is null || source.Suspension is null ||
+                // loss. A previously suspended source keeps its exact retained
+                // state. A live source must park its actual departing balances
+                // and retain its applied foundation and intrinsic capability
+                // terms in the same atomic loss procedure.
+                if (!loss || prior is null ||
                     retained.DefinitionId != source.DefinitionId || retained.CharacterId != source.CharacterId ||
                     retained.CharacterAcquisition != source.CharacterAcquisition || retained.Milestone is not null ||
-                    !NativeCreatureAdvancement.SameSuspension(source.Suspension, retained.Suspension) ||
                     !NativeCreatureElectives.SameReceipts(source.ElectiveReceipts, retained.ElectiveReceipts))
                     return false;
                 var applied = NativeCreatureAdvancement.ProjectEvidence(catalog, prior.Scope, prior);
                 var historical = applied.Sources?.SingleOrDefault(s => s.OccurrenceId == source.OccurrenceId);
-                if (applied.Status != "partial" || historical is null || !historical.Suspended ||
+                if (applied.Status != "partial" || historical is null ||
                     retained.Retirement != new NativeCreatureAdvancementRetirement(request.EventId,
                         request.PreviousCharacterRevision, historical.CurrentMilestone))
                     return false;
+                if (source.Suspension is { } suspension)
+                {
+                    if (!NativeCreatureAdvancement.SameSuspension(suspension, retained.Suspension)) return false;
+                }
+                else
+                {
+                    if (retained.Suspension is not { } parked ||
+                        !NativeCreatureAdvancement.SupportsAdditiveBinding(definition) &&
+                        !NativeCreatureAdvancement.SupportsRetainedSuspension(definition) ||
+                        oldSources.Count(s => s.DefinitionId == source.DefinitionId) != 1)
+                        return false;
+                    int? retainedMilestone = NativeCreatureAdvancement.SupportsRetainedSuspension(definition)
+                        ? historical.AppliedMilestone : null;
+                    if (parked.ReceiptId != request.EventId || parked.RetainedMilestone != retainedMilestone)
+                        return false;
+                    var projected = NativeCreatureAdvancement.ProjectEvidence(catalog, next.Scope, next);
+                    if (projected.Status != "partial" || projected.Creature is not { } after ||
+                        applied.Creature is not { } before) return false;
+                    var dice = before.HitDice.Where(p => p.SourceId == source.DefinitionId &&
+                        !after.HitDice.Any(q => q.OccurrenceId == p.OccurrenceId)).ToArray();
+                    var resources = before.Resources.Where(p => NativeCreatureAdvancement.DeclaresResource(definition, p.Id) &&
+                        !after.Resources.Any(q => q.Id == p.Id)).ToArray();
+                    var actualDice = individual.Health.HitDice.Where(p => dice.Contains(p.Entitlement)).ToArray();
+                    var actualResources = individual.Resources.Where(p => resources.Contains(p with { Current = null })).ToArray();
+                    if (actualDice.Length != dice.Length || actualResources.Length != resources.Length ||
+                        !NativeCreatureAdvancement.SameSuspension(parked,
+                            new NativeCreatureAdvancementSuspension(request.EventId, actualDice, actualResources, retainedMilestone)))
+                        return false;
+                }
                 retiredOccurrences.Add(source.OccurrenceId);
             }
             // A new binding is possible only for a newly earned exact
