@@ -30,6 +30,10 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
                  "proficientSaves":["strength"],"skills":{"skill.test":{"ability":"strength"}},"competencies":{"competency.test":{"ranks":1,"ability":"wisdom"}},
                  "naturalAttacks":[{"id":"bite","delivery":"melee","governingAbility":"strength","functionalAnatomyId":"jaw",
                    "damageProfile":{"damageDice":[{"damageTypeId":"piercing","count":1,"faces":4}],"reachFeet":5,"governingAbilityDamageGroupIndex":0}}],
+                 "damageDefenses":[{"id":"fire-resistance","damageTypeId":"fire","kind":"resistance","amount":50},
+                   {"id":"cold-immunity","damageTypeId":"cold","kind":"immunity"},
+                   {"id":"piercing-reduction","damageTypeId":"piercing","kind":"reduction","amount":2},
+                   {"id":"fire-vulnerability","damageTypeId":"fire","kind":"vulnerability","amount":10}],
                  "resources":[{"id":"resource.test","maximum":2,"current":null,"recovery":"long-rest"}]
                }}},
               {"id":"monster.native-test-winged","name":"Native Test Winged","kind":"monster",
@@ -255,6 +259,16 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
                  "eligibility":[{"referencePoint":"effectiveProjection","predicate":{"capabilityPredicates":[
                    {"kind":"naturalAttack","targetId":"bite","requirement":"available"}]}}],
                  "progression":[{"milestone":1,"abilityMinimums":{"strength":14}}]}},
+              {"id":"creature-advancement.defense-capabilities","kind":"creature-advancement","name":"Damage defense fixture",
+               "definition":{"authority":"independentCreature","authoritySourceId":"creature-advancement.defense-capabilities",
+                 "progression":[{"milestone":1,"capabilityRules":[{"kind":"damageDefense","targetId":"fire-resistance","available":true,"defenseAmount":25},
+                   {"kind":"damageDefense","targetId":"cold-immunity","available":false},
+                   {"kind":"damageDefense","targetId":"piercing-reduction","available":true,"defenseAmount":1},
+                   {"kind":"damageDefense","targetId":"fire-vulnerability","available":false}]},
+                 {"milestone":2,"capabilityRules":[{"kind":"damageDefense","targetId":"fire-resistance","available":true},
+                   {"kind":"damageDefense","targetId":"cold-immunity","available":true},
+                   {"kind":"damageDefense","targetId":"piercing-reduction","available":true},
+                   {"kind":"damageDefense","targetId":"fire-vulnerability","available":true}]}]}},
               {"id":"creature-advancement.capability-fixture","kind":"creature-advancement","name":"Capability fixture",
                "definition":{"authority":"independentCreature","authoritySourceId":"creature-advancement.capability-fixture","progression":[
                  {"milestone":1,"capabilityRules":[{"kind":"movement","targetId":"walk","available":false},{"kind":"sense","targetId":"sense.darkvision","available":false},{"kind":"naturalAttack","targetId":"bite","available":false}]},
@@ -1357,6 +1371,80 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
                 Milestone: new(id, "different-subject", scope.StateRevision, 1))] }
         }] };
         Assert.Equal("unresolved-advancement-evidence", Read().Status);
+    }
+
+    private sealed class CreatureDamageOwner(NativeCreatureDamageTargetEvidence evidence) : INativeCreatureDamageAuthority
+    {
+        internal NativeCreatureDamageTargetEvidence Current = evidence;
+        internal bool Required = true, Allow = true, Grouped = true;
+        public bool RequiresCreatureDefenseTarget(NativeCatalogSnapshot catalog, NativeHealthState health, NativeVerifiedDamageRequest request) => Required;
+        public NativeCreatureDamageTargetEvidence? LoadCreatureDefenseTarget(NativeCreatureDamageTargetScope scope) =>
+            Current.Scope == scope ? Current : null;
+        public bool Authorizes(NativeCatalogSnapshot catalog, NativeHealthState health, NativeVerifiedDamageRequest request) => Allow;
+        public bool Authorizes(NativeCatalogSnapshot catalog, NativeVerifiedCombatAttackRequest request) => Allow;
+        public bool Authorizes(NativeHealthState health, NativeHealthCommand command) => Allow;
+        public bool AuthorizesGroupedDamage(NativeCatalogSnapshot catalog, NativeHealthState health,
+            NativeVerifiedDamageRequest request, NativeGroupedCombatDamageResult mitigation, NativeTypedCriticalResult? critical) => Grouped;
+    }
+
+    [Fact]
+    public void GovernedDamageDefensesReceiveThroughOrdinaryTypedDamageAndHealth()
+    {
+        var request = Request();
+        var scope = FoundationScope(request);
+        const string id = "creature-advancement.defense-capabilities";
+        NativeCreatureAdvancementEvidence Evidence(int level) =>
+            new(scope, NativeCreatureFoundationEstablishment.Ordinary, request,
+                [new(id, "defenses", Milestone: new(id, request.OccurrenceId, scope.StateRevision, level))], []);
+        var low = Evidence(1);
+        var high = Evidence(2);
+        var first = projector.ProjectOwnerLoadedAdvancement(scope, new AdvancementAuthority(low)).Creature!;
+        Assert.Equal(25, Assert.Single(first.DamageDefenses!, d => d.Id == "fire-resistance").Amount);
+        Assert.Equal(2, first.DamageDefenses!.Count);
+        var immunity = Assert.Single(first.CapabilityStates!, c => c.TargetId == "cold-immunity");
+        Assert.Equal(NativeCreatureCapabilityPossession.Possessed, immunity.Possession);
+        Assert.Equal(NativeCreatureCapabilityAvailability.Unavailable, immunity.Availability);
+        var health = new NativeHealthState(request.OccurrenceId, 3, 11, 10, new("temp", 2), false, false,
+            first.HitDice.Select(d => new NativeHitDiePool(d, 0)).ToArray());
+        var individual = new NativeCompanionIndividualEvidence(request, scope.StateRevision, health,
+            first.Resources.Select(r => r with { Current = 1 }).ToArray(), low);
+        var damageScope = new NativeCreatureDamageTargetScope(scope);
+        var owner = new CreatureDamageOwner(new(damageScope, individual));
+        var damage = new NativeVerifiedDamageRequest("encounter", "damage", "source", request.OccurrenceId,
+            health.OwnerId, health.Revision, catalog.RulesetId, catalog.Fingerprint, NativeDamageOriginKind.Other, 16,
+            DamageGroups: [new("fire", [8]), new("cold", [4]), new("piercing", [4])],
+            CreatureDefenseTarget: damageScope);
+        NativeVerifiedDamagePlan Plan(NativeVerifiedDamageRequest r) =>
+            NativeVerifiedCombatDamage.Plan(catalog, health, r, owner);
+        Assert.Equal("creature-defense-target-required", Plan(damage with { CreatureDefenseTarget = null }).Status);
+        Assert.Equal("creature-defense-target-required", Plan(damage with { DamageGroups = null }).Status);
+        Assert.Equal("stale-revision", Plan(damage with { CreatureDefenseTarget = new(scope with { StateRevision = scope.StateRevision + 1 }) }).Status);
+        var early = Plan(damage);
+        Assert.Equal("resolved", early.Status);
+        Assert.Equal(13, early.Mitigation!.FinalDamage);
+        Assert.Equal(6, Assert.Single(early.GroupedMitigation!.Groups!, g => g.DamageTypeId == "fire").ModifiedDamage);
+        Assert.Equal(4, Assert.Single(early.GroupedMitigation.Groups!, g => g.DamageTypeId == "cold").RemainingDamage);
+        Assert.Equal(scope.StateRevision, Assert.Single(early.DefenseReadRevisions!).ExpectedRevision);
+        owner.Current = owner.Current with { Individual = individual with { Advancement = high } };
+        var later = Plan(damage);
+        Assert.Equal("resolved", later.Status);
+        Assert.Equal(6, later.Mitigation!.FinalDamage); // 8 * 60% floors to 4, cold immune, piercing -2.
+        Assert.Equal(6, later.Health!.State!.CurrentHitPoints);
+        Assert.Null(later.Health.State.TemporaryHitPoints);
+        Assert.Equal(0, Assert.Single(later.GroupedMitigation!.Groups!, g => g.DamageTypeId == "cold").RemainingDamage);
+        Assert.Equal(40, Assert.Single(later.GroupedMitigation.Groups!, g => g.DamageTypeId == "fire").EffectivePercentage);
+        Assert.All(later.Health.State.HitDice, d => Assert.Equal(0, d.Remaining));
+        Assert.Equal(10, health.CurrentHitPoints);
+        Assert.Equal("unresolved-creature-defense", Plan(damage with { DamageGroups =
+            [new("fire", [8], SourceDefinedPercentage: 20), new("cold", [4]), new("piercing", [4])] }).Status);
+        owner.Grouped = false;
+        Assert.Equal("unauthorized", Plan(damage).Status);
+        owner.Grouped = true;
+        owner.Allow = false;
+        Assert.Equal("unauthorized", Plan(damage).Status);
+        owner.Allow = true;
+        owner.Required = false;
+        Assert.Equal("unauthorized", Plan(damage).Status);
     }
 
     [Fact]

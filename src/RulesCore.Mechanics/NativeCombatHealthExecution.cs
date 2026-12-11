@@ -357,6 +357,7 @@ public static class NativeCombatHealthExecution
         NativeCombatDefeatEvidence? defeatEvidence = null;
         NativeCoupDeGracePlan? coup = null;
         NativeCombatSurvivalSpend? survivalSpend = null;
+        IReadOnlyList<NativeCombatExecutionRevision>? defenseReads = null;
         if (r.Damage is { } dr)
         {
             var staged = NativeCombatHealthSettlement.PlanCore(catalog, health, magic, dr, authority, r.CoupDeGrace);
@@ -368,6 +369,7 @@ public static class NativeCombatHealthExecution
             mitigation = staged.Damage?.Mitigation;
             triggers = staged.Damage?.Triggers;
             groupedMitigation = staged.Damage?.GroupedMitigation;
+            defenseReads = staged.Damage?.DefenseReadRevisions;
             defeatEvidence = staged.Defeat;
             coup = staged.CoupDeGrace;
             survivalSpend = staged.SurvivalSpend;
@@ -430,6 +432,14 @@ public static class NativeCombatHealthExecution
                 spend.Before.ExpectedRevision, spend.Before.ExpectedRevision + 1));
         revisions.AddRange(activities.Select(a => new NativeCombatExecutionRevision("activity", a.ActorId,
             a.Revision, a.Revision)));
+        foreach (var dependency in defenseReads ?? [])
+        {
+            var existing = revisions.SingleOrDefault(v => v.Domain == dependency.Domain && v.OwnerId == dependency.OwnerId);
+            if (existing is null) revisions.Add(dependency);
+            else if (existing.ExpectedRevision != dependency.ExpectedRevision ||
+                dependency.CandidateRevision != dependency.ExpectedRevision)
+                return Fail("stale-revision", "Damage defense dependency conflicts with the receiving read set.");
+        }
         var envelope = new NativeCombatExecutionEnvelope(catalog.RulesetId, catalog.Fingerprint, encounter,
             frame.Opening.ActorId, target, source, activity, operation, checkpoint.CommandId,
             Array.AsReadOnly(receipts.ToArray()), Array.AsReadOnly(revisions.ToArray()));

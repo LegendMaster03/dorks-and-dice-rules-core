@@ -5,7 +5,7 @@ namespace RulesCore.Mechanics;
 
 // These targets reuse existing typed profile identities. Other capabilities
 // require a native owner adapter before a progression rule can govern them.
-public enum NativeCreatureCapabilityKind { NaturalAttack, Movement, Sense }
+public enum NativeCreatureCapabilityKind { NaturalAttack, Movement, Sense, DamageDefense }
 public enum NativeCreatureCapabilityPossession { Possessed, Absent, Unresolved }
 public enum NativeCreatureCapabilityAvailability { Available, Unavailable, Unresolved }
 
@@ -26,7 +26,7 @@ public sealed record NativeCreatureCapabilityPredicate(NativeCreatureCapabilityK
 /// authorize an activity, pay its costs, or bypass native dependencies.</summary>
 internal sealed record NativeCreatureCapabilityRule(NativeCreatureCapabilityKind? Kind,
     string TargetId, bool? Available, int? MovementSpeed = null, int? SenseRange = null,
-    NativeCreatureNaturalDamageProfile? DamageProfile = null);
+    NativeCreatureNaturalDamageProfile? DamageProfile = null, int? DefenseAmount = null);
 internal sealed record NativeCreatureCapabilityContribution(NativeCreatureCapabilityRule Rule,
     IReadOnlyList<string> SourceOccurrenceIds);
 
@@ -43,6 +43,8 @@ internal static class NativeCreatureCapabilities
                 r.MovementSpeed is >= 0 and <= 1000000) &&
             (r.SenseRange is null || kind == NativeCreatureCapabilityKind.Sense &&
                 r.SenseRange is >= 0 and <= 1000000) &&
+            (r.DefenseAmount is null || kind == NativeCreatureCapabilityKind.DamageDefense &&
+                r.DefenseAmount is >= 1 and <= 1000000) &&
             (r.DamageProfile is null || kind == NativeCreatureCapabilityKind.NaturalAttack &&
                 r.DamageProfile.DamageDice is { Count: > 0 } &&
                 NativeContextualAttackProfiles.ValidDamageDice(r.DamageProfile.DamageDice) &&
@@ -81,6 +83,9 @@ internal static class NativeCreatureCapabilities
             attacks.All(a => a is not null && !string.IsNullOrWhiteSpace(a.Id)) &&
             attacks.Select(a => a.Id).Distinct(StringComparer.Ordinal).Count() == attacks.Count)
             complete.Add(NativeCreatureCapabilityKind.NaturalAttack);
+        if (NativeCreatureDamageDefenses.Valid(innate.DamageDefenses) &&
+            Explicit("damageDefenses", JsonValueKind.Array))
+            complete.Add(NativeCreatureCapabilityKind.DamageDefense);
         return complete.AsReadOnly();
     }
 
@@ -110,6 +115,11 @@ internal static class NativeCreatureCapabilities
                 possessed = innate.Senses?.ContainsKey(target) == true ? true :
                     complete.Contains(kind) ? false : null;
                 executable = effective.Senses?.TryGetValue(target, out int range) == true ? range > 0 : null;
+                break;
+            case NativeCreatureCapabilityKind.DamageDefense:
+                possessed = innate.DamageDefenses?.Any(d => d.Id == target) == true ? true :
+                    complete.Contains(kind) ? false : null;
+                executable = effective.DamageDefenses?.Any(d => d.Id == target) == true ? true : null;
                 break;
             default:
                 possessed = executable = null; break;
@@ -149,6 +159,7 @@ internal static class NativeCreatureCapabilities
             innate.MovementSpeeds?.ContainsKey(mode) == true ||
             effective.Values.ContainsKey("movement." + mode + ".base")));
         Add(NativeCreatureCapabilityKind.Sense, innate.Senses?.Keys ?? []);
+        Add(NativeCreatureCapabilityKind.DamageDefense, (innate.DamageDefenses ?? []).Select(d => d.Id));
         return new(complete, Array.AsReadOnly(states.Values.OrderBy(s => s.Kind)
             .ThenBy(s => s.TargetId, StringComparer.Ordinal).ToArray()));
     }
@@ -192,6 +203,9 @@ internal static class NativeCreatureCapabilities
         var speeds = new Dictionary<string, int>(StringComparer.Ordinal);
         var senses = innate.Senses is null ? null : new Dictionary<string, int>(innate.Senses, StringComparer.Ordinal);
         var attacks = innate.NaturalAttacks?.ToArray();
+        if (innate.DamageDefenses is not null && !NativeCreatureDamageDefenses.Valid(innate.DamageDefenses))
+            return null;
+        var defenses = innate.DamageDefenses?.ToArray();
         foreach (var group in contributions.GroupBy(c => (c.Rule.Kind, c.Rule.TargetId)))
         {
             if (group.Select(c => c.Rule.Available).Distinct().Count() != 1) return null;
@@ -211,6 +225,16 @@ internal static class NativeCreatureCapabilities
                 if (senses?.ContainsKey(target) != true) return null;
                 senses[target] = ranges[0];
             }
+            var amounts = rules.Select(r => r.DefenseAmount).OfType<int>().Distinct().ToArray();
+            if (amounts.Length > 1) return null;
+            if (amounts.Length == 1)
+            {
+                if (defenses is null) return null;
+                var index = Array.FindIndex(defenses, d => d.Id == target);
+                if (index < 0 || defenses[index].Kind == "immunity") return null;
+                defenses[index] = defenses[index] with { Amount = amounts[0] };
+                if (!NativeCreatureDamageDefenses.Valid(defenses)) return null;
+            }
             var damage = rules.Select(r => r.DamageProfile).OfType<NativeCreatureNaturalDamageProfile>().ToArray();
             if (damage.Length > 0)
             {
@@ -226,7 +250,7 @@ internal static class NativeCreatureCapabilities
             }
         }
         speedReplacements = speeds.Count == 0 ? null : speeds.ToFrozenDictionary(StringComparer.Ordinal);
-        return innate with { Senses = senses, NaturalAttacks = attacks };
+        return innate with { Senses = senses, NaturalAttacks = attacks, DamageDefenses = defenses };
     }
 
     /// <summary>Withhold gated outputs from the ordinary projection, not merely
@@ -245,6 +269,7 @@ internal static class NativeCreatureCapabilities
         var accuracy = effective.NaturalAttackAccuracy.ToList();
         var profiles = (effective.NaturalAttackProfiles ?? []).ToList();
         var issues = effective.Issues.ToList();
+        var defenses = effective.DamageDefenses?.ToList();
         var states = new List<NativeCreatureCapabilityState>();
         foreach (var group in groups.OrderBy(g => g.Key.Kind).ThenBy(g => g.Key.TargetId, StringComparer.Ordinal))
         {
@@ -282,6 +307,9 @@ internal static class NativeCreatureCapabilities
                     case NativeCreatureCapabilityKind.Sense:
                         senses?.Remove(target);
                         break;
+                    case NativeCreatureCapabilityKind.DamageDefense:
+                        defenses?.RemoveAll(d => d.Id == target);
+                        break;
                 }
                 issues.Add(new("creature-capability-withheld", target, reason!));
             }
@@ -294,7 +322,8 @@ internal static class NativeCreatureCapabilities
             NaturalAttackAccuracy = accuracy.AsReadOnly(),
             NaturalAttackProfiles = profiles.Count == 0 ? null : profiles.AsReadOnly(),
             Issues = issues.AsReadOnly(),
-            CapabilityStates = states.AsReadOnly()
+            CapabilityStates = states.AsReadOnly(),
+            DamageDefenses = defenses?.AsReadOnly()
         };
     }
 }

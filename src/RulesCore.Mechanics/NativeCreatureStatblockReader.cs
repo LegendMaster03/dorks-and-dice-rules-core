@@ -38,7 +38,7 @@ internal static class NativeCreatureStatblockReader
     [
         "abilityScores", "movementSpeeds", "sizeId", "senses", "defenseContributions",
         "hitDice", "baseAttackBonus", "proficiencyBonus", "baseSaves", "proficientSaves",
-        "skills", "competencies", "naturalAttacks", "resources", "creatureTypeId", "challengeRating"
+        "skills", "competencies", "naturalAttacks", "resources", "creatureTypeId", "challengeRating", "damageDefenses"
     ];
     private static readonly (string Short, string Long)[] Abilities =
     [
@@ -332,7 +332,8 @@ internal static class NativeCreatureStatblockReader
             NaturalAttacks=Has("naturalAttacks")?x.NaturalAttacks:basis.NaturalAttacks,
             Resources=Has("resources")?x.Resources:basis.Resources,
             CreatureTypeId=Has("creatureTypeId")?x.CreatureTypeId:basis.CreatureTypeId,
-            ChallengeRating=Has("challengeRating")?x.ChallengeRating:basis.ChallengeRating
+            ChallengeRating=Has("challengeRating")?x.ChallengeRating:basis.ChallengeRating,
+            DamageDefenses=Has("damageDefenses")?x.DamageDefenses:basis.DamageDefenses
         };
     }
 

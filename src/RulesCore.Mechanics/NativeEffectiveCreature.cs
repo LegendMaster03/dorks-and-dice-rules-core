@@ -143,7 +143,8 @@ public sealed record NativeCreatureInnateProfile(
     IReadOnlyDictionary<string, NativeSkillTraining>? Competencies = null,
     IReadOnlyList<NativeCreatureNaturalAttack>? NaturalAttacks = null,
     IReadOnlyList<NativeResource>? Resources = null,
-    string? CreatureTypeId = null, decimal? ChallengeRating = null);
+    string? CreatureTypeId = null, decimal? ChallengeRating = null,
+    IReadOnlyList<NativeCreatureDamageDefense>? DamageDefenses = null);
 
 /// <summary>Arithmetic inputs after the owning mechanical systems have resolved
 /// applicable contributions. Not a feature-grant or acquisition contract.
@@ -221,7 +222,9 @@ public sealed record NativeEffectiveCreatureProjection(string RulesetId, string 
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     NativeCreatureCapabilityFacts? CapabilityFacts = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    IReadOnlyList<NativeCreatureElectiveOpportunityState>? ElectiveOpportunities = null);
+    IReadOnlyList<NativeCreatureElectiveOpportunityState>? ElectiveOpportunities = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<NativeCreatureDamageDefense>? DamageDefenses = null);
 
 internal static class NativeEffectiveCreature
 {
@@ -291,7 +294,9 @@ internal static class NativeEffectiveCreature
             CreatureTypeId: innate?.CreatureTypeId, ChallengeRating: innate?.ChallengeRating,
             NaturalAttackProfiles: attackProfiles.Count == 0 ? null : attackProfiles.AsReadOnly(),
             SourceCombat: sourceCombat, TypeDefaults: typeDefaults,
-            SavingThrowBases: saveBases.Count == 0 ? null : saveBases.ToFrozenDictionary(StringComparer.Ordinal));
+            SavingThrowBases: saveBases.Count == 0 ? null : saveBases.ToFrozenDictionary(StringComparer.Ordinal),
+            DamageDefenses: innate?.DamageDefenses is { } defenses && NativeCreatureDamageDefenses.Valid(defenses)
+                ? Array.AsReadOnly(defenses.ToArray()) : null);
         if (!Id(request.DefinitionId) || !Id(request.OccurrenceId) ||
             request.RulesetId != catalog.RulesetId || request.Fingerprint != catalog.Fingerprint ||
             request.ConditionIds is null || request.ConditionIds.Count > 100 ||
@@ -750,6 +755,11 @@ internal static class NativeEffectiveCreature
         if (innate.Senses is null) Issue("senses-unresolved", "senses", "No native sensory facts authored.");
         Issue("creature-capability-coverage-partial", request.DefinitionId,
             "Any unresolved damage profiles, inherited traits, resistance/immunity, activity grants, equipment effects, magic and other unconverted capabilities require their native owners.");
+        if (innate.DamageDefenses is not null && !NativeCreatureDamageDefenses.Valid(innate.DamageDefenses))
+        {
+            Issue("creature-damage-defense-unresolved", request.DefinitionId, "Malformed native damage defense declaration.");
+            return Result("invalid");
+        }
         var effectiveResult = Result("partial");
         var complete = NativeCreatureCapabilities.CompleteCategories(body, innate);
         var gated = capabilityRules is { Count: > 0 }
