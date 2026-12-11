@@ -13,12 +13,26 @@ public sealed class NativeCombatCompletionATests
         INativeGroupedCombatDamageAuthority, INativeContextualAttackAuthority,
         INativeCombatDefeatAuthority, INativeCombatRecoveryAuthority, INativeDirectZeroAuthority, INativeDmDefeatAuthority,
         INativeCoupDeGraceHealthExecutionAuthority, INativeBreathWeaponActivationAuthority,
-        INativeBreathWeaponDeliveryAuthority
+        INativeBreathWeaponDeliveryAuthority, INativeBreathWeaponCompletionAuthority
     {
         public NativeBreathWeaponBasis? BreathBasis { get; set; }
         public NativeOriginProfile? VerifiedOrigin { get; set; }
         public NativeBreathWeaponCommitment? PaidBreath { get; set; }
         public NativeBreathWeaponDelivery? VerifiedDelivery { get; set; }
+        public IReadOnlyList<NativeCombatExecutionRevision>? BreathReads { get; set; }
+        public IReadOnlyList<NativeCombatExecutionRevision>? LoadBreathWeaponDeliveryReads(NativeCatalogSnapshot catalog,
+            NativeCombatHealthExecutionState state, NativeBreathWeaponTargetRequest request) => BreathReads;
+        public bool AuthorizesParentCompletion(NativeCombatEventState events, NativeCombatParentCompletionRequest request) => true;
+        public bool CanReceiveParentCompletionAtomically(NativeCombatEventState events,
+            NativeCombatParentCompletionRequest request, NativeCombatParentCompletionPlan candidate) =>
+            AllowCommit && candidate.ReceiptIds!.All(id => !Claimed.Contains(id));
+        public bool AuthorizesBreathWeaponCompletion(NativeCatalogSnapshot catalog, NativeCombatEventState events,
+            NativeBreathWeaponCompletionRequest request) => request.Delivery == VerifiedDelivery &&
+            request.Delivery.Targets.All(x => Claimed.Contains(x.ActivityId) && Claimed.Contains(x.SaveEventId)) &&
+            request.Completion.Constituents.All(x => Claimed.Contains(x.ClosureReceiptId!));
+        public bool CanReceiveBreathWeaponCompletionAtomically(NativeCatalogSnapshot catalog, NativeCombatEventState events,
+            NativeBreathWeaponCompletionRequest request, NativeCombatParentCompletionPlan candidate) =>
+            AllowCommit && candidate.ReceiptIds!.All(id => !Claimed.Contains(id));
         public bool AuthorizesBaseline(string characterId, NativeOriginProfile profile) =>
             characterId == BreathBasis?.CharacterId.ToString("D") && VerifiedOrigin is { } expected &&
             System.Text.Json.JsonElement.DeepEquals(System.Text.Json.JsonSerializer.SerializeToElement(expected),
@@ -905,7 +919,7 @@ public sealed class NativeCombatCompletionATests
     [InlineData("ancestry.dragonborn.bronze", "cone", "lightning", 5, 3, 2)]
     [InlineData("ancestry.dragonborn.white", "line", "cold", 11, 4, 3)]
     [InlineData("ancestry.dragonborn.gold", "cone", "fire", 17, 6, 4)]
-    public void CanonicalBreathPaysOneAttackAndUseThenReceivesOrdinarySaveDamage(
+    public void CanonicalBreathPaysOneAttackAndUseThenCompletesTwoTargetSaveDamage(
         string ancestry, string shape, string type, int level, int proficiency, int diceCount)
     {
         var c = NativeCatalog();
@@ -933,6 +947,7 @@ public sealed class NativeCombatCompletionATests
         a = NativeCombatActivityResolution.Plan(a, new("start", a.Revision, "encounter", "attacker",
             "turn", "initiative", NativeCombatActivityKind.StartTurn), authority).State!;
         var t = NativeCombatActivityResolution.Initialize("encounter", "target", NativeActionBudgetExperiment.Independent).State!;
+        var t2 = NativeCombatActivityResolution.Initialize("encounter", "target-2", NativeActionBudgetExperiment.Independent).State!;
         var e = NativeCombatEventResolution.Initialize("encounter").State!;
         var begin = new NativeCombatActivityCommand("attack-action", a.Revision, "encounter", "attacker",
             a.TurnId, "ordinary-attack", NativeCombatActivityKind.BeginAttackAction,
@@ -991,7 +1006,7 @@ public sealed class NativeCombatCompletionATests
         var magic = new NativeMagicLifecycleSnapshot(c.RulesetId, c.Fingerprint, "magic", 2, 1, [], [], []);
         var conditions = new NativeConditionOccurrenceSnapshot("encounter", c.RulesetId, c.Fingerprint, 0, []);
         var grapples = NativeGrappleResolution.Initialize("encounter");
-        var state = new NativeCombatHealthExecutionState(hp, magic, conditions, grapples, e, [paid.Activity!, t]);
+        var state = new NativeCombatHealthExecutionState(hp, magic, conditions, grapples, e, [paid.Activity!, t, t2]);
         var mapping = new NativeCombatTargetContext(c.RulesetId, c.Fingerprint, "encounter", "roster", 4,
             new("attacker", "combatant-model.standard", "size.medium"),
             new("target", "combatant-model.standard", "size.medium"),
@@ -1010,8 +1025,11 @@ public sealed class NativeCombatCompletionATests
                 EvidenceId: "settled-delivery", Outcome: NativeCombatEventOutcome.Completed),
             magic.ScopeId, magic.Revision, conditions.Revision, grapples.Revision,
             Damage: new(damage, magic.ScopeId, magic.Revision, []));
-        var delivery = new NativeBreathWeaponDelivery(committed, [new("target", "delivery", "breath-save")]);
+        var delivery = new NativeBreathWeaponDelivery(committed,
+            [new("target", "delivery", "breath-save"), new("target-2", "delivery-2", "breath-save-2")]);
         authority.VerifiedDelivery = delivery;
+        var sourceRead = new NativeCombatExecutionRevision("character", "target-state", 9, 9);
+        authority.BreathReads = [new("target-mapping", "roster", 4, 4), sourceRead];
         var target = new NativeBreathWeaponTargetRequest(delivery, mapping, 4, save,
             Enumerable.Repeat(9, diceCount).ToArray(), health);
         NativeCombatTargetExecutionPlan Receive(NativeBreathWeaponTargetRequest r) =>
@@ -1019,6 +1037,11 @@ public sealed class NativeCombatCompletionATests
         Assert.Null(Receive(target with { Save = save with { Dc = save.Dc + 1 } }).Ordinary);
         Assert.Null(Receive(target with { DamageRolls = [11] }).Ordinary);
         Assert.Null(Receive(target with { Save = save with { FirstDie = 2 } }).Ordinary);
+        authority.BreathReads = null;
+        Assert.Null(Receive(target).Ordinary);
+        authority.BreathReads = [new("target-mapping", "roster", 3, 3), sourceRead];
+        Assert.Equal("stale-revision", Receive(target).Status);
+        authority.BreathReads = [new("target-mapping", "roster", 4, 4), sourceRead];
         authority.AllowCommit = false;
         Assert.Null(Receive(target).Ordinary);
         authority.AllowCommit = true;
@@ -1029,9 +1052,102 @@ public sealed class NativeCombatCompletionATests
         Assert.False(result.Ordinary.DamageTriggers!.SuccessfulHit);
         Assert.Contains("breath-save", result.Ordinary.Envelope!.NewReceiptIds);
         Assert.DoesNotContain("breath", result.Ordinary.Envelope.NewReceiptIds);
+        Assert.Contains(sourceRead, result.Ordinary.Envelope.Revisions);
+        Assert.Single(result.Ordinary.Envelope.Revisions, r => r.Domain == "target-mapping");
         Assert.Equal(magic.Revision, result.Ordinary.Magic!.Revision);
         authority.Claimed.UnionWith(result.Ordinary.Envelope.NewReceiptIds);
         Assert.Null(Receive(target).Ordinary);
+
+        NativeCombatConstituentHistory CloseTarget(NativeCombatTargetExecutionPlan resolved, string childId, string suffix)
+        {
+            var after = resolved.Ordinary!.Events!;
+            var close = new NativeCombatEventCommand("close-delivery-" + suffix, after.Revision, "encounter",
+                NativeCombatEventOperation.Close, childId, EvidenceId: "closure-" + suffix);
+            var closed = NativeCombatEventResolution.Plan(after, close, authority);
+            Assert.Equal("resolved", closed.Status);
+            var actual = closed.ClosedEvent!;
+            authority.Claimed.Add(close.CommandId);
+            e = NativeCombatEventResolution.Plan(closed.State!,
+                new("reevaluate-breath-" + suffix, closed.State!.Revision, "encounter",
+                    NativeCombatEventOperation.Reevaluate, "breath", EvidenceId: "reevaluation-" + suffix,
+                    Reevaluation: NativeCombatReevaluation.Continue), authority).State!;
+            return new([childId], NativeCombatConstituentDisposition.Completed,
+                actual.ResolutionEvidenceId!, childId, actual, close.CommandId);
+        }
+
+        var first = CloseTarget(result, "delivery", "one");
+        NativeBreathWeaponCompletionRequest CompleteRequest(IReadOnlyList<NativeCombatConstituentHistory> histories) =>
+            new(delivery, new("attacker", grant.Id, ["delivery", "delivery-2"], histories,
+                new("resolve-breath", e.Revision, "encounter", NativeCombatEventOperation.Resolve, "breath",
+                    EvidenceId: "resolved-breath", Outcome: NativeCombatEventOutcome.Completed)));
+        Assert.Null(NativeBreathWeaponExecution.PlanCompletion(c, e, CompleteRequest([first]), authority).Events);
+
+        // A second target is a consequence of the same paid area. Its failed
+        // save receives full incoming damage before its own resistance. No
+        // extra attack, resource spend, spellcast or first-target receipt.
+        e = NativeCombatEventResolution.Plan(e, new("open-delivery-2", e.Revision, "encounter",
+            NativeCombatEventOperation.Open, "delivery-2", Opening: new("delivery-2", "attacker", grant.Id,
+                NativeCombatEventKind.Activity, "delivery-opening-2", ParentId: "breath",
+                Timing: NativeCombatEventPhase.During)), authority).State!;
+        e = NativeCombatEventResolution.Plan(e, new("provisional-delivery-2", e.Revision, "encounter",
+            NativeCombatEventOperation.Provisional, "delivery-2", EvidenceId: "delivery-roll-2"), authority).State!;
+        var hp2 = hp with { OwnerId = "hp-owner-2" };
+        var map2 = mapping with
+        {
+            TargetCombatant = mapping.TargetCombatant with { CombatantId = "target-2" },
+            Target = mapping.Target with { TargetId = "target-2", CombatantId = "target-2", ReceiverOwnerId = hp2.OwnerId }
+        };
+        var save2 = save with { EventId = "breath-save-2", ActorId = "target-2", FirstDie = 2 };
+        var damage2 = damage with
+        {
+            EventId = "delivery-2", TargetId = "target-2", HealthOwnerId = hp2.OwnerId,
+            IncomingDamage = 9 * diceCount, DamageGroups = [new(type, [9 * diceCount], [50])]
+        };
+        var health2 = health with
+        {
+            Checkpoint = new("settle-delivery-2", e.Revision, "encounter", NativeCombatEventOperation.Resolve,
+                "delivery-2", EvidenceId: "settled-delivery-2", Outcome: NativeCombatEventOutcome.Completed),
+            Damage = health.Damage! with { Damage = damage2 }
+        };
+        state = state with { Health = hp2, Events = e };
+        authority.BreathReads = [new("target-mapping", "roster", 4, 4), new("character", "target-state-2", 10, 10)];
+        var secondTarget = target with { Mapping = map2, Save = save2, Health = health2 };
+        var secondResult = Receive(secondTarget);
+        Assert.True(secondResult.Status == "ready-for-owner-commit", secondResult.Status + ": " + secondResult.Reason);
+        Assert.Equal(9 * diceCount, secondResult.Ordinary!.GroupedMitigation!.IncomingDamage);
+        Assert.Equal(amount, secondResult.Ordinary.GroupedMitigation.FinalDamage);
+        Assert.Equal(50 - Math.Max(0, amount - 2), secondResult.Ordinary.Health!.CurrentHitPoints);
+        Assert.DoesNotContain("breath-save", secondResult.Ordinary.Envelope!.NewReceiptIds);
+        authority.Claimed.UnionWith(secondResult.Ordinary.Envelope.NewReceiptIds);
+        var second = CloseTarget(secondResult, "delivery-2", "two");
+        var completion = CompleteRequest([first, second]);
+        Assert.Null(NativeBreathWeaponExecution.PlanCompletion(c, e,
+            completion with { Completion = completion.Completion with { Constituents = [first, first] } }, authority).Events);
+        authority.Claimed.Remove("breath-save-2");
+        Assert.Null(NativeBreathWeaponExecution.PlanCompletion(c, e, completion, authority).Events);
+        authority.Claimed.Add("breath-save-2");
+        authority.AllowCommit = false;
+        Assert.Null(NativeBreathWeaponExecution.PlanCompletion(c, e, completion, authority).Events);
+        authority.AllowCommit = true;
+        var completed = NativeBreathWeaponExecution.PlanCompletion(c, e, completion, authority);
+        Assert.True(completed.Status == "ready-for-owner-commit", completed.Status + ": " + completed.Reason);
+        Assert.Equal(NativeCombatEventPhase.After, completed.Events!.Stack[^1].Phase);
+        Assert.DoesNotContain("breath", completed.ReceiptIds!);
+        Assert.DoesNotContain("breath-save-2", completed.ReceiptIds!);
+        authority.Claimed.UnionWith(completed.ReceiptIds!);
+        Assert.Null(NativeBreathWeaponExecution.PlanCompletion(c, e, completion, authority).Events);
+        var closeBreath = completion with { Completion = completion.Completion with
+        {
+            Checkpoint = new("close-breath", completed.Events.Revision, "encounter",
+                NativeCombatEventOperation.Close, "breath", EvidenceId: "breath-closed")
+        }};
+        var closedBreath = NativeBreathWeaponExecution.PlanCompletion(c, completed.Events, closeBreath, authority);
+        Assert.True(closedBreath.Status == "ready-for-owner-commit", closedBreath.Status + ": " + closedBreath.Reason);
+        Assert.Equal("breath", closedBreath.ClosedEvent!.Opening.ActivityId);
+        Assert.Equal(begin.EventId, closedBreath.Events!.Stack[^1].Opening.ActivityId);
+        Assert.True(closedBreath.Events.Stack[^1].NeedsReevaluation);
+        Assert.Equal(1, Assert.Single(paid.Activity!.AttackSequences).Remaining);
+        Assert.Equal(proficiency - 1, paid.Resource!.Current);
     }
 
 }

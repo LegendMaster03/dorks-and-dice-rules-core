@@ -29,12 +29,19 @@ internal static class NativeSaveDamageReceiving
         NativeCombatTargetContext mapping, long mappingRevision,
         NativeCombatHealthExecutionState state, NativeVerifiedSavingThrowRequest save,
         IReadOnlyList<int> rolls, NativeCombatHealthExecutionRequest request,
-        INativeCombatTargetExecutionAuthority authority)
+        INativeCombatTargetExecutionAuthority authority,
+        IReadOnlyList<NativeCombatExecutionRevision> sourceReads)
     {
         NativeCombatTargetExecutionPlan Fail(string status, string reason) => new(status, Reason: reason);
         if (!Valid(profile) || !NativeCreatureAdvancement.Id(paidActivityId) ||
             !NativeCreatureAdvancement.Id(sourceId) ||
             mapping?.Target is not { Kind: NativeCombatTargetKind.Creature } target ||
+            mapping.Actor is null || mapping.TargetCombatant is null ||
+            sourceReads is not { Count: > 0 and <= 100 } ||
+            sourceReads.Any(r => r is null || !NativeCreatureAdvancement.Id(r.Domain) ||
+                !NativeCreatureAdvancement.Id(r.OwnerId) || r.ExpectedRevision < 0 ||
+                r.CandidateRevision != r.ExpectedRevision) ||
+            sourceReads.Select(r => (r.Domain, r.OwnerId)).Distinct().Count() != sourceReads.Count ||
             state?.Events?.Stack is not { Count: >= 2 } stack ||
             stack[^2] is not { Phase: NativeCombatEventPhase.During, NeedsReevaluation: false } parent ||
             stack[^1] is not { Phase: NativeCombatEventPhase.During, NeedsReevaluation: false } child ||
@@ -49,10 +56,12 @@ internal static class NativeSaveDamageReceiving
             request.Recovery is not null || request.CoupDeGrace is not null ||
             dr.EventId != cp.ActivityId || dr.SourceId != sourceId || dr.TargetId != target.TargetId ||
             dr.EncounterId != mapping.EncounterId || dr.DamageGroups is not { Count: 1 } groups ||
-            groups[0].DamageTypeId != profile.DamageTypeId || groups[0].Contributions is not { Count: 1 } contributions ||
+            groups[0] is not { } group || group.DamageTypeId != profile.DamageTypeId ||
+            group.Contributions is not { Count: 1 } contributions ||
             dr.Attack is not null || dr.AttackDisposition is not null || dr.AutomaticCriticalGrant is not null ||
             save is null || save.EncounterId != mapping.EncounterId || save.ActorId != target.TargetId ||
             save.SourceId != sourceId || save.SaveId != profile.SaveId || save.Dc != profile.Dc ||
+            save.EventId == cp.CommandId || save.EventId == cp.EvidenceId ||
             !NativeCombatEventResolution.FreshCheckpointReceipts(state.Events, save.EventId) ||
             rolls is null || rolls.Count != profile.DiceCount || rolls.Any(d => d < 1 || d > profile.DieFaces))
             return Fail("invalid-input", "Exact paid source, target child, verified save and authored damage dice required.");
@@ -68,9 +77,18 @@ internal static class NativeSaveDamageReceiving
         if (envelope.NewReceiptIds.Contains(save.EventId, StringComparer.Ordinal) ||
             state.Magic.Receipts.Any(x => x.EventId == save.EventId))
             return Fail("duplicate-event", "The actual save receipt must be new and distinct from all consequences.");
+        var revisions = envelope.Revisions.ToList();
+        foreach (var read in sourceReads)
+        {
+            var existing = revisions.SingleOrDefault(v => v.Domain == read.Domain && v.OwnerId == read.OwnerId);
+            if (existing is not null && existing.ExpectedRevision != read.ExpectedRevision)
+                return Fail("stale-revision", "Save or source dependency conflicts with ordinary receiving.");
+            if (existing is null) revisions.Add(read);
+        }
         var complete = ordinary with { Envelope = envelope with
         {
-            NewReceiptIds = Array.AsReadOnly(envelope.NewReceiptIds.Append(save.EventId).ToArray())
+            NewReceiptIds = Array.AsReadOnly(envelope.NewReceiptIds.Append(save.EventId).ToArray()),
+            Revisions = Array.AsReadOnly(revisions.ToArray())
         }};
         return authority.CanReceiveAtomically(catalog, mapping, state, request, complete)
             ? result with { Ordinary = complete }

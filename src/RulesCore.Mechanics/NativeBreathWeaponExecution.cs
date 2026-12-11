@@ -57,9 +57,28 @@ public interface INativeBreathWeaponDeliveryAuthority : INativeCombatTargetExecu
     // This cannot be inferred from a supplied candidate or spent resource.
     bool AuthorizesBreathWeaponDelivery(NativeCatalogSnapshot catalog,
         NativeCombatHealthExecutionState state, NativeBreathWeaponTargetRequest request);
+    // Owner-loaded complete read dependencies for actual geometry, save inputs,
+    // and retained source/target evidence; not caller-specified revisions.
+    IReadOnlyList<NativeCombatExecutionRevision>? LoadBreathWeaponDeliveryReads(NativeCatalogSnapshot catalog,
+        NativeCombatHealthExecutionState state, NativeBreathWeaponTargetRequest request);
     bool CanReceiveBreathWeaponDeliveryAtomically(NativeCatalogSnapshot catalog,
         NativeCombatHealthExecutionState state, NativeBreathWeaponTargetRequest request,
         NativeCombatTargetExecutionPlan candidate);
+}
+
+public sealed record NativeBreathWeaponCompletionRequest(NativeBreathWeaponDelivery Delivery,
+    NativeCombatParentCompletionRequest Completion);
+
+public interface INativeBreathWeaponCompletionAuthority : INativeCombatParentCompletionAuthority
+{
+    // Verify the retained paid activation and complete frozen geometry/target
+    // membership, actual save and damage receipts for every delivery child,
+    // and exact closed history; no new attack opportunity or use expenditure.
+    bool AuthorizesBreathWeaponCompletion(NativeCatalogSnapshot catalog,
+        NativeCombatEventState events, NativeBreathWeaponCompletionRequest request);
+    bool CanReceiveBreathWeaponCompletionAtomically(NativeCatalogSnapshot catalog,
+        NativeCombatEventState events, NativeBreathWeaponCompletionRequest request,
+        NativeCombatParentCompletionPlan candidate);
 }
 
 /// <summary>Bounded native Breath Weapon adapter. Activation and damage use
@@ -190,36 +209,107 @@ public static class NativeBreathWeaponExecution
             ? candidate : Fail("owner-transaction-unavailable", "Attack slot, use and activation receipt must commit together.");
     }
 
+    private static bool ValidDelivery(NativeCatalogSnapshot catalog, NativeCombatEventState events,
+        NativeBreathWeaponDelivery delivery)
+    {
+        if (delivery is not { Commitment: { } commitment, Targets: { Count: > 0 and <= 100 } targets } ||
+            commitment.Profile is not { } profile || !NativeSaveDamageReceiving.Valid(profile.Damage) ||
+            commitment.Envelope is not { } envelope ||
+            commitment.Activation is not { Payment: { Kind: NativeCombatActivityKind.ReplaceAttack,
+                Payment: NativeCombatPayment.AttackSlot } payment,
+                Checkpoint: { Operation: NativeCombatEventOperation.Provisional } activation } ||
+            envelope.RulesetId != catalog.RulesetId || envelope.Fingerprint != catalog.Fingerprint ||
+            envelope.EncounterId != events.EncounterId || envelope.ActorId != payment.ActorId ||
+            envelope.SourceId != profile.GrantId || envelope.SourceId != payment.SourceId ||
+            envelope.ActivityId != payment.EventId || envelope.OperationId != payment.EventId ||
+            envelope.CheckpointId != activation.CommandId ||
+            envelope.NewReceiptIds is not { Count: 3 } receiptIds ||
+            !receiptIds.ToHashSet(StringComparer.Ordinal).SetEquals(
+                new[] { payment.EventId, activation.CommandId, activation.EvidenceId! }) ||
+            targets.Any(t => t is null || !Id(t.TargetId) || !Id(t.ActivityId) || !Id(t.SaveEventId)) ||
+            targets.Select(t => t.TargetId).Distinct(StringComparer.Ordinal).Count() != targets.Count ||
+            targets.SelectMany(t => new[] { t.ActivityId, t.SaveEventId }).Distinct(StringComparer.Ordinal).Count() != 2 * targets.Count ||
+            targets.Any(t => receiptIds.Contains(t.ActivityId, StringComparer.Ordinal) ||
+                receiptIds.Contains(t.SaveEventId, StringComparer.Ordinal)))
+            return false;
+        return true;
+    }
+
     public static NativeCombatTargetExecutionPlan PlanTarget(NativeCatalogSnapshot catalog,
         NativeCombatHealthExecutionState state, NativeBreathWeaponTargetRequest request,
         INativeBreathWeaponDeliveryAuthority authority)
     {
         NativeCombatTargetExecutionPlan Fail(string status, string reason) => new(status, Reason: reason);
-        if (request?.Delivery is not { Commitment: { } commitment, Targets: { Count: > 0 and <= 100 } targets } ||
-            commitment.Profile is not { } profile || !NativeSaveDamageReceiving.Valid(profile.Damage) ||
-            commitment.Envelope is not { } envelope ||
-            commitment.Activation is not { Payment: { } payment, Checkpoint: { } activation } ||
-            envelope.RulesetId != catalog.RulesetId || envelope.Fingerprint != catalog.Fingerprint ||
-            envelope.EncounterId != state.Events.EncounterId || envelope.ActorId != payment.ActorId ||
-            envelope.SourceId != profile.GrantId || envelope.SourceId != payment.SourceId ||
-            envelope.ActivityId != payment.EventId || envelope.OperationId != payment.EventId ||
-            envelope.CheckpointId != activation.CommandId ||
-            request.Mapping?.Actor.CombatantId != payment.ActorId ||
+        if (request?.Delivery is not { } delivery || !ValidDelivery(catalog, state.Events, delivery) ||
+            request.Mapping is not { Actor: { } actor, Target: { } target } ||
+            request.Health is not { Checkpoint: { } checkpoint } ||
+            request.Save is not { } save ||
+            delivery.Commitment.Activation is not { Payment: { } payment, Checkpoint: { } activation } ||
+            actor.CombatantId != payment.ActorId ||
             state.Events.Stack is not { Count: >= 2 } stack ||
             stack[^2].Opening.ActivityId != payment.EventId ||
             stack[^2].ProvisionalEvidenceId != activation.EvidenceId ||
-            targets.Any(t => t is null || !Id(t.TargetId) || !Id(t.ActivityId) || !Id(t.SaveEventId)) ||
-            targets.Select(t => t.TargetId).Distinct(StringComparer.Ordinal).Count() != targets.Count ||
-            targets.SelectMany(t => new[] { t.ActivityId, t.SaveEventId }).Distinct(StringComparer.Ordinal).Count() != 2 * targets.Count ||
-            targets.Any(t => t.ActivityId == payment.EventId || t.SaveEventId == payment.EventId) ||
-            !targets.Any(t => t.TargetId == request.Mapping.Target.TargetId &&
-                t.ActivityId == request.Health.Checkpoint.ActivityId && t.SaveEventId == request.Save.EventId) ||
-            !authority.AuthorizesBreathWeaponDelivery(catalog, state, request))
+            !delivery.Targets.Any(t => t.TargetId == target.TargetId &&
+                t.ActivityId == checkpoint.ActivityId && t.SaveEventId == save.EventId) ||
+            !authority.AuthorizesBreathWeaponDelivery(catalog, state, request) ||
+            authority.LoadBreathWeaponDeliveryReads(catalog, state, request) is not { } reads)
             return Fail("unauthorized", "Actual committed breath, complete area targets and unconsumed target delivery required.");
+        var profile = delivery.Commitment.Profile;
         var result = NativeSaveDamageReceiving.Plan(catalog, profile.Damage, payment.EventId, profile.GrantId,
-            request.Mapping, request.MappingRevision, state, request.Save, request.DamageRolls, request.Health, authority);
+            request.Mapping, request.MappingRevision, state, request.Save, request.DamageRolls, request.Health, authority, reads);
         if (result.Status != "ready-for-owner-commit") return result;
         return authority.CanReceiveBreathWeaponDeliveryAtomically(catalog, state, request, result)
             ? result : Fail("owner-transaction-unavailable", "Exact paid delivery and all save/damage consequences must commit together.");
+    }
+
+    /// <summary>Complete the ordinary area delivery after each actual target
+    /// child resolves and closes. The parent's paid opportunity and use
+    /// remain historical. Existing event reevaluation and After windows apply.
+    /// This bounded ordinary path does not invent a disposition for interrupted,
+    /// delayed, cancelled, or newly ineligible targets.</summary>
+    public static NativeCombatParentCompletionPlan PlanCompletion(NativeCatalogSnapshot catalog,
+        NativeCombatEventState events, NativeBreathWeaponCompletionRequest request,
+        INativeBreathWeaponCompletionAuthority authority)
+    {
+        NativeCombatParentCompletionPlan Fail(string status, string reason) => new(status, Reason: reason);
+        if (request?.Delivery is not { } delivery || !ValidDelivery(catalog, events, delivery) ||
+            request.Completion is not { Checkpoint: { } cp } completion ||
+            delivery.Commitment.Activation is not { Payment: { } payment, Checkpoint: { } activation } ||
+            completion.ActorId != payment.ActorId || completion.SourceId != payment.SourceId ||
+            cp.ActivityId != payment.EventId ||
+            (cp.Operation != NativeCombatEventOperation.Close &&
+                !(cp.Operation == NativeCombatEventOperation.Resolve && cp.Outcome == NativeCombatEventOutcome.Completed)) ||
+            events.Stack?.LastOrDefault() is not { } frame ||
+            frame.Opening.ActivityId != payment.EventId ||
+            frame.ProvisionalEvidenceId != activation.EvidenceId ||
+            completion.ExpectedOpportunityIds is not { } expected ||
+            expected.Count != delivery.Targets.Count ||
+            !expected.ToHashSet(StringComparer.Ordinal).SetEquals(delivery.Targets.Select(t => t.ActivityId)) ||
+            completion.Constituents is not { } histories || histories.Count != delivery.Targets.Count)
+            return Fail("invalid-input", "Exact paid area and complete closed target history required.");
+
+        // Existing parent-completion correlation is reused for delivery child
+        // identities. A child's commitment receipt is its actual committed
+        // damage operation, not an additional paid Attack Action opportunity.
+        foreach (var history in histories)
+        {
+            if (history is not { Disposition: NativeCombatConstituentDisposition.Completed,
+                    OpportunityIds: { Count: 1 } ids, ClosedEvent: { Opening: { } opening } closed } ||
+                ids[0] != opening.ActivityId || history.CommitmentReceiptId != opening.ActivityId ||
+                opening.SourceId != payment.SourceId ||
+                !delivery.Targets.Any(t => t.ActivityId == opening.ActivityId) ||
+                delivery.Targets.Any(t => t.SaveEventId == history.DispositionReceiptId ||
+                    t.SaveEventId == history.ClosureReceiptId || t.SaveEventId == opening.EvidenceId ||
+                    t.SaveEventId == closed.ProvisionalEvidenceId || t.SaveEventId == closed.ResolutionEvidenceId ||
+                    t.SaveEventId == closed.ReevaluationEvidenceId))
+                return Fail("invalid-input", "Each target needs its exact committed and closed delivery child.");
+        }
+        if (delivery.Targets.Any(t => t.SaveEventId == cp.CommandId || t.SaveEventId == cp.EvidenceId) ||
+            !authority.AuthorizesBreathWeaponCompletion(catalog, events, request))
+            return Fail("unauthorized", "Complete historical area delivery, save receipts and current parent required.");
+        var plan = NativeCombatParentCompletion.Plan(events, completion, authority);
+        if (plan.Status != "ready-for-owner-commit") return plan;
+        return authority.CanReceiveBreathWeaponCompletionAtomically(catalog, events, request, plan)
+            ? plan : Fail("owner-transaction-unavailable", "Area completion must receive all exact historical target dispositions atomically.");
     }
 }
