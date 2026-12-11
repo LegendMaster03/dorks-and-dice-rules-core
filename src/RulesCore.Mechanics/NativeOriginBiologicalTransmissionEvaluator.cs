@@ -164,8 +164,6 @@ internal sealed class NativeOriginBiologicalTransmissionEvaluator(
     {
         var id = candidate.Identity.MechanicalDefinitionId;
         return id is not null && catalog.TryGetById(id, out var definition) &&
-            definition is not null && definition.Category == "origin-trait" &&
-            definition.SourcePath.StartsWith(
-                "native/origination/biological/genes/", StringComparison.Ordinal);
+            NativeTraitDefinitionCatalog.OriginFamily(definition) == "biological";
     }
 }

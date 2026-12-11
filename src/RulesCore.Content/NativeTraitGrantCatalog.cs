@@ -59,7 +59,7 @@ public static class NativeTraitGrantCatalog
 
     internal static void Validate(IReadOnlyList<NativeRuleEntity> entities)
     {
-        var traits = entities.Where(e => e.Category == "trait")
+        var traits = entities.Where(e => NativeTraitDefinitionCatalog.SupportsDirectGrants(e))
             .ToDictionary(e => e.Id, _ => Array.Empty<NativeTraitGrant>(), StringComparer.Ordinal);
 
         foreach (var entity in entities)
@@ -68,7 +68,7 @@ public static class NativeTraitGrantCatalog
                 throw Invalid(entity.Id, "Malformed trait grants.");
             if (grants.Any(g => !traits.ContainsKey(g.TraitId)))
                 throw Invalid(entity.Id, "Trait grants must reference canonical trait entities.");
-            if (entity.Category == "trait")
+            if (NativeTraitDefinitionCatalog.SupportsDirectGrants(entity))
                 traits[entity.Id] = grants.ToArray();
         }
 

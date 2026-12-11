@@ -107,9 +107,7 @@ internal static class NativeOriginReferenceEndpoints
             capabilities = Strings(e.Definition, "provides"),
             compatibleComponentCapabilities = Strings(e.Definition, "compatibleComponentCapabilities"),
             producesDefinitionId = Text(e.Definition, "producesDefinitionId"),
-            characteristicFamily = e.Category != "origin-trait" ? null :
-                e.SourcePath.StartsWith("native/origination/biological/genes/", StringComparison.Ordinal) ? "biological" :
-                e.SourcePath.StartsWith("native/origination/construct-assembly/", StringComparison.Ordinal) ? "construct" : null
+            characteristicFamily = NativeTraitDefinitionCatalog.OriginFamily(e)
         }).ToArray();
         return Results.Ok(new { contractVersion = 1, rulesetId = catalog.RulesetId,
             fingerprint = catalog.Fingerprint, family, complete = true, rows });
@@ -237,7 +235,7 @@ internal static class NativeOriginReferenceEndpoints
     private static IResult TraitSources(NativeCatalogSnapshot catalog, string traitId)
     {
         if (!ValidId(traitId)) return Error(400, "invalid_rule_id");
-        if (!catalog.TryGetById(traitId, out var trait) || trait?.Category != "origin-trait")
+        if (!catalog.TryGetById(traitId, out var trait) || !NativeTraitDefinitionCatalog.IsOriginTrait(trait))
             return Error(404, "origin_trait_not_found");
         if (!TryFamily(catalog, ["species", "ancestry", "construct-component", "construct-design",
             "construct-enhancement", "construct-power-source", "construct-material"], out var members))

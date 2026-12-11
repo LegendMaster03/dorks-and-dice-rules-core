@@ -197,9 +197,7 @@ internal static class NativeConstructOriginOfferCompiler
                         "." + field + "." + ordinal;
                     if (string.IsNullOrWhiteSpace(id) || !seen.Add(id) ||
                         !catalog.TryGetById(id, out var nativeTrait) ||
-                        nativeTrait?.Category != "origin-trait" ||
-                        !nativeTrait.Definition.TryGetProperty("trait", out var canonical) ||
-                        canonical.ValueKind != JsonValueKind.Object)
+                        !NativeTraitDefinitionCatalog.TryReadOriginPayload(nativeTrait, out var canonical))
                     {
                         Issue("construct-origin-trait-reference-invalid", referencePath,
                             NativeOriginIssueSeverity.Invalid,

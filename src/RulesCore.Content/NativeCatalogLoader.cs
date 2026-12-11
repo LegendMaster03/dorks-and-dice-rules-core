@@ -388,9 +388,7 @@ public static class NativeCatalogLoader
                             if (occurrence.EnumerateObject().Count() != 1 ||
                                 reference.ValueKind != JsonValueKind.String ||
                                 !byId.TryGetValue(reference.GetString()!, out var definition) ||
-                                definition.Category != "origin-trait" ||
-                                !definition.Definition.TryGetProperty("trait", out var trait) ||
-                                trait.ValueKind != JsonValueKind.Object)
+                                !NativeTraitDefinitionCatalog.TryReadOriginPayload(definition, out var trait))
                                 throw Invalid("invalid_origin_trait_reference",
                                     "Trait reference must identify an independent origin-trait definition.");
                             payload = trait;

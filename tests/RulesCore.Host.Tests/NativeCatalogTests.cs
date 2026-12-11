@@ -185,6 +185,29 @@ public sealed class NativeCatalogTests
     }
 
     [Fact]
+    public void TraitDefinitionLookupDoesNotConflateExistingGrantDomains()
+    {
+        var catalog = NativeCatalogLoader.Load(RepositoryLocation());
+        Assert.True(catalog.TryGetById("trait.low-light-vision", out var gene));
+        Assert.True(catalog.TryGetById("trait.construct.ordinary-optical-sight", out var construct));
+        Assert.True(catalog.TryGetById("trait.equipment.cleave", out var equipment));
+        Assert.True(NativeTraitDefinitionCatalog.IsTrait(gene));
+        Assert.True(NativeTraitDefinitionCatalog.IsTrait(construct));
+        Assert.True(NativeTraitDefinitionCatalog.IsTrait(equipment));
+        Assert.Equal("biological", NativeTraitDefinitionCatalog.OriginFamily(gene));
+        Assert.Equal("construct", NativeTraitDefinitionCatalog.OriginFamily(construct));
+        Assert.Null(NativeTraitDefinitionCatalog.OriginFamily(equipment));
+        Assert.True(NativeTraitDefinitionCatalog.TryReadOriginPayload(gene, out var payload));
+        Assert.True(JsonElement.DeepEquals(gene!.Definition.GetProperty("trait"), payload));
+        Assert.True(NativeTraitDefinitionCatalog.TryReadOriginPayload(construct, out _));
+        Assert.False(NativeTraitDefinitionCatalog.TryReadOriginPayload(equipment, out _));
+        Assert.False(NativeTraitDefinitionCatalog.SupportsDirectGrants(gene));
+        Assert.False(NativeTraitDefinitionCatalog.SupportsDirectGrants(construct));
+        Assert.True(NativeTraitDefinitionCatalog.SupportsDirectGrants(equipment));
+        Assert.False(NativeTraitDefinitionCatalog.IsTrait(null));
+    }
+
+    [Fact]
     public void MissingOrNonTraitOriginDefinitionFailsCatalogLoad()
     {
         using var missing = new Fixture();

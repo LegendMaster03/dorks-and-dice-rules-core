@@ -473,7 +473,7 @@ internal sealed class NativeOriginReconciler(NativeCatalogSnapshot catalog)
         if (definitionId is null || winner is null || sources is null ||
             !involved.Contains(winner, StringComparer.Ordinal) ||
             !catalog.TryGetById(definitionId, out var entity) || entity is null ||
-            entity.Category != "origin-trait" ||
+            !NativeTraitDefinitionCatalog.IsOriginTrait(entity) ||
             !entity.Definition.TryGetProperty("originComposition", out var composition) ||
             composition.ValueKind != JsonValueKind.Object ||
             !composition.TryGetProperty("recombinableParameters", out var parameters) ||
@@ -500,7 +500,7 @@ internal sealed class NativeOriginReconciler(NativeCatalogSnapshot catalog)
         if (candidate.Identity.Kind != NativeOriginCharacteristicKind.Trait ||
             candidate.Identity.MechanicalDefinitionId is not { } id ||
             !catalog.TryGetById(id, out var canonical) ||
-            canonical is null || canonical.Category != "origin-trait" ||
+            canonical is null || !NativeTraitDefinitionCatalog.IsOriginTrait(canonical) ||
             !canonical.Definition.TryGetProperty("trait", out var trait) ||
             trait.ValueKind != JsonValueKind.Object ||
             !trait.EnumerateObject().All(x =>
@@ -522,7 +522,7 @@ internal sealed class NativeOriginReconciler(NativeCatalogSnapshot catalog)
         if (candidate.Identity.Kind != NativeOriginCharacteristicKind.Trait ||
             candidate.Identity.MechanicalDefinitionId is not { } id ||
             !catalog.TryGetById(id, out var definition) ||
-            definition is null || definition.Category != "origin-trait" ||
+            definition is null || !NativeTraitDefinitionCatalog.IsOriginTrait(definition) ||
             !definition.Definition.TryGetProperty("trait", out var trait) ||
             trait.ValueKind != JsonValueKind.Object ||
             !trait.TryGetProperty("sense", out var sense) ||
@@ -542,7 +542,7 @@ internal sealed class NativeOriginReconciler(NativeCatalogSnapshot catalog)
         if (candidate.Identity.Kind != NativeOriginCharacteristicKind.Trait ||
             candidate.Identity.MechanicalDefinitionId is not { } id ||
             !catalog.TryGetById(id, out var definition) ||
-            definition is null || definition.Category != "origin-trait" ||
+            definition is null || !NativeTraitDefinitionCatalog.IsOriginTrait(definition) ||
             !definition.Definition.TryGetProperty("trait", out var trait) ||
             trait.ValueKind != JsonValueKind.Object ||
             !trait.TryGetProperty("movementMode", out var mode) ||
@@ -568,7 +568,7 @@ internal sealed class NativeOriginReconciler(NativeCatalogSnapshot catalog)
         if (selected.Candidate.Identity.Kind != NativeOriginCharacteristicKind.Trait ||
             selected.Candidate.Identity.MechanicalDefinitionId is not { } id ||
             !catalog.TryGetById(id, out var entity) ||
-            entity is null || entity.Category != "origin-trait" ||
+            entity is null || !NativeTraitDefinitionCatalog.IsOriginTrait(entity) ||
             !entity.Definition.TryGetProperty("trait", out var authored) ||
             authored.ValueKind != JsonValueKind.Object ||
             authored.TryGetProperty("activation", out _) ||

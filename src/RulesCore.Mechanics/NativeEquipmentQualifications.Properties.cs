@@ -77,7 +77,7 @@ public sealed partial class NativeEquipmentQualifications
                 // A retained property may itself be a canonical trait. Its
                 // inheritance follows the same graph as any other trait.
                 // Otherwise its definition supplies ordinary direct grants.
-                IReadOnlyList<NativeTraitGrant> direct = definition.Category == "trait"
+                IReadOnlyList<NativeTraitGrant> direct = NativeTraitDefinitionCatalog.SupportsDirectGrants(definition)
                     ? [new NativeTraitGrant(definition.Id)] : grants;
                 if (direct.Count != 0)
                     sources.Add(new(definition.Id, property.PropertyId, direct));
