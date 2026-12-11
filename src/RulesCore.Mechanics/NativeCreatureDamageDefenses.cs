@@ -185,7 +185,8 @@ internal static class NativeCreatureDamageDefenses
         // exclude these terms, just as they exclude acquired passive terms.
         if (evidence.ConfiguredResistance is { } configured)
         {
-            if (!NativeConfiguredResistanceTrait.TryReadDirect(catalog, configured, out var bound))
+            if (!NativeConfiguredResistanceTrait.TryRead(catalog, configured, evidence.CharacterId.ToString("D"),
+                    owner as INativeCharacterOriginBaselineAuthority, out var bound))
                 return Fail("Exact current authorized lineage and configured resistance required.");
             defenses.AddRange(bound);
         }
