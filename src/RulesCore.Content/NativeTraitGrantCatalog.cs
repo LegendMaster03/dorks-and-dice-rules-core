@@ -59,7 +59,7 @@ public static class NativeTraitGrantCatalog
 
     internal static void Validate(IReadOnlyList<NativeRuleEntity> entities)
     {
-        var traits = entities.Where(e => NativeTraitDefinitionCatalog.SupportsDirectGrants(e))
+        var traits = entities.Where(e => NativeTraitDefinitionCatalog.SupportsDirectGrantTarget(e))
             .ToDictionary(e => e.Id, _ => Array.Empty<NativeTraitGrant>(), StringComparer.Ordinal);
 
         foreach (var entity in entities)

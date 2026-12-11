@@ -20,6 +20,8 @@ internal sealed record NativeVerifiedEquipmentHandlingResult(
     string Status, NativeEquipmentHandlingAssessment? Handling = null,
     NativeEquipmentTrainingProfile? Training = null);
 
+internal sealed record NativeEquipmentLowLightRead(string Status, NativeEquipmentLowLightContribution? Contribution = null);
+
 public sealed partial class NativeEquipmentQualifications
 {
     /// <summary>Compose the approved base type with the verified actual item's
@@ -61,6 +63,30 @@ public sealed partial class NativeEquipmentQualifications
             handling.ToFacts(), item.CraftedItem);
         return training.Coverage.Status == "resolved" && training.Traits.Status == "resolved"
             ? new("resolved", handling, training) : new("unresolved-equipment-training", handling, training);
+    }
+
+    // Reuse actual item validation, current handling, retained properties
+    // and qualification. This is a scoped light contribution, not personal
+    // acquisition or authorization to wield/equip the item. The existing
+    // owner verifies its actual current custody, applicability and revision.
+    internal NativeEquipmentLowLightRead ResolveVerifiedItemLowLight(
+        NativeEquipmentQualificationProjection projection,
+        NativeVerifiedEquipmentItem item, NativeStandardEquipmentAttackRequest request)
+    {
+        var resolved = ResolveVerifiedItemHandling(projection, item, request);
+        if (resolved.Status != "resolved" || resolved.Training is null)
+            return new(resolved.Status);
+        var trait = resolved.Training.Traits.Traits.SingleOrDefault(t =>
+            t.TraitId == "trait.low-light-vision");
+        if (trait is null) return new("none");
+        if (trait.Status != "available") return new(trait.Status);
+        if (!catalog.TryGetById(trait.TraitId, out var definition) ||
+            !NativeTraitDefinitionCatalog.SupportsDirectGrantTarget(definition) ||
+            !definition.Definition.TryGetProperty("trait", out var effect) ||
+            !NativePassiveLightTrait.TryRead(catalog, effect, out _))
+            return new("unresolved");
+        return new("resolved", new(catalog.RulesetId, catalog.Fingerprint,
+            item.HoldingId, item.Revision, trait.Routes.Where(r => r.Status == "available").ToArray()));
     }
 
     private string ValidateVerifiedItemType(NativeVerifiedEquipmentItem item, string equipmentTypeId)

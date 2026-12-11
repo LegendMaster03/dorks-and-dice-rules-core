@@ -259,6 +259,69 @@ public sealed class NativeEquipmentProfileTests
             { Definition = item.Definition with { Revision = "stale" } }, request).Status);
     }
 
+    private sealed class EquipmentLightOwner(NativePersonalLightEvidence evidence) : INativePersonalLightReadAuthority
+    {
+        internal NativePersonalLightEvidence Current = evidence;
+        public NativePersonalLightEvidence? Load(NativePersonalLightScope scope) => Current;
+    }
+
+    [Fact]
+    public void CanonicalLightTraitUsesActualEquipmentGrantRoutesAndPersonalPerception()
+    {
+        using var f = new Fixture(lightFixture: true);
+        var engine = new NativeEquipmentQualifications(f.Catalog);
+        var trained = engine.Resolve(f.Request(new NativeEquipmentQualificationSource("feature.training", "earned")));
+        var untrained = engine.Resolve(f.Request());
+        NativeCraftingReference Ref(string id) => new(id, f.Catalog.RulesetId, f.Catalog.Fingerprint);
+        var property = new NativeCraftingProperty("retained-optics", Ref("trait.fixture.optics"), "forge");
+        var product = new NativeCraftingProduct("product", Ref("item.sword"), 1,
+            NativeCraftingProductKind.Final, [property], []);
+        var crafted = new NativeCraftingExistingItem("holding", 3, product);
+        var item = new NativeVerifiedEquipmentItem("holding", 3, product.Definition, 0, 3m, true, crafted);
+        var request = new NativeStandardEquipmentAttackRequest("equipment.weapon.sword", 0, 10, 2,
+            NaturalReachFeet: 5);
+        var read = engine.ResolveVerifiedItemLowLight(trained, item, request);
+        Assert.Equal("resolved", read.Status);
+        var contribution = Assert.IsType<NativeEquipmentLowLightContribution>(read.Contribution);
+        Assert.Equal("holding", contribution.HoldingId);
+        Assert.Equal(3, contribution.HoldingRevision);
+        var route = Assert.Single(contribution.ApplicableRoutes);
+        Assert.Equal("retained-optics", route.OccurrenceId);
+        Assert.Equal("trait.fixture.optics", route.RootTraitId);
+        Assert.Equal(2, route.RequiredTrainingLevel);
+        Assert.Equal("locked", engine.ResolveVerifiedItemLowLight(untrained, item, request).Status);
+        Assert.Equal("inapplicable", engine.ResolveVerifiedItemLowLight(trained, item,
+            request with { HandsUsed = 1 }).Status);
+        Assert.Equal("none", engine.ResolveVerifiedItemLowLight(trained, item with {
+            CraftedItem = crafted with { Product = product with { Properties = [] } } }, request).Status);
+        Assert.Equal("unresolved-actual-equipment-holding", engine.ResolveVerifiedItemLowLight(trained,
+            item with { Revision = 4 }, request).Status);
+        // Training does not transfer an item property to personal possession.
+        Assert.DoesNotContain(engine.DescribeTraining(trained, "item.sword").Traits.Traits,
+            t => t.TraitId == "trait.low-light-vision");
+        var character = Guid.NewGuid();
+        var scope = new NativePersonalLightScope(character, 7, f.Catalog.RulesetId,
+            f.Catalog.Fingerprint, "light-observation", "dim");
+        var projection = new NativeCharacterProjection(1, f.Catalog.RulesetId, f.Catalog.Fingerprint,
+            "partial", new Dictionary<string, NativeNumeric>(), [], [], [], []);
+        var revisions = new NativeCombatExecutionRevision[] {
+            new("character", character.ToString("D"), 7, 7), new("equipment-holding", "holding", 3, 3)
+        };
+        var evidence = new NativePersonalLightEvidence(scope, projection, [], [], true, revisions, [contribution]);
+        var owner = new EquipmentLightOwner(evidence);
+        var projector = new NativeCharacterProjector(f.Catalog);
+        var perceived = projector.ProjectOwnerLoadedLightPerception(scope, owner);
+        Assert.Equal("bright", perceived.PerceivedLightLevel);
+        Assert.Equal(contribution, Assert.Single(perceived.EquipmentLowLight!));
+        Assert.Null(projection.AcquiredPassiveTraits);
+        owner.Current = evidence with { EquipmentLowLight = [] };
+        Assert.Equal("dim", projector.ProjectOwnerLoadedLightPerception(scope, owner).PerceivedLightLevel);
+        owner.Current = evidence with { ReadRevisions = [revisions[0]] };
+        Assert.Equal("unresolved", projector.ProjectOwnerLoadedLightPerception(scope, owner).Status);
+        owner.Current = evidence with { EquipmentLowLight = [contribution with { HoldingRevision = 4 }] };
+        Assert.Equal("unresolved", projector.ProjectOwnerLoadedLightPerception(scope, owner).Status);
+    }
+
     [Fact]
     public void AmmunitionStagesIntegratedSupplyOrSeparateLoadedExpenditure()
     {
@@ -2068,7 +2131,7 @@ public sealed class NativeEquipmentProfileTests
     {
         private readonly string root = Path.Combine(Path.GetTempPath(), "equipment-profile-" + Guid.NewGuid().ToString("N"));
         public NativeCatalogSnapshot Catalog { get; }
-        public Fixture(bool thrownFlurry = false)
+        public Fixture(bool thrownFlurry = false, bool lightFixture = false)
         {
             var package = Path.Combine(root, "first-party-001");
             var native = Path.Combine(package, "native");
@@ -2196,6 +2259,23 @@ public sealed class NativeEquipmentProfileTests
                 var revised = harpoon.Replace("\"bulk\":0", "\"bulk\":-1")
                     .Replace("\"traitGrants\":[", "\"traitGrants\":[{\"traitId\":\"trait.equipment.flurry\",\"requiredTrainingLevel\":2},");
                 File.WriteAllText(equipment, types[..index] + revised + types[end..]);
+            }
+            if (lightFixture)
+            {
+                DirectoryInfo? source = new(AppContext.BaseDirectory);
+                const string relative = "data/rulesets/first-party-001/native";
+                while (source is not null && !Directory.Exists(Path.Combine(source.FullName,
+                    relative, "origination", "biological", "genes"))) source = source.Parent;
+                if (source is null) throw new InvalidOperationException("Canonical light definition unavailable.");
+                File.Copy(Path.Combine(source.FullName, relative, "origination", "biological", "genes",
+                    "trait.low-light-vision.json"), Path.Combine(native, "canonical-light.json"));
+                File.Copy(Path.Combine(source.FullName, relative, "rules", "low-light-vision.json"),
+                    Path.Combine(native, "light-rule.json"));
+                File.WriteAllText(Path.Combine(native, "fixture-optics.json"), """
+                    {"id":"trait.fixture.optics","name":"Fixture optics","kind":"trait","traitGrants":[
+                      {"traitId":"trait.low-light-vision","requiredTrainingLevel":2,
+                       "requiredFactIds":["equipment.handling.two-handed-grip"]}]}
+                    """);
             }
             Catalog = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(root, "first-party-001"));
         }
