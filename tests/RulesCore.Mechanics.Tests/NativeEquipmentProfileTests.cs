@@ -1638,15 +1638,15 @@ public sealed class NativeEquipmentProfileTests
         var effects = new NativeEquipmentTimedUseRequest("encounter", "movement-use", "mover",
             NativeEquipmentTimedUseKind.VoluntaryMovement, [Observe(NativeEffectCriterionState.Unsatisfied)]);
         Assert.True(NativeEquipmentMovementUse.Plan(new(NativeCombatMovementCause.OwnMovementOrAction, effects),
-            authority).VoluntaryMovementPrevented);
+            authority, f.Catalog).VoluntaryMovementPrevented);
         foreach (var cause in new[] { NativeCombatMovementCause.ForcedDisplacement,
             NativeCombatMovementCause.Teleportation, NativeCombatMovementCause.CompelledUsingOwnMovementOrAction })
-            Assert.False(NativeEquipmentMovementUse.Plan(new(cause, effects), authority).VoluntaryMovementPrevented);
+            Assert.False(NativeEquipmentMovementUse.Plan(new(cause, effects), authority, f.Catalog).VoluntaryMovementPrevented);
         var speed = NativeEquipmentTimedUse.Plan(effects with { Kind = NativeEquipmentTimedUseKind.Speed,
             ApplicableSpeed = 30 }, authority);
         Assert.Equal(30m, speed.Speed);
         var expired = NativeEquipmentMovementUse.Plan(new(NativeCombatMovementCause.OwnMovementOrAction,
-            effects with { Effects = [Observe(NativeEffectCriterionState.Satisfied)] }), authority);
+            effects with { Effects = [Observe(NativeEffectCriterionState.Satisfied)] }), authority, f.Catalog);
         Assert.False(expired.VoluntaryMovementPrevented);
         Assert.Contains("stop", expired.ExpiredOccurrenceIds!);
         Assert.Equal(0m, mover.MovementSpent);
@@ -2195,7 +2195,7 @@ public sealed class NativeEquipmentProfileTests
             File.WriteAllText(Path.Combine(native, "traits.json"), """
             [
               {"id":"trait.equipment.speed-loader","name":"Speed Loader","kind":"trait"},
-              {"id":"trait.equipment.parry","name":"Parry","kind":"trait","traitCategory":"equipment-property"},
+              {"id":"trait.equipment.parry","name":"Parry","kind":"trait","traitCategory":"equipment-property","defenseEffect":{"kind":"reaction-armor-class","amount":2}},
               {"id":"trait.equipment.pull","name":"pull","kind":"trait","traitCategory":"equipment-mastery"},
               {"id":"trait.equipment.topple","name":"topple","kind":"trait","traitCategory":"equipment-mastery"},
               {"id":"trait.equipment.disarming-strike","name":"disarming-strike","kind":"trait","traitCategory":"equipment-mastery"},
@@ -2203,7 +2203,7 @@ public sealed class NativeEquipmentProfileTests
               {"id":"item.flexible-test","name":"Flexible Test","kind":"item","equipmentTypeId":"equipment.weapon.flexible-test"},
               {"id":"trait.equipment.quick-draw","name":"quick-draw","kind":"trait","traitCategory":"equipment-mastery"},
               {"id":"trait.equipment.constant-vigilance","name":"constant-vigilance","kind":"trait","traitCategory":"equipment-mastery"},
-              {"id":"trait.equipment.pike-wall","name":"pike-wall","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.pike-wall","name":"pike-wall","kind":"trait","traitCategory":"equipment-mastery","activityRestriction":{"kind":"voluntary-movement"}},
               {"id":"trait.equipment.pole-vaulter","name":"pole-vaulter","kind":"trait","traitCategory":"equipment-mastery"},
               {"id":"trait.equipment.shattered-steel","name":"shattered-steel","kind":"trait","traitCategory":"equipment-mastery"},
               {"id":"trait.equipment.impact","name":"Impact","kind":"trait","traitCategory":"equipment-property"},
@@ -2214,7 +2214,7 @@ public sealed class NativeEquipmentProfileTests
               {"id":"trait.equipment.battery-strike","name":"battery-strike","kind":"trait","traitCategory":"equipment-mastery"},
               {"id":"trait.equipment.flurry","name":"flurry","kind":"trait","traitCategory":"equipment-mastery"},
               {"id":"trait.equipment.hamstring","name":"hamstring","kind":"trait","traitCategory":"equipment-mastery","speedEffect":{"operation":"multiply","value":0.5,"stacking":"once-same-trait"}},
-              {"id":"trait.equipment.reeling-blow","name":"reeling-blow","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.reeling-blow","name":"reeling-blow","kind":"trait","traitCategory":"equipment-mastery","activityRestriction":{"kind":"reaction"}},
               {"id":"trait.equipment.skewer","name":"skewer","kind":"trait","traitCategory":"equipment-mastery"},
               {"id":"trait.equipment.cleave","name":"cleave","kind":"trait","traitCategory":"equipment-mastery"},
               {"id":"trait.equipment.heavy-cleave","name":"heavy-cleave","kind":"trait","traitCategory":"equipment-mastery"},
@@ -2227,12 +2227,12 @@ public sealed class NativeEquipmentProfileTests
               {"id":"trait.equipment.suppressive-shot","name":"suppressive-shot","kind":"trait","traitCategory":"equipment-mastery"},
               {"id":"trait.equipment.shield-slam","name":"shield-slam","kind":"trait","traitCategory":"equipment-mastery"},
               {"id":"trait.equipment.wrap","name":"wrap","kind":"trait","traitCategory":"equipment-mastery"},
-              {"id":"trait.equipment.quick-parry","name":"quick-parry","kind":"trait","traitCategory":"equipment-mastery"},
-              {"id":"trait.equipment.nimble-duelist","name":"nimble-duelist","kind":"trait","traitCategory":"equipment-mastery"},
-              {"id":"trait.equipment.fortified-position","name":"fortified-position","kind":"trait","traitCategory":"equipment-mastery"},
-              {"id":"trait.equipment.bulwark","name":"bulwark","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.quick-parry","name":"quick-parry","kind":"trait","traitCategory":"equipment-mastery","defenseEffect":{"kind":"reaction-armor-class","amount":4}},
+              {"id":"trait.equipment.nimble-duelist","name":"nimble-duelist","kind":"trait","traitCategory":"equipment-mastery","defenseEffect":{"kind":"dodge-armor-class","amount":1}},
+              {"id":"trait.equipment.fortified-position","name":"fortified-position","kind":"trait","traitCategory":"equipment-mastery","defenseEffect":{"kind":"brace-armor-class","amount":2}},
+              {"id":"trait.equipment.bulwark","name":"bulwark","kind":"trait","traitCategory":"equipment-mastery","defenseEffect":{"kind":"block-die-replacement","sides":10}},
               {"id":"trait.equipment.interception","name":"interception","kind":"trait","traitCategory":"equipment-mastery"},
-              {"id":"trait.equipment.shield-wall","name":"shield-wall","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.shield-wall","name":"shield-wall","kind":"trait","traitCategory":"equipment-mastery","defenseEffect":{"kind":"shield-armor-class","amount":1}},
               {"id":"trait.equipment.redirect-strike","name":"redirect-strike","kind":"trait","traitCategory":"equipment-mastery"},
               {"id":"item.test-shield","name":"Test Shield","kind":"item","equipmentTypeId":"equipment.shield.test"},
               {"id":"feature.shield-training","name":"Shield Training","kind":"feature","equipmentTrainingGrants":{"fixed":[{"id":"all","targetId":"equipment.group.shield.all","minimumLevel":2}]}},
@@ -5150,6 +5150,27 @@ public sealed class NativeEquipmentProfileTests
         Assert.False(sourceComponent.Matches(NativeTraitRollWindow.Attack, null, "other", "different", null, "fixture-source"));
         Assert.False(sourceComponent.Matches(NativeTraitRollWindow.SavingThrow, "strength", null, "fixture-source", null, "fixture-source"));
         Assert.False(NativeTraitRollMode.TryRead(catalog, "trait.equipment.cleave", out _));
+    }
+
+    [Fact]
+    public void CanonicalActivityAndDefenseComponentsPreserveReviewedMechanics()
+    {
+        var catalog = CanonicalEquipmentCatalog();
+        Assert.Equal(NativeEquipmentTimedUseKind.Reaction,
+            NativeTraitActivityDefenseEffects.Restriction(catalog, "trait.equipment.reeling-blow"));
+        Assert.Equal(NativeEquipmentTimedUseKind.VoluntaryMovement,
+            NativeTraitActivityDefenseEffects.Restriction(catalog, "trait.equipment.pike-wall"));
+        Assert.Null(NativeTraitActivityDefenseEffects.Restriction(catalog, "trait.equipment.slow"));
+        Assert.Equal(2, NativeTraitActivityDefenseEffects.ArmorClass(catalog, "trait.equipment.parry"));
+        Assert.Equal(4, NativeTraitActivityDefenseEffects.ArmorClass(catalog, "trait.equipment.quick-parry"));
+        Assert.Equal(1, NativeTraitActivityDefenseEffects.ArmorClass(catalog, "trait.equipment.shield-wall"));
+        Assert.Equal(1, NativeTraitActivityDefenseEffects.ArmorClass(catalog, "trait.equipment.nimble-duelist"));
+        Assert.Equal(2, NativeTraitActivityDefenseEffects.ArmorClass(catalog, "trait.equipment.fortified-position"));
+        Assert.Equal(6, NativeTraitActivityDefenseEffects.BlockDieSides(catalog, false));
+        Assert.Equal(10, NativeTraitActivityDefenseEffects.BlockDieSides(catalog, true));
+        Assert.Equal(9, NativeTraitActivityDefenseEffects.BlockReduction(3, 10, 6));
+        Assert.Null(NativeTraitActivityDefenseEffects.BlockReduction(3, 6, 7));
+        Assert.Null(NativeTraitActivityDefenseEffects.BlockReduction(int.MaxValue, 10, 1));
     }
 
     [Fact]

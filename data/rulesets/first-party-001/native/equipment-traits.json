@@ -138,6 +138,9 @@
     "name": "Reeling Blow",
     "kind": "trait",
     "traitCategory": "equipment-mastery",
+    "activityRestriction": {
+      "kind": "reaction"
+    },
     "description": "Replace one attack. Ordinary damage; damaging hit prevents Reactions until wielder's next turn starts. Not Dazed or Stunned.",
     "status": "approved-design; execution-pending"
   },
@@ -224,6 +227,10 @@
     "name": "Quick Parry",
     "kind": "trait",
     "traitCategory": "equipment-mastery",
+    "defenseEffect": {
+      "kind": "reaction-armor-class",
+      "amount": 4
+    },
     "description": "Improves existing Parry +2 to +4 against one eligible attack, same Reaction and timing.",
     "status": "approved-design; execution-pending"
   },
@@ -312,6 +319,10 @@
     "name": "Nimble Duelist",
     "kind": "trait",
     "traitCategory": "equipment-mastery",
+    "defenseEffect": {
+      "kind": "dodge-armor-class",
+      "amount": 1
+    },
     "description": "While using eligible relatively Light weapon and no shield, +1 dodge AC during Partial Defense. Existing posture restrictions and suppression apply.",
     "status": "approved-design; execution-pending"
   },
@@ -360,6 +371,10 @@
     "name": "Fortified Position",
     "kind": "trait",
     "traitCategory": "equipment-mastery",
+    "defenseEffect": {
+      "kind": "brace-armor-class",
+      "amount": 2
+    },
     "description": "While in existing Brace posture with eligible weapon, +2 applicable AC against melee attacks.",
     "status": "approved-design; execution-pending"
   },
@@ -368,6 +383,9 @@
     "name": "Pike Wall",
     "kind": "trait",
     "traitCategory": "equipment-mastery",
+    "activityRestriction": {
+      "kind": "voluntary-movement"
+    },
     "description": "While braced adjacent to another similarly braced eligible polearm wielder, successful authorized movement-entry Reaction attack permits ordinary displacement contest; win stops target's voluntary movement for rest of that turn, no forced displacement or additional Reaction.",
     "status": "approved-design; execution-pending"
   },
@@ -416,6 +434,10 @@
     "name": "Bulwark",
     "kind": "trait",
     "traitCategory": "equipment-mastery",
+    "defenseEffect": {
+      "kind": "block-die-replacement",
+      "sides": 10
+    },
     "description": "Improve ordinary Block from 1d6 to 1d10, plus shield AC bonus; same Reaction.",
     "status": "approved-design; execution-pending"
   },
@@ -424,6 +446,10 @@
     "name": "Shield Wall",
     "kind": "trait",
     "traitCategory": "equipment-mastery",
+    "defenseEffect": {
+      "kind": "shield-armor-class",
+      "amount": 1
+    },
     "description": "While adjacent to similarly equipped, willing ally with this trait, +1 shield AC against applicable attacks; no stacking per adjacent ally.",
     "status": "approved-design; execution-pending"
   },
@@ -512,6 +538,10 @@
     "name": "Parry",
     "kind": "trait",
     "traitCategory": "equipment-property",
+    "defenseEffect": {
+      "kind": "reaction-armor-class",
+      "amount": 2
+    },
     "description": "Spend Reaction when targeted by melee weapon attack; +2 applicable AC against that attack, before outcome finalized. No extra Reaction allowance.",
     "status": "approved-design; execution-pending"
   },

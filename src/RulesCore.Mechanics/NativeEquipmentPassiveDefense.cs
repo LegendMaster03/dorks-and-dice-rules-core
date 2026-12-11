@@ -103,24 +103,27 @@ public sealed partial class NativeEquipmentQualifications
                 return Fail("invalid-input", "Only exact passive contributions may enter this receiver.");
             switch (staged.Effect)
             {
-                case NativeEquipmentDefenseEffect.ShieldArmorClass when staged.Amount == 1:
+                case NativeEquipmentDefenseEffect.ShieldArmorClass when staged.Amount is int shieldAmount &&
+                    shieldAmount == NativeTraitActivityDefenseEffects.ArmorClass(catalog, "trait.equipment.shield-wall"):
                     // The owner identifies the actual applicable equipped
                     // shield and verifies any number of qualifying allies.
                     if (shield != 0)
                         return Fail("adjudication-required", "Select the applicable shield rather than combining shields.");
-                    shield = 1;
+                    shield = shieldAmount;
                     break;
-                case NativeEquipmentDefenseEffect.DodgeArmorClass when staged.Amount == 1 &&
+                case NativeEquipmentDefenseEffect.DodgeArmorClass when staged.Amount is int dodgeAmount &&
+                    dodgeAmount == NativeTraitActivityDefenseEffects.ArmorClass(catalog, "trait.equipment.nimble-duelist") &&
                     defender.DefensePosture?.Mode == NativeDefensePostureMode.Partial:
                     if (dodge != 0)
                         return Fail("adjudication-required", "Multiple eligible weapon contributions require composition.");
-                    dodge = 1;
+                    dodge = dodgeAmount;
                     break;
-                case NativeEquipmentDefenseEffect.BraceArmorClass when staged.Amount == 2 &&
+                case NativeEquipmentDefenseEffect.BraceArmorClass when staged.Amount is int fortifiedAmount &&
+                    fortifiedAmount == NativeTraitActivityDefenseEffects.ArmorClass(catalog, "trait.equipment.fortified-position") &&
                     brace.Occurrence is not null && attack.AttackKind == "melee":
                     if (fortified != 0)
                         return Fail("adjudication-required", "Multiple eligible Brace contributions require composition.");
-                    fortified = 2;
+                    fortified = fortifiedAmount;
                     break;
                 default:
                     return Fail("ineligible", "Exact live posture and authored passive effect required.");

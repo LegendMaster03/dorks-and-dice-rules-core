@@ -302,6 +302,9 @@ public sealed partial class NativeEquipmentQualifications
         if (child.TraitId == NativeMovementSpeedTrait.Hamstring &&
             !NativeMovementSpeedTrait.TryRead(catalog, child.TraitId, out _))
             return Fail("mastery-effect-unresolved", "Current canonical Speed effect required.");
+        if (child.TraitId == "trait.equipment.reeling-blow" &&
+            NativeTraitActivityDefenseEffects.Restriction(catalog, child.TraitId) != NativeEquipmentTimedUseKind.Reaction)
+            return Fail("mastery-effect-unresolved", "Current canonical activity restriction required.");
         var effect = child.TraitId == "trait.equipment.hamstring"
             ? NativeEquipmentMasteryEffect.HalfSpeed : NativeEquipmentMasteryEffect.PreventReactions;
         if (staged.Effect != (effect == NativeEquipmentMasteryEffect.HalfSpeed
@@ -563,10 +566,14 @@ internal static class NativeEquipmentTimedUse
                     return Fail("mastery-effect-unresolved", "Current canonical Speed effect required.");
                 speedComponents.Add(component);
             }
-            else if (o.Effect == NativeEquipmentMasteryEffect.PreventReactions && r.Kind == NativeEquipmentTimedUseKind.Reaction)
-                reactionsPrevented = true;
-            else if (o.Effect == NativeEquipmentMasteryEffect.PreventVoluntaryMovement && r.Kind == NativeEquipmentTimedUseKind.VoluntaryMovement)
-                movementPrevented = true;
+            else if ((o.Effect == NativeEquipmentMasteryEffect.PreventReactions && r.Kind == NativeEquipmentTimedUseKind.Reaction) ||
+                (o.Effect == NativeEquipmentMasteryEffect.PreventVoluntaryMovement && r.Kind == NativeEquipmentTimedUseKind.VoluntaryMovement))
+            {
+                if (NativeTraitActivityDefenseEffects.Restriction(catalog, use.TraitId) != r.Kind)
+                    return Fail("mastery-effect-unresolved", "Current canonical activity restriction required.");
+                reactionsPrevented |= r.Kind == NativeEquipmentTimedUseKind.Reaction;
+                movementPrevented |= r.Kind == NativeEquipmentTimedUseKind.VoluntaryMovement;
+            }
             else if (NativeTraitRollMode.Supports(use.TraitId) &&
                 r.Kind is NativeEquipmentTimedUseKind.Attack or NativeEquipmentTimedUseKind.AbilityCheck or
                     NativeEquipmentTimedUseKind.SavingThrow)

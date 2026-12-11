@@ -173,10 +173,10 @@ public sealed partial class NativeEquipmentQualifications
         }
         else if (candidate.Effect == NativeEquipmentDefenseEffect.ReactionFlatReduction)
         {
-            if (candidate.DieSides is not (6 or 10) || request.DieFace is not int die ||
-                die < 1 || die > candidate.DieSides.Value || (long)amount + die > 1_000_000)
+            if (candidate.DieSides is not int sides || request.DieFace is not int die ||
+                NativeTraitActivityDefenseEffects.BlockReduction(amount, sides, die) is not int reduction)
                 return Fail("invalid-input", "Exact eligible Block die and applicable shield AC required.");
-            amount += die;
+            amount = reduction;
         }
         else return Fail("invalid-input", "Only paid reactive effects can settle here.");
         var settled = NativeDefensiveResponseResolution.Settle(events, pending.Pending,

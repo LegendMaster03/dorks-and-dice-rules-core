@@ -164,7 +164,7 @@ internal static class NativeReadyExecutionReceiving
 
         var observation = new NativeEquipmentTimedUseRequest(actor.EncounterId, release.EventId, actor.ActorId,
             NativeEquipmentTimedUseKind.Reaction, scope.Effects);
-        var effects = NativeEquipmentTimedUse.Plan(observation, authority);
+        var effects = NativeEquipmentTimedUse.Plan(observation, authority, catalog);
         if (effects.Status != "resolved" || effects.ExpiredOccurrenceIds is null || effects.ConsumedOccurrenceIds is null)
             return Fail(effects.Status, effects.Reason ?? "Reaction restrictions unresolved.");
         if (effects.ReactionsPrevented)
@@ -173,7 +173,7 @@ internal static class NativeReadyExecutionReceiving
         {
             var speed = NativeEquipmentTimedUse.Plan(observation with { Kind = NativeEquipmentTimedUseKind.Speed,
                 ApplicableSpeed = r.UnmodifiedSpeed }, authority, catalog);
-            var guard = NativeEquipmentTimedUse.Plan(observation with { Kind = NativeEquipmentTimedUseKind.VoluntaryMovement }, authority);
+            var guard = NativeEquipmentTimedUse.Plan(observation with { Kind = NativeEquipmentTimedUseKind.VoluntaryMovement }, authority, catalog);
             if (speed.Status != "resolved") return Fail(speed.Status, speed.Reason ?? "Speed unresolved.");
             if (guard.Status != "resolved") return Fail(guard.Status, guard.Reason ?? "Movement restriction unresolved.");
             if (guard.VoluntaryMovementPrevented) return Fail("ineligible", "An applicable effect prevents voluntary movement.");
