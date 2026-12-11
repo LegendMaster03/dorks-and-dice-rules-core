@@ -4,10 +4,6 @@ using RulesCore.Content;
 
 namespace RulesCore.Mechanics;
 
-/// <summary>One authored inherent trait occurrence on a native creature
-/// definition. This is not a player-submitted grant or a progression gate.</summary>
-public sealed record NativeCreaturePassiveTraitGrant(string Id, string TraitId);
-
 /// <summary>Source evidence for a projected base movement mode. It records
 /// possession and the original payload, not current movement authorization.
 /// Current speed and availability remain the existing creature projection's
@@ -45,7 +41,7 @@ internal static class NativePassiveMovementTrait
     // flatten sand-only burrowing, powered constructs or limited wing flight
     // into unrestricted base speeds. Explicitly preserve the canonical
     // ordinary-climb exclusions; no additional climbing permission follows.
-    private static bool SupportsOrdinaryClimb(JsonElement effect)
+    internal static bool SupportsOrdinaryClimb(JsonElement effect)
     {
         if (!effect.EnumerateObject().All(p => p.Name is "id" or "name" or
             "description" or "movementMode" or "speedFeet" or "doesNotGrant") ||
@@ -59,45 +55,4 @@ internal static class NativePassiveMovementTrait
                 "automatic-success-on-exceptionally-difficult-surfaces"]);
     }
 
-    internal static bool TryComposeCreature(NativeCatalogSnapshot catalog,
-        string definitionId, string occurrenceId, NativeCreatureInnateProfile innate,
-        [NotNullWhen(true)] out NativeCreatureInnateProfile? composed,
-        out IReadOnlyList<NativeCreaturePassiveMovementContribution>? contributions)
-    {
-        composed = null;
-        contributions = null;
-        if (innate.PassiveTraitGrants is not { Count: > 0 } grants)
-        {
-            composed = innate;
-            return true;
-        }
-        if (grants.Count > 100) return false;
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        var speeds = innate.MovementSpeeds is null ? new Dictionary<string, int>(StringComparer.Ordinal) :
-            new Dictionary<string, int>(innate.MovementSpeeds, StringComparer.Ordinal);
-        var evidence = new List<NativeCreaturePassiveMovementContribution>();
-        foreach (var grant in grants)
-        {
-            if (grant is null || string.IsNullOrWhiteSpace(grant.Id) ||
-                grant.Id.Length > 160 || grant.Id != grant.Id.Trim() ||
-                grant.Id.Any(char.IsControl) || !seen.Add(grant.Id) ||
-                string.IsNullOrWhiteSpace(grant.TraitId) ||
-                !catalog.TryGetById(grant.TraitId, out var definition) ||
-                !NativeTraitDefinitionCatalog.IsTrait(definition) ||
-                !definition.Definition.TryGetProperty("trait", out var effect) ||
-                !TryRead(effect, false, out var movement) || movement.Mode != "climb" ||
-                !SupportsOrdinaryClimb(effect))
-                return false;
-            // Equal grants can support the same mode, preserving every
-            // occurrence. Unequal base speeds require an authored disposition.
-            if (speeds.TryGetValue(movement.Mode, out var prior) && prior != movement.SpeedFeet)
-                return false;
-            speeds[movement.Mode] = movement.SpeedFeet;
-            evidence.Add(new(grant.Id, grant.TraitId, definitionId, occurrenceId,
-                movement.Mode, movement.SpeedFeet, effect.Clone()));
-        }
-        composed = innate with { MovementSpeeds = speeds };
-        contributions = evidence.AsReadOnly();
-        return true;
-    }
 }

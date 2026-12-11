@@ -22,6 +22,26 @@ public sealed class NativeCreatureProjector(NativeCatalogSnapshot catalog)
     public NativeEffectiveCreatureProjection ProjectEffective(NativeEffectiveCreatureRequest request) =>
         NativeEffectiveCreature.Resolve(catalog, request);
 
+    /// <summary>Read-only inherent light perception for the pinned native
+    /// creature projection. This is not a visibility, detection or traversal
+    /// decision. Missing trait coverage does not prove ordinary vision.</summary>
+    public NativeLightPerception ProjectInherentLightPerception(
+        NativeEffectiveCreatureRequest request, string actualLightLevel)
+    {
+        var creature = ProjectEffective(request);
+        if (creature.Status != "partial" ||
+            creature.PassiveLightTraits is not { Count: > 0 } traits ||
+            creature.CapabilityFacts?.States.SingleOrDefault(s =>
+                s.Kind == NativeCreatureCapabilityKind.Sense &&
+                s.TargetId == NativePassiveLightTrait.SenseId)?.Availability !=
+                NativeCreatureCapabilityAvailability.Available)
+            return new("unresolved", null);
+        // Identical effects are composed once; every source remains visible
+        // on the effective projection. Do not infer other senses.
+        return NativePassiveLightTrait.Perceive(actualLightLevel,
+            traits[0].ActualLightLevel, traits[0].PerceivedLightLevel);
+    }
+
     /// <summary>Read an established foundation from the trusted individual owner.
     /// Not a public client projection input or permission to create an individual.</summary>
     public NativeCreatureFoundationReadResult ProjectOwnerLoadedFoundation(

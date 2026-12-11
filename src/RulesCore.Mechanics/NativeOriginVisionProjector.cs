@@ -58,7 +58,7 @@ public static class NativeOriginVisionProjector
                  // rather than silently disappearing as an absent sense.
                  grant.Identity.MechanicalDefinitionId?.EndsWith(
                     ".low-light-vision", StringComparison.Ordinal) == true ||
-                 IsLowLightRule(grant.EffectiveValue)))
+                 NativePassiveLightTrait.IsLowLightRule(grant.EffectiveValue)))
             .ToArray();
         if (candidates.Length == 0)
             return new("none", null, []);
@@ -93,17 +93,12 @@ public static class NativeOriginVisionProjector
             trait.Authorization.Adjudication != expectedAdjudication ||
             !evidenceVerified ||
             trait.EffectiveValue is not { ValueKind: JsonValueKind.Object } value ||
-            !IsLowLightRule(value) ||
-            !OnlyTraitPresentationAndRuleFields(value) ||
-            !catalog.TryGetById("rule.low-light-vision", out var rule) ||
-            rule is null || rule.Category != "rule" ||
-            !TryReadAuthoredEffect(rule.Definition,
-                out var actual, out var perceived))
+            !NativePassiveLightTrait.TryRead(catalog, value, out var light))
             return new("unresolved", null, ["low-light-vision-not-verified"]);
 
         return new("resolved",
             new(trait.Id, occurrence.Source.Id, occurrence.OccurrencePath,
-                "rule.low-light-vision", actual!, perceived!), []);
+                NativePassiveLightTrait.RuleId, light.ActualLightLevel, light.PerceivedLightLevel), []);
     }
 
     /// <summary>
@@ -114,48 +109,11 @@ public static class NativeOriginVisionProjector
     public static LightPerception Perceive(View view, string actualLightLevel)
     {
         ArgumentNullException.ThrowIfNull(view);
-        if (actualLightLevel is not ("bright" or "dim" or "darkness") ||
-            view.Status == "unresolved")
+        if (view.Status == "unresolved")
             return new("unresolved", null);
-        if (view.LowLightVision is { } effect &&
-            actualLightLevel == effect.ActualLightLevel)
-            return new("resolved", effect.PerceivedLightLevel);
-        return new("resolved", actualLightLevel);
-    }
-
-    private static bool IsLowLightRule(JsonElement? value) =>
-        value is { ValueKind: JsonValueKind.Object } json &&
-        json.TryGetProperty("id", out var name) &&
-        name.ValueKind == JsonValueKind.String &&
-        name.GetString() == "low-light-vision" &&
-        json.TryGetProperty("rule", out var reference) &&
-        reference.ValueKind == JsonValueKind.String &&
-        reference.GetString() == "rule.low-light-vision";
-
-    private static bool OnlyTraitPresentationAndRuleFields(JsonElement value) =>
-        value.EnumerateObject().All(property =>
-            property.Name is "id" or "name" or "description" or "rule");
-
-    private static bool TryReadAuthoredEffect(
-        JsonElement definition, out string? actual, out string? perceived)
-    {
-        actual = null;
-        perceived = null;
-        if (!definition.TryGetProperty("effects", out var effects) ||
-            effects.ValueKind != JsonValueKind.Array ||
-            effects.GetArrayLength() != 1)
-            return false;
-        var effect = effects[0];
-        if (effect.ValueKind != JsonValueKind.Object ||
-            effect.EnumerateObject().Count() != 2 ||
-            !effect.TryGetProperty("actualLightLevel", out var start) ||
-            !effect.TryGetProperty("perceivedLightLevel", out var end) ||
-            start.ValueKind != JsonValueKind.String ||
-            end.ValueKind != JsonValueKind.String ||
-            start.GetString() != "dim" || end.GetString() != "bright")
-            return false;
-        actual = start.GetString();
-        perceived = end.GetString();
-        return true;
+        var effect = view.LowLightVision;
+        var perception = NativePassiveLightTrait.Perceive(actualLightLevel,
+            effect?.ActualLightLevel, effect?.PerceivedLightLevel);
+        return new(perception.Status, perception.PerceivedLightLevel);
     }
 }

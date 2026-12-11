@@ -470,7 +470,7 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
 
     // The creature is deliberately a fixture, not a new ruling about an SRD
     // creature. Its trait definition is the actual native Dragonborn gene.
-    private NativeCatalogSnapshot PassiveTraitCatalog(string grants, int? climb = null)
+    private NativeCatalogSnapshot PassiveTraitCatalog(string grants, int? climb = null, bool alterLightRule = false)
     {
         var native = Path.Combine(root, "first-party-001", "native");
         DirectoryInfo? source = new(AppContext.BaseDirectory);
@@ -478,9 +478,14 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         while (source is not null && !Directory.Exists(Path.Combine(source.FullName, relative)))
             source = source.Parent;
         if (source is null) throw new InvalidOperationException("Canonical movement traits unavailable.");
-        foreach (var name in new[] { "natural-climber", "sand-burrower", "draconic-wings" })
+        foreach (var name in new[] { "natural-climber", "sand-burrower", "draconic-wings", "low-light-vision", "stonebound-tremorsense" })
             File.Copy(Path.Combine(source.FullName, relative, "trait." + name + ".json"),
                 Path.Combine(native, "trait." + name + ".json"), overwrite: true);
+        var lightRule = File.ReadAllText(Path.Combine(source.FullName,
+            "data/rulesets/first-party-001/native/rules/low-light-vision.json"));
+        File.WriteAllText(Path.Combine(native, "light-rule.json"), alterLightRule
+            ? lightRule.Replace("\"perceivedLightLevel\": \"bright\"", "\"perceivedLightLevel\": \"darkness\"")
+            : lightRule);
         var speeds = climb is int feet ? new Dictionary<string, int> { ["walk"] = 30, ["climb"] = feet }
             : new Dictionary<string, int> { ["walk"] = 30 };
         using var document = System.Text.Json.JsonDocument.Parse(grants);
@@ -491,6 +496,7 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
                 definition = new { nativeEffectiveProfile = new
                 {
                     movementSpeeds = speeds,
+                    senses = new Dictionary<string, int> { ["sense.darkvision"] = 60 },
                     abilityScores = new Dictionary<string, int> { ["strength"] = 12 },
                     passiveTraitGrants = document.RootElement
                 }}
@@ -551,6 +557,106 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         Assert.Null(result.PassiveMovementTraits);
         Assert.Empty(result.Values);
         Assert.Contains(result.Issues, issue => issue.Code == "creature-passive-trait-unresolved");
+    }
+
+    [Fact]
+    public void CanonicalLightAndClimbComposeWithoutInventingRangeOrLosingOtherFacts()
+    {
+        var pinned = PassiveTraitCatalog("""
+            [{"id":"light-one","traitId":"trait.low-light-vision"},
+             {"id":"light-two","traitId":"trait.low-light-vision"},
+             {"id":"climber","traitId":"trait.natural-climber"}]
+            """);
+        var receiver = new NativeCreatureProjector(pinned);
+        var request = new NativeEffectiveCreatureRequest(pinned.RulesetId, pinned.Fingerprint,
+            "monster.passive-trait-fixture", "individual-a", []);
+        var effective = receiver.ProjectEffective(request);
+        Assert.Equal("partial", effective.Status);
+        Assert.Equal(15, effective.Values["movement.climb"].Value);
+        Assert.Equal(30, effective.Values["movement.walk"].Value);
+        Assert.Equal(12, effective.Values["ability.strength.score"].Value);
+        Assert.Equal(60, effective.Senses!["sense.darkvision"]);
+        Assert.False(effective.Senses.ContainsKey("sense.low-light-vision"));
+        Assert.Equal(2, effective.PassiveLightTraits!.Count);
+        Assert.Equal(new[] { "light-one", "light-two" }, effective.PassiveLightTraits.Select(t => t.GrantId));
+        Assert.True(pinned.TryGetById("trait.low-light-vision", out var canonical));
+        Assert.All(effective.PassiveLightTraits, trait =>
+        {
+            Assert.Equal(request.OccurrenceId, trait.RecipientOccurrenceId);
+            Assert.Equal(request.DefinitionId, trait.SourceDefinitionId);
+            Assert.Equal("rule.low-light-vision", trait.RuleId);
+            Assert.True(System.Text.Json.JsonElement.DeepEquals(
+                canonical!.Definition.GetProperty("trait"), trait.CompleteEffect));
+        });
+        Assert.Equal("bright", receiver.ProjectInherentLightPerception(request, "dim").PerceivedLightLevel);
+        Assert.Equal("bright", receiver.ProjectInherentLightPerception(request, "bright").PerceivedLightLevel);
+        Assert.Equal("darkness", receiver.ProjectInherentLightPerception(request, "darkness").PerceivedLightLevel);
+        Assert.Equal("unresolved", receiver.ProjectInherentLightPerception(request, "magical-darkness").Status);
+        Assert.Equal("unresolved", receiver.ProjectInherentLightPerception(
+            request with { Fingerprint = "stale" }, "dim").Status);
+        Assert.Equal(NativeCreatureCapabilityAvailability.Available, Assert.Single(
+            effective.CapabilityFacts!.States, state => state.TargetId == "sense.low-light-vision").Availability);
+    }
+
+    [Fact]
+    public void LowLightCapabilityGateDoesNotGrantRangeOrErasePossession()
+    {
+        var pinned = PassiveTraitCatalog("""[{"id":"light","traitId":"trait.low-light-vision"}]""");
+        var request = new NativeEffectiveCreatureRequest(pinned.RulesetId, pinned.Fingerprint,
+            "monster.passive-trait-fixture", "individual-a", []);
+        var rule = new NativeCreatureCapabilityRule(NativeCreatureCapabilityKind.Sense,
+            "sense.low-light-vision", false);
+        var effective = NativeEffectiveCreature.Resolve(pinned, request, capabilityRules:
+            [new(rule, ["progression-gate"])]);
+        Assert.Equal("partial", effective.Status);
+        var state = Assert.Single(effective.CapabilityFacts!.States, x => x.TargetId == rule.TargetId);
+        Assert.Equal(NativeCreatureCapabilityPossession.Possessed, state.Possession);
+        Assert.Equal(NativeCreatureCapabilityAvailability.Unavailable, state.Availability);
+        Assert.Equal(new[] { "progression-gate" }, state.SourceOccurrenceIds);
+        Assert.Single(effective.PassiveLightTraits!);
+        Assert.Equal(60, effective.Senses!["sense.darkvision"]);
+        Assert.False(NativeCreatureCapabilities.ValidRules([rule with { SenseRange = 60 }]));
+        var opened = NativeEffectiveCreature.Resolve(pinned, request, capabilityRules:
+            [new(rule with { Available = true }, ["progression-gate"])]);
+        Assert.Equal(NativeCreatureCapabilityAvailability.Available, Assert.Single(
+            opened.CapabilityFacts!.States, x => x.TargetId == rule.TargetId).Availability);
+    }
+
+    [Fact]
+    public void RangedSenseCoverageDoesNotEstablishLowLightAbsenceOrGrantIt()
+    {
+        var pinned = PassiveTraitCatalog("[]");
+        var request = new NativeEffectiveCreatureRequest(pinned.RulesetId, pinned.Fingerprint,
+            "monster.passive-trait-fixture", "individual-a", []);
+        var receiver = new NativeCreatureProjector(pinned);
+        var effective = receiver.ProjectEffective(request);
+        Assert.Null(effective.PassiveLightTraits);
+        Assert.Equal("unresolved", receiver.ProjectInherentLightPerception(request, "dim").Status);
+        Assert.Null(NativeCreatureCapabilities.Matches(effective.CapabilityFacts,
+            new(NativeCreatureCapabilityKind.Sense, "sense.low-light-vision",
+                NativeCreatureCapabilityRequirement.Absent)));
+        var opened = NativeEffectiveCreature.Resolve(pinned, request, capabilityRules:
+            [new(new(NativeCreatureCapabilityKind.Sense, "sense.low-light-vision", true), ["gate"])]);
+        Assert.Equal(NativeCreatureCapabilityPossession.Unresolved, Assert.Single(
+            opened.CapabilityFacts!.States, x => x.TargetId == "sense.low-light-vision").Possession);
+        Assert.Null(opened.PassiveLightTraits);
+    }
+
+    [Fact]
+    public void AlteredLightRuleAndConditionalSenseFailClosed()
+    {
+        var pinned = PassiveTraitCatalog("""[{"id":"light","traitId":"trait.low-light-vision"}]""",
+            alterLightRule: true);
+        var request = new NativeEffectiveCreatureRequest(pinned.RulesetId, pinned.Fingerprint,
+            "monster.passive-trait-fixture", "individual-a", []);
+        var invalid = new NativeCreatureProjector(pinned).ProjectEffective(request);
+        Assert.Equal("invalid", invalid.Status);
+        Assert.Null(invalid.PassiveLightTraits);
+        var conditional = PassiveTraitCatalog("""[{"id":"sense","traitId":"trait.stonebound-tremorsense"}]""");
+        var unresolved = new NativeCreatureProjector(conditional).ProjectEffective(
+            request with { Fingerprint = conditional.Fingerprint });
+        Assert.Equal("invalid", unresolved.Status);
+        Assert.Null(unresolved.PassiveLightTraits);
     }
 
     private NativeEffectiveCreatureRequest Request(string occurrence = "runner-a",

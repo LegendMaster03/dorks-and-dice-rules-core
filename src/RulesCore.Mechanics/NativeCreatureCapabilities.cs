@@ -44,6 +44,7 @@ internal static class NativeCreatureCapabilities
             (r.MovementSpeed is null || kind == NativeCreatureCapabilityKind.Movement &&
                 r.MovementSpeed is >= 0 and <= 1000000) &&
             (r.SenseRange is null || kind == NativeCreatureCapabilityKind.Sense &&
+                r.TargetId != NativePassiveLightTrait.SenseId &&
                 r.SenseRange is >= 0 and <= 1000000) &&
             (r.DefenseAmount is null || kind == NativeCreatureCapabilityKind.DamageDefense &&
                 r.DefenseAmount is >= 1 and <= 1000000) &&
@@ -130,6 +131,14 @@ internal static class NativeCreatureCapabilities
                 executable = speed is { Status: "resolved", Value: int n } ? n > 0 : null;
                 break;
             case NativeCreatureCapabilityKind.Sense:
+                // Light perception has no numeric range. A complete ranged
+                // sense map does not establish absence of this distinct trait.
+                if (target == NativePassiveLightTrait.SenseId)
+                {
+                    possessed = effective.PassiveLightTraits is { Count: > 0 } ? true : null;
+                    executable = possessed;
+                    break;
+                }
                 possessed = innate.Senses?.ContainsKey(target) == true ? true :
                     complete.Contains(kind) ? false : null;
                 executable = effective.Senses?.TryGetValue(target, out int range) == true ? range > 0 : null;
@@ -183,6 +192,8 @@ internal static class NativeCreatureCapabilities
             innate.MovementSpeeds?.ContainsKey(mode) == true ||
             effective.Values.ContainsKey("movement." + mode + ".base")));
         Add(NativeCreatureCapabilityKind.Sense, innate.Senses?.Keys ?? []);
+        if (effective.PassiveLightTraits is { Count: > 0 })
+            Add(NativeCreatureCapabilityKind.Sense, [NativePassiveLightTrait.SenseId]);
         Add(NativeCreatureCapabilityKind.DamageDefense, (innate.DamageDefenses ?? []).Select(d => d.Id));
         Add(NativeCreatureCapabilityKind.InnateSpell, (innate.InnateSpells ?? []).Select(s => s.Id));
         return new(complete, Array.AsReadOnly(states.Values.OrderBy(s => s.Kind)
@@ -194,6 +205,8 @@ internal static class NativeCreatureCapabilities
         if (facts is null || !ValidPredicates([predicate]) || predicate.Kind is not { } kind ||
             predicate.Requirement is not { } requirement) return null;
         var state = facts.States.SingleOrDefault(s => s.Kind == kind && s.TargetId == predicate.TargetId);
+        if (state is null && kind == NativeCreatureCapabilityKind.Sense &&
+            predicate.TargetId == NativePassiveLightTrait.SenseId) return null;
         if (state is null)
             return facts.CompleteCategories.Contains(kind) ?
                 requirement is NativeCreatureCapabilityRequirement.Absent or NativeCreatureCapabilityRequirement.Unavailable : null;
@@ -247,7 +260,8 @@ internal static class NativeCreatureCapabilities
             if (ranges.Length > 1) return null;
             if (ranges.Length == 1)
             {
-                if (senses?.ContainsKey(target) != true) return null;
+                if (target == NativePassiveLightTrait.SenseId ||
+                    senses?.ContainsKey(target) != true) return null;
                 senses[target] = ranges[0];
             }
             var amounts = rules.Select(r => r.DefenseAmount).OfType<int>().Distinct().ToArray();
