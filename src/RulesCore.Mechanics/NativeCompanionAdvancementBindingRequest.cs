@@ -6,7 +6,8 @@ public enum NativeCompanionAdvancementBindingOperation { Bind, Remove, Suspend, 
 /// earned additive source. No new class level or choice is acquired here.
 /// Character evidence must match the actual current roster acquisitions.
 /// The existing owner verifies binding history, applicability and costs.
-/// Restoration receives exactly the previously retained unused balances.</summary>
+/// Restoration receives exactly the retained unused balances, plus only
+/// explicitly authorized newly earned Hit Die capacity when growth is reconciled.</summary>
 public sealed record NativeCompanionAdvancementBindingRequest(string RulesetId, string Fingerprint,
     string EventId, long ExpectedCharacterRevision, long ExpectedRelationshipRevision,
     NativeCompanionIndividualRevision Individual, NativeCompanionAdvancementBindingOperation Operation,
@@ -16,4 +17,5 @@ public sealed record NativeCompanionAdvancementBindingRequest(string RulesetId, 
     NativeCompanionEntitlementLoss? Loss = null,
     IReadOnlyList<NativeCompanionIndividualRevision>? OtherIndividualRevisions = null,
     IReadOnlyList<NativeCompanionRecipientSelection>? Selections = null,
-    bool RetainFoundationAndCapabilities = false);
+    bool RetainFoundationAndCapabilities = false,
+    bool ReconcileRetainedGrowth = false);

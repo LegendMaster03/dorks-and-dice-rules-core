@@ -75,7 +75,8 @@ internal static class NativeCompanionAdvancementTransition
                 bool survives = source.CharacterAcquisition is not { } acquired || newIds.Contains(acquired);
                 if (survives != nextSources.Any(n => Same(source, n))) return false;
                 if (!survives && (NativeCreatureAdvancement.Read(catalog, source.DefinitionId) is not { } definition ||
-                    !NativeCreatureAdvancement.SupportsAdditiveBinding(definition))) return false;
+                    !NativeCreatureAdvancement.SupportsAdditiveBinding(definition) ||
+                    source.Suspension is not null || source.ElectiveReceipts is { Count: > 0 })) return false;
             }
             // A new binding is possible only for a newly earned exact
             // acquisition. No silent transfer or late acquisition of a

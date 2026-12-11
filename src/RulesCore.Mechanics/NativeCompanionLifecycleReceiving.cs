@@ -866,6 +866,7 @@ public static class NativeCompanionLifecycleReceiving
             r.NewBalances is { } balances && (balances.HitDice is null || balances.Resources is null) ||
             (r.Source is not null) != (r.Operation == NativeCompanionAdvancementBindingOperation.Bind) ||
             r.RetainFoundationAndCapabilities && r.Operation != NativeCompanionAdvancementBindingOperation.Suspend ||
+            r.ReconcileRetainedGrowth && r.Operation != NativeCompanionAdvancementBindingOperation.Restore ||
             r.Loss is { } loss && loss.Health is null && loss.Resources is null)
             return Fail("invalid-input", "Exact binding operation and current owner-restored character evidence required.");
         var relationship = state.Relationships.Maintained.SingleOrDefault(rel => rel.CreatureOccurrenceId == input.OccurrenceId);
@@ -896,6 +897,9 @@ public static class NativeCompanionLifecycleReceiving
             (r.Operation == NativeCompanionAdvancementBindingOperation.Suspend && target.Suspension is not null) ||
             (r.Operation == NativeCompanionAdvancementBindingOperation.Restore && target.Suspension is null))
             return Fail("unsupported-advancement-binding", "Exact character-derived source and explicit supported disposition required.");
+        if (r.Operation == NativeCompanionAdvancementBindingOperation.Remove &&
+            (target.Suspension is not null || target.ElectiveReceipts is { Count: > 0 }))
+            return Fail("advancement-transition-required", "Permanent removal of retained balances or historical choices requires explicit historical disposition.");
         if (!authority.AuthorizesAdvancementBinding(catalog, state, r))
             return Fail("unauthorized", "Existing owner did not verify actual binding history, source applicability and costs.");
         int? retainedMilestone = null;
@@ -963,12 +967,9 @@ public static class NativeCompanionLifecycleReceiving
             var retained = target.Suspension!;
             var newDice = r.NewBalances?.HitDice ?? new Dictionary<string, int>();
             var newResources = r.NewBalances?.Resources ?? new Dictionary<string, int>();
-            if (!addedDice.ToHashSet().SetEquals(retained.HitDice.Select(p => p.Entitlement)) ||
-                !addedResources.ToHashSet().SetEquals(retained.Resources.Select(p => p with { Current = null })) ||
-                newDice.Count != retained.HitDice.Count || newResources.Count != retained.Resources.Count ||
-                retained.HitDice.Any(p => !newDice.TryGetValue(p.Entitlement.OccurrenceId, out int balance) || balance != p.Remaining) ||
-                retained.Resources.Any(p => !newResources.TryGetValue(p.Id, out int balance) || balance != p.Current))
-                return Fail("retained-balance-required", "Restoration requires exact retained balances and unchanged entitlement terms.");
+            if (!NativeCreatureEntitlementSettlement.MatchesRetainedRestoration(retained, addedDice, addedResources,
+                newDice, newResources, r.ReconcileRetainedGrowth))
+                return Fail("retained-balance-required", "Restore exact retained balances and terms, or explicitly reconcile same-identity capacity growth.");
         }
         var transition = ReceiveEntitlements(individual, effective, r.NewBalances, r.Loss);
         if (transition.Status != "resolved")
@@ -1363,8 +1364,9 @@ public static class NativeCompanionLifecycleReceiving
             .Select(d => d.BindingOccurrenceId).ToHashSet(StringComparer.Ordinal);
         if (removedBindings.Count > 0 && (state.Individual.StateRevision >= long.MaxValue - 1 ||
             departingDependent.Any(s => removedBindings.Contains(s.OccurrenceId) &&
-                !NativeCreatureAdvancement.SupportsAdditiveBinding(NativeCreatureAdvancement.Read(catalog, s.DefinitionId)!))))
-            return Fail("advancement-transition-required", "Removing a governed foundation or nonadditive source requires its explicit transition.");
+                (!NativeCreatureAdvancement.SupportsAdditiveBinding(NativeCreatureAdvancement.Read(catalog, s.DefinitionId)!) ||
+                    s.Suspension is not null || s.ElectiveReceipts is { Count: > 0 }))))
+            return Fail("advancement-transition-required", "Removing a nonadditive source, retained balances or historical choices requires its explicit transition.");
         if (!authority.AuthorizesLifecycle(catalog, state, r))
             return Fail("unauthorized", "Existing owner did not verify exact lifecycle and incoming/departing source dispositions.");
 

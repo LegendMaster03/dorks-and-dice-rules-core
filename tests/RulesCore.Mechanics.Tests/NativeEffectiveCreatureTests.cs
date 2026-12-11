@@ -2127,6 +2127,109 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
     }
 
     [Fact]
+    public void SuspendedAdditiveSourceRestoresOnlyRetainedAndNewlyEarnedCapacityAfterCharacterProgression()
+    {
+        var request = Request();
+        var character = Guid.NewGuid();
+        var owner = Guid.NewGuid();
+        const string id = "creature-advancement.roster-fixture";
+        const string resource = "resource.creature-advancement.roster";
+        var identity = new NativeFeatureAcquisitionIdentity("class-feature.progression-fixture.access",
+            "class.progression-fixture", "track", 1);
+        var acquired = Assert.IsType<NativeRecipientFeatureAcquisition>(NativeRecipientFeatureGrants.Read(catalog, identity));
+        NativeVerifiedRecipientAcquisitionProjection Track(long revision, int level) =>
+            new(character, revision, catalog.RulesetId, catalog.Fingerprint, identity.SourceId,
+                identity.ClassOccurrenceId, level, [acquired]);
+        var oldTrack = Track(5, 1);
+        var newTrack = Track(6, 2);
+        NativeCreatureAdvancementCharacterEvidence History(NativeVerifiedRecipientAcquisitionProjection track) =>
+            new(character, track.CharacterRevision, [track]);
+        var scope = new NativeCreatureFoundationScope(owner, catalog.RulesetId, catalog.Fingerprint,
+            request.DefinitionId, request.OccurrenceId, 7);
+        var source = new NativeCreatureAdvancementSource(id, "growing-binding", character, identity);
+        var evidence = new NativeCreatureAdvancementEvidence(scope, NativeCreatureFoundationEstablishment.Ordinary,
+            request, [source], [History(oldTrack)]);
+        var basis = projector.ProjectOwnerLoadedAdvancement(scope, new AdvancementAuthority(evidence)).Creature!;
+        var pool = Assert.Single(basis.HitDice, p => p.SourceId == id);
+        var health = new NativeHealthState(request.OccurrenceId, 3, basis.Values["hit-points.maximum"].Value!.Value,
+            5, new("temp", 2), false, false, basis.HitDice.Select(p => new NativeHitDiePool(p, 0)).ToArray());
+        var individual = new NativeCompanionIndividualEvidence(request, 7, health,
+            basis.Resources.Select(r => r with { Current = 1 }).ToArray(), evidence);
+        var invocation = Assert.Single(NativeCompanionRecipientBinding.Entitlements(character, [acquired]));
+        var relationship = new NativeCompanionRelationship(character.ToString("D"), "relationship", request.DefinitionId,
+            request.OccurrenceId, NativeCompanionPersistence.Bonded, NativeCompanionDeployment.Dismissed, [invocation.OccurrenceId]);
+        var state = new NativeCompanionLifecycleReceivingState(character, 5,
+            new(character.ToString("D"), 1, [relationship]), [oldTrack], [], individual);
+        var authority = new LifecycleReceivingAuthority { AllowAdvancement = true };
+        NativeCompanionIndividualRevision Revision() =>
+            new(request.OccurrenceId, state.Individual.StateRevision, state.Individual.Health.Revision);
+        NativeCompanionLifecycleReceivingPlan Binding(NativeCompanionAdvancementBindingRequest r)
+        {
+            var selector = new NativeCompanionOwnerScope(owner, character, catalog.RulesetId, catalog.Fingerprint,
+                r.ExpectedCharacterRevision, 1, r.Individual, r.EventId, NativeCompanionOwnerOperation.AdvancementBinding);
+            authority.Loaded = new(selector, state, AdvancementBinding: r);
+            return NativeCompanionLifecycleReceiving.PlanOwnerLoaded(catalog, selector, authority);
+        }
+        void Receive(NativeCompanionLifecycleReceivingPlan plan)
+        {
+            Assert.Equal("ready-for-owner-commit", plan.Status);
+            var next = Assert.Single(plan.NextAdvancements!);
+            state = state with { Individual = state.Individual with
+            {
+                Advancement = next, StateRevision = next.Scope.StateRevision,
+                Health = plan.EntitlementHealth ?? state.Individual.Health,
+                Resources = plan.EntitlementResources ?? state.Individual.Resources
+            }};
+        }
+        var suspend = new NativeCompanionAdvancementBindingRequest(catalog.RulesetId, catalog.Fingerprint,
+            "suspend-growing", 5, 1, Revision(), NativeCompanionAdvancementBindingOperation.Suspend,
+            source.OccurrenceId, History(oldTrack), Loss: new(
+                new(5, new Dictionary<string, int?> { [pool.OccurrenceId] = null }),
+                new Dictionary<string, int?> { [resource] = null }));
+        Receive(Binding(suspend));
+        Assert.Equal(0, Assert.Single(Assert.Single(state.Individual.Advancement!.Sources).Suspension!.HitDice).Remaining);
+        Assert.Equal("advancement-transition-required", Binding(suspend with {
+            EventId = "erase-parked", Individual = Revision(), Operation = NativeCompanionAdvancementBindingOperation.Remove,
+            Loss = null }).Status);
+        var suspended = state.Individual.Advancement!;
+        var advanced = suspended with { Scope = suspended.Scope with { StateRevision = suspended.Scope.StateRevision + 1 },
+            Characters = [History(newTrack)] };
+        state = state with { CharacterRevision = 6, Acquisitions = [newTrack] };
+        var advancement = new NativeCompanionAdvancementReceivingRequest(catalog.RulesetId, catalog.Fingerprint,
+            "advance-while-suspended", 5, 6, 1, Revision(), [oldTrack], NextAdvancements: [advanced]);
+        var advancementScope = new NativeCompanionOwnerScope(owner, character, catalog.RulesetId, catalog.Fingerprint,
+            6, 1, advancement.Individual, advancement.EventId, NativeCompanionOwnerOperation.Advancement);
+        authority.Loaded = new(advancementScope, state, Advancement: advancement);
+        var progressed = NativeCompanionLifecycleReceiving.PlanOwnerLoaded(catalog, advancementScope, authority);
+        Assert.Equal("ready-for-owner-commit", progressed.Status);
+        Assert.Null(progressed.EntitlementHealth);
+        Assert.Null(progressed.EntitlementResources);
+        Receive(progressed);
+        var restore = new NativeCompanionAdvancementBindingRequest(catalog.RulesetId, catalog.Fingerprint,
+            "restore-growing", 6, 1, Revision(), NativeCompanionAdvancementBindingOperation.Restore,
+            source.OccurrenceId, History(newTrack));
+        NativeCompanionNewEntitlementBalances Balances(int dice, int uses) =>
+            new(new Dictionary<string, int> { [pool.OccurrenceId] = dice },
+                new Dictionary<string, int> { [resource] = uses });
+        Assert.Equal("retained-balance-required", Binding(restore with { NewBalances = Balances(0, 1) }).Status);
+        restore = restore with { ReconcileRetainedGrowth = true };
+        Assert.Equal("retained-balance-required", Binding(restore with { NewBalances = Balances(2, 1) }).Status);
+        Assert.Equal("retained-balance-required", Binding(restore with { NewBalances = Balances(1, 2) }).Status);
+        Assert.Equal("ready-for-owner-commit", Binding(restore with { NewBalances = Balances(0, 1) }).Status);
+        var restored = Binding(restore with { NewBalances = Balances(1, 1) });
+        Receive(restored);
+        var retained = Assert.Single(state.Individual.Health.HitDice, p => p.Entitlement.OccurrenceId == pool.OccurrenceId);
+        Assert.Equal(2, retained.Entitlement.Maximum);
+        Assert.Equal(1, retained.Remaining);
+        var uses = Assert.Single(state.Individual.Resources, p => p.Id == resource);
+        Assert.Equal(3, uses.Maximum);
+        Assert.Equal(1, uses.Current);
+        Assert.Equal(5, state.Individual.Health.CurrentHitPoints);
+        Assert.Equal(health.TemporaryHitPoints, state.Individual.Health.TemporaryHitPoints);
+        Assert.Null(Assert.Single(state.Individual.Advancement!.Sources).Suspension);
+    }
+
+    [Fact]
     public void AlreadyEarnedSourceBindsLateAndSuspensionRestoresOnlyRetainedBalances()
     {
         var character = Guid.NewGuid();

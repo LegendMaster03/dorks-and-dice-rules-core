@@ -24,6 +24,40 @@ internal static class NativeCreatureEntitlementSettlement
         return effective.Resources.ToHashSet().SetEquals(resources.Select(r => r with { Current = null }));
     }
 
+    // A suspension preserves the old remaining balances. Capacity growth is
+    // not a rest: only the newly earned dice can increase the old balance.
+    // Resource growth retains the ordinary maximum-increase rule (no refill).
+    // Replacements, loss of parked capacity and changed terms remain separate.
+    internal static bool MatchesRetainedRestoration(NativeCreatureAdvancementSuspension retained,
+        IReadOnlyList<NativeHitDieEntitlement> dice, IReadOnlyList<NativeResource> resources,
+        IReadOnlyDictionary<string, int> newDice, IReadOnlyDictionary<string, int> newResources,
+        bool reconcileGrowth)
+    {
+        if (dice.Count != retained.HitDice.Count || resources.Count != retained.Resources.Count ||
+            newDice.Count != retained.HitDice.Count || newResources.Count != retained.Resources.Count)
+            return false;
+        foreach (var old in retained.HitDice)
+        {
+            var previous = old.Entitlement;
+            var next = dice.SingleOrDefault(p => p.OccurrenceId == previous.OccurrenceId);
+            if (next is null || next.SourceId != previous.SourceId || next.Faces != previous.Faces ||
+                next.Maximum < previous.Maximum || !reconcileGrowth && next.Maximum != previous.Maximum ||
+                !newDice.TryGetValue(previous.OccurrenceId, out int balance) || balance < old.Remaining ||
+                balance > old.Remaining + (next.Maximum - previous.Maximum))
+                return false;
+        }
+        foreach (var old in retained.Resources)
+        {
+            var next = resources.SingleOrDefault(p => p.Id == old.Id);
+            if (next is null || next.Current is not null || next.Recovery != old.Recovery ||
+                next.SpellLevel != old.SpellLevel || next.Maximum < old.Maximum ||
+                !reconcileGrowth && next.Maximum != old.Maximum ||
+                !newResources.TryGetValue(old.Id, out int balance) || balance != old.Current)
+                return false;
+        }
+        return true;
+    }
+
     internal static NativeCreatureEntitlementTransition Receive(NativeEffectiveCreatureRequest request, long stateRevision,
         NativeHealthState currentHealth, IReadOnlyList<NativeResource> currentResources,
         NativeEffectiveCreatureProjection? effective,
