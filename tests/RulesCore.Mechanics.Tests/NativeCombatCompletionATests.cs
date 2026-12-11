@@ -937,6 +937,24 @@ public sealed class NativeCombatCompletionATests
             new NativeOriginProposal("breath-origin", NativeOriginIntent.Direct,
                 new("rule.creature-origination", "biological"), [], [], [], SelectedAncestryId: ancestry),
             AutoManifestDirectDefaults: true));
+        AssertPaidBreath(c, origin, shape, type, level, proficiency, diceCount);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AuthenticatedComposedBreathRetainsItsExactBindingThroughPaymentAndDelivery(bool descendant)
+    {
+        var lineage = NativeOriginAuthenticatedDescendantTests.ConfiguredBreathLineage();
+        // Only the committed character's baseline authority is present at
+        // activation, not the authority that originally verified its parent.
+        AssertPaidBreath(NativeCatalog(), descendant ? lineage.Child : lineage.Parent,
+            "cone", "fire", 5, 3, 2);
+    }
+
+    private static void AssertPaidBreath(NativeCatalogSnapshot c, NativeOriginConstructionResult origin,
+        string shape, string type, int level, int proficiency, int diceCount)
+    {
         Assert.Equal(NativeOriginConstructionStatus.Authorized, origin.Status);
         var grant = Assert.Single(origin.Profile!.Underlying.InherentGrants,
             x => x.Identity.MechanicalDefinitionId == "trait.breath-weapon");
@@ -982,6 +1000,38 @@ public sealed class NativeCombatCompletionATests
             new("pay-breath", e.Revision, "encounter", NativeCombatEventOperation.Provisional,
                 "breath", EvidenceId: "breath-payment-evidence"));
         NativeBreathWeaponActivationPlan Activate() => NativeBreathWeaponExecution.PlanActivation(c, a, e, request, authority);
+        // Neither a forged profile nor a forged saved offer may change the
+        // configured damage type or shape. Supplying both together cannot
+        // substitute for the existing committed baseline.
+        var wrongArea = System.Text.Json.JsonSerializer.SerializeToElement(
+            shape == "cone" ? new Dictionary<string, object> { ["shape"] = "line", ["lengthFeet"] = 30, ["widthFeet"] = 5 }
+                            : new Dictionary<string, object> { ["shape"] = "cone", ["lengthFeet"] = 15 });
+        var alteredParameters = grant.Parameters!.ToDictionary(x => x.Key, x => x.Value, StringComparer.Ordinal);
+        alteredParameters["area"] = wrongArea;
+        var alteredConfig = origin.Profile.Current with
+        {
+            InherentGrants = origin.Profile.Current.InherentGrants.Select(g => g.Id == grant.Id
+                ? g with { Parameters = alteredParameters } : g).ToArray()
+        };
+        var alteredProposal = origin.EvaluatedProposal with
+        {
+            Candidates = origin.EvaluatedProposal.Candidates.Select(c => grant.SourceCandidateIds.Contains(c.Id)
+                ? c with { OfferedParameters = alteredParameters } : c).ToArray()
+        };
+        authority.BreathBasis = basis with { Origin = origin with { EvaluatedProposal = alteredProposal } };
+        Assert.Null(Activate().Commitment);
+        authority.BreathBasis = basis with { Origin = origin with
+        {
+            Profile = origin.Profile with { Current = alteredConfig, Underlying = alteredConfig },
+            EvaluatedProposal = alteredProposal
+        }};
+        Assert.Null(Activate().Commitment);
+        authority.BreathBasis = basis;
+        authority.VerifiedOrigin = null;
+        Assert.Null(Activate().Commitment);
+        authority.VerifiedOrigin = origin.Profile;
+        authority.BreathBasis = basis with { ReadRevisions = [] };
+        Assert.Null(Activate().Commitment);
         authority.BreathBasis = basis with { Resource = resource with { Current = 0 } };
         Assert.Equal("insufficient-resource", Activate().Status);
         authority.BreathBasis = basis;

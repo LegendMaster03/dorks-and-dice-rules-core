@@ -205,6 +205,12 @@ public sealed class NativeOriginAuthenticatedDescendantTests
     [Fact]
     public void ComposedBreathRetainsOneConfiguredTraitAndPriorParameterProvenance()
     {
+        _ = ConfiguredBreathLineage();
+    }
+
+    internal static (NativeOriginConstructionResult Parent, NativeOriginConstructionResult Child)
+        ConfiguredBreathLineage()
+    {
         var source = Proposal("configured-dragonborn", [
             NativeDonor("red", "ancestry.dragonborn.red"),
             NativeDonor("bronze", "ancestry.dragonborn.bronze")
@@ -276,6 +282,7 @@ public sealed class NativeOriginAuthenticatedDescendantTests
         Assert.DoesNotContain(child.Profile.Underlying.InherentGrants, x =>
             x.Identity.MechanicalDefinitionId ==
                 "trait.damage-type-resistance");
+        return (parent, child);
     }
 
 
