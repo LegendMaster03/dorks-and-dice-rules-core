@@ -79,13 +79,14 @@ public static class NativeCreatureAdvancementReceiving
         // a distinct read dependency, never the individual's own revision.
         bool Local(NativeCreatureAdvancementEvidence evidence) =>
             evidence.Characters is { Count: 0 } && evidence.Sources is not null &&
-            evidence.Sources.All(s => s is not null && s.CharacterId is null && s.CharacterAcquisition is null &&
-                s.Milestone is not null &&
+            evidence.Sources.All(s => s is not null && (s.Retirement is not null ||
+                s.CharacterId is null && s.CharacterAcquisition is null && s.Milestone is not null &&
                 NativeCreatureAdvancement.Read(catalog, s.DefinitionId)?.Authority is
-                    (NativeCreatureAdvancementAuthorityKind.IndependentCreature or NativeCreatureAdvancementAuthorityKind.SynchronizedProgression));
+                    (NativeCreatureAdvancementAuthorityKind.IndependentCreature or NativeCreatureAdvancementAuthorityKind.SynchronizedProgression)));
         if (!NativeCreatureElectives.RetainsReceipts(e.Prior.Sources, e.Next.Sources))
             return Fail("elective-transition-required", "Progression cannot acquire or change elective receipts implicitly.");
-        if (!Local(e.Prior) || !Local(e.Next))
+        if (!Local(e.Prior) || !Local(e.Next) ||
+            !NativeCreatureAdvancement.RetainsRetired(e.Prior.Sources, e.Next.Sources))
             return Fail("integrated-receiver-required", "External progression authority requires the owning transaction.");
         var prior = NativeCreatureAdvancement.ProjectEvidence(catalog, individual, e.Prior);
         var next = NativeCreatureAdvancement.ProjectEvidence(catalog, e.Next.Scope, e.Next);

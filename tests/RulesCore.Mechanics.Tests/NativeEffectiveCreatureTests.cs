@@ -2338,6 +2338,39 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         Assert.Equal(health.TemporaryHitPoints, directResult.EntitlementHealth.TemporaryHitPoints);
         Assert.DoesNotContain(directResult.EntitlementResources!, r => r.Id == resource);
         Assert.Equal(direct, Assert.Single(directResult.NextAdvancements!));
+
+        // Former character history is no longer a live dependency of this
+        // released individual. Its independent development can proceed.
+        const string independentId = "creature-advancement.elective-fixture";
+        var independent = direct with { Scope = direct.Scope with { StateRevision = 9 },
+            Sources = direct.Sources.Append(new NativeCreatureAdvancementSource(independentId, "independent",
+                Milestone: new(independentId, request.OccurrenceId, 9, 1))).ToArray() };
+        var standaloneCommand = new NativeCreatureAdvancementTransitionScope(direct.Scope,
+            directResult.EntitlementHealth.Revision, "independent-after-retirement");
+        var standalone = new NativeCreatureAdvancementTransitionEvidence(standaloneCommand, direct, independent,
+            directResult.EntitlementHealth, directResult.EntitlementResources!);
+        var standaloneOwner = new AdvancementTransitionOwner(standalone);
+        NativeCreatureAdvancementTransitionPlan AdvanceIndependent() =>
+            NativeCreatureAdvancementReceiving.PlanOwnerLoaded(catalog, standaloneCommand, standaloneOwner);
+        standaloneOwner.Current = standalone with { Next = independent with { Sources = [independent.Sources[1]] } };
+        Assert.Equal("integrated-receiver-required", AdvanceIndependent().Status);
+        standaloneOwner.Current = standalone;
+        var developed = AdvanceIndependent();
+        Assert.Equal("ready-for-owner-commit", developed.Status);
+        Assert.Empty(developed.Revisions!.Where(r => r.Domain == "character"));
+        Assert.Equal(0, developed.Creature!.Values["movement.walk"].Value);
+        Assert.Equal(foundation, Assert.Single(developed.Creature.HitDice));
+        var newChoice = developed.Creature.ElectiveOpportunities!.Single(o =>
+            o.DefinitionId == independentId && o.AuthoredOpportunityId == "first");
+        var choose = new NativeCreatureElectiveSelection("study-after-retirement", "independent",
+            newChoice.OpportunityId, "study");
+        var choiceScope = new NativeCreatureElectiveScope(independent.Scope, directResult.EntitlementHealth.Revision, choose.EventId);
+        var choiceOwner = new ElectiveOwner(new(choiceScope, independent,
+            directResult.EntitlementHealth, directResult.EntitlementResources!, choose, [], []));
+        var learned = NativeCreatureElectiveReceiving.PlanOwnerLoaded(catalog, choiceScope, choiceOwner);
+        Assert.Equal("ready-for-owner-commit", learned.Status);
+        Assert.Equal(direct.Sources[0], learned.Next!.Sources[0]);
+        Assert.Equal(0, learned.Creature!.Values["movement.walk"].Value);
     }
 
     [Fact]

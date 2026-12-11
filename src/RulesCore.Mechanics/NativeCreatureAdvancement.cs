@@ -247,6 +247,24 @@ internal static class NativeCreatureAdvancement
         a.Resources is not null && b.Resources is not null &&
         a.HitDice.ToHashSet().SetEquals(b.HitDice) && a.Resources.ToHashSet().SetEquals(b.Resources);
 
+    // Historical character provenance is not a live character dependency.
+    // Non-retirement receivers may carry it, but never fabricate, remove or
+    // alter it. Same source identity and full parked history are required.
+    internal static bool RetainsRetired(IReadOnlyList<NativeCreatureAdvancementSource> prior,
+        IReadOnlyList<NativeCreatureAdvancementSource> next)
+    {
+        bool Same(NativeCreatureAdvancementSource a, NativeCreatureAdvancementSource b) =>
+            a.DefinitionId == b.DefinitionId && a.OccurrenceId == b.OccurrenceId &&
+            a.CharacterId == b.CharacterId && a.CharacterAcquisition == b.CharacterAcquisition &&
+            a.Retirement == b.Retirement && a.Milestone == b.Milestone &&
+            SameSuspension(a.Suspension, b.Suspension) &&
+            NativeCreatureElectives.SameReceipts(a.ElectiveReceipts, b.ElectiveReceipts) &&
+            NativeCreatureElectives.SameInactive(a.InactiveElectives, b.InactiveElectives);
+        var old = prior.Where(s => s.Retirement is not null).ToArray();
+        var later = next.Where(s => s.Retirement is not null).ToArray();
+        return old.Length == later.Length && old.All(s => later.Any(n => Same(s, n)));
+    }
+
     private static bool ValidSuspension(NativeCreatureAdvancementSource source,
         NativeCreatureAdvancementDefinition definition)
     {

@@ -453,7 +453,8 @@ public static class NativeCompanionLifecycleReceiving
                 state.Acquisitions, [individual.Projection], [advancement])) return null;
         var projected = NativeCreatureAdvancement.ProjectEvidence(catalog, advancement.Scope, advancement);
         return projected.Status == "partial" && projected.Sources is { } sources &&
-            (!independentOnly || sources.All(s => s.Authority == NativeCreatureAdvancementAuthorityKind.IndependentCreature))
+            (!independentOnly || sources.All(s => s.Retirement is not null ||
+                s.Authority == NativeCreatureAdvancementAuthorityKind.IndependentCreature))
             ? projected.Creature : null;
     }
 
@@ -1431,7 +1432,7 @@ public static class NativeCompanionLifecycleReceiving
         var incomingSources = incoming?.Advancement?.Sources ?? [];
         if (incomingSources.Any(s => s is null || NativeCreatureAdvancement.Read(catalog, s.DefinitionId) is null))
             return Fail("unresolved-advancement-evidence", "Incoming advancement source unresolved.");
-        var dependent = incomingSources.Where(s =>
+        var dependent = incomingSources.Where(s => s.Retirement is null &&
             NativeCreatureAdvancement.Read(catalog, s.DefinitionId)!.Authority !=
                 NativeCreatureAdvancementAuthorityKind.IndependentCreature).ToArray();
         if (retainedBindings.Any(id => !Id(id)) ||
@@ -1448,7 +1449,7 @@ public static class NativeCompanionLifecycleReceiving
         var departingSources = replacing || releasing ? state.Individual.Advancement?.Sources ?? [] : [];
         if (departingSources.Any(s => s is null || NativeCreatureAdvancement.Read(catalog, s.DefinitionId) is null))
             return Fail("unresolved-advancement-evidence", "Departing advancement source unresolved.");
-        var departingDependent = departingSources.Where(s =>
+        var departingDependent = departingSources.Where(s => s.Retirement is null &&
             NativeCreatureAdvancement.Read(catalog, s.DefinitionId)!.Authority !=
                 NativeCreatureAdvancementAuthorityKind.IndependentCreature).ToArray();
         var dispositions = r.DepartingAdvancement ?? [];

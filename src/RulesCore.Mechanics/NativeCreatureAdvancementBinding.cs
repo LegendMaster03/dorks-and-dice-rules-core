@@ -42,7 +42,7 @@ internal static class NativeCreatureAdvancementBinding
         foreach (var evidence in advancements)
         {
             if (evidence.Characters.Any(c => c is null || c.CharacterId != character || c.CharacterRevision != revision) ||
-                evidence.Sources.Any(s => s is null || s.CharacterId is Guid id && id != character ||
+                evidence.Sources.Any(s => s is null || s.Retirement is null && s.CharacterId is Guid id && id != character ||
                     NativeCreatureAdvancement.Read(catalog, s.DefinitionId) is not { } definition ||
                     definition.Authority == NativeCreatureAdvancementAuthorityKind.IndependentCreature &&
                         s.Milestone is { } m && (m.SubjectId != evidence.Scope.OccurrenceId ||

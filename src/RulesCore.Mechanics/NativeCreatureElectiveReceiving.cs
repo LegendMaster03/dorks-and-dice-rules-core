@@ -49,8 +49,8 @@ public static class NativeCreatureElectiveReceiving
             return Fail("stale-revision","Actual current individual and acquisition history required.");
         var before = NativeCreatureAdvancement.ProjectEvidence(catalog,individual,current);
         if (before.Status != "partial" || before.Sources is null ||
-            before.Sources.Any(s => s.Authority is not (NativeCreatureAdvancementAuthorityKind.IndependentCreature or
-                NativeCreatureAdvancementAuthorityKind.SynchronizedProgression)) ||
+            before.Sources.Any(s => s.Retirement is null && s.Authority is not
+                (NativeCreatureAdvancementAuthorityKind.IndependentCreature or NativeCreatureAdvancementAuthorityKind.SynchronizedProgression)) ||
             !NativeCreatureEntitlementSettlement.Matches(current.Projection,e.Health,e.Resources,before.Creature))
             return Fail("integrated-receiver-required","Resolved independent individual required; other sources use the owning transaction.");
         var next = NativeCreatureElectives.Stage(catalog,current,e.Selection,e.AcceptedEventIds,e.ConsumedOpportunityIds,out var status);
