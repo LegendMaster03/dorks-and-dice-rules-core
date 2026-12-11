@@ -39,12 +39,14 @@ internal static class NativeCreaturePassiveTraits
         [NotNullWhen(true)] out NativeCreatureInnateProfile? composed,
         out IReadOnlyList<NativeCreaturePassiveMovementContribution>? movementContributions,
         out IReadOnlyList<NativeCreaturePassiveLightContribution>? lightContributions,
-        out IReadOnlyList<NativeCreaturePassiveDefenseContribution>? defenseContributions)
+        out IReadOnlyList<NativeCreaturePassiveDefenseContribution>? defenseContributions,
+        out IReadOnlyList<NativeCreaturePassiveTypedDefenseContribution>? typedDefenseContributions)
     {
         composed = null;
         movementContributions = null;
         lightContributions = null;
         defenseContributions = null;
+        typedDefenseContributions = null;
         var grants = Candidates(catalog, definitionId, occurrenceId, innate, acquired);
         if (grants is null || grants.Count > 100) return false;
         if (grants.Count == 0)
@@ -58,6 +60,7 @@ internal static class NativeCreaturePassiveTraits
         var movements = new List<NativeCreaturePassiveMovementContribution>();
         var lights = new List<NativeCreaturePassiveLightContribution>();
         var defenses = new List<NativeCreaturePassiveDefenseContribution>();
+        var typedSources = new List<NativeCreaturePassiveTypedDefenseContribution>();
         var typedDefenses = (innate.DamageDefenses ?? []).ToList();
         if (innate.DamageDefenses is not null && !NativeCreatureDamageDefenses.Valid(innate.DamageDefenses))
             return false;
@@ -68,8 +71,8 @@ internal static class NativeCreaturePassiveTraits
                 grant.Id.Any(char.IsControl) || !seen.Add(grant.Id) ||
                 string.IsNullOrWhiteSpace(grant.TraitId) ||
                 !NativeAcquiredPassiveTraits.TryDecode(catalog, grant.TraitId, out var effect,
-                    out var movement, out var light, out var resistance, out var darkvision) ||
-                darkvision is not null)
+                    out var movement, out var light, out var resistance, out var darkvision, out var typedDefense) ||
+                darkvision is not null || typedDefense?.RequiredCharacterLevel is not null)
                 return false;
             if (movement is not null)
             {
@@ -104,13 +107,27 @@ internal static class NativeCreaturePassiveTraits
                     id, resistance.DamageTypeId, resistance.Percent, resistance.SavingThrowAdvantageAgainst,
                     effect.Clone(), grant.Acquisition));
             }
+            else if (typedDefense is not null)
+            {
+                var typed = typedDefense.Defense;
+                var existing = typedDefenses.SingleOrDefault(d => d.Id == typed.Id);
+                if (existing is not null && (existing != typed ||
+                    !typedSources.Any(d => d.Defense.Id == typed.Id)))
+                    return false;
+                if (existing is null) typedDefenses.Add(typed);
+                typedSources.Add(new(grant.Id, grant.TraitId, grant.SourceDefinitionId,
+                    occurrenceId, typed, effect.Clone(), grant.Acquisition));
+            }
             else return false;
         }
+        if (!NativeCreatureDamageDefenses.Valid(typedDefenses)) return false;
         composed = movements.Count == 0 ? innate : innate with { MovementSpeeds = speeds };
-        if (defenses.Count != 0) composed = composed with { DamageDefenses = typedDefenses.AsReadOnly() };
+        if (defenses.Count != 0 || typedSources.Count != 0)
+            composed = composed with { DamageDefenses = typedDefenses.AsReadOnly() };
         movementContributions = movements.Count == 0 ? null : movements.AsReadOnly();
         lightContributions = lights.Count == 0 ? null : lights.AsReadOnly();
         defenseContributions = defenses.Count == 0 ? null : defenses.AsReadOnly();
+        typedDefenseContributions = typedSources.Count == 0 ? null : typedSources.AsReadOnly();
         return true;
     }
 }

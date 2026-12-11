@@ -478,12 +478,24 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         while (source is not null && !Directory.Exists(Path.Combine(source.FullName, relative)))
             source = source.Parent;
         if (source is null) throw new InvalidOperationException("Canonical movement traits unavailable.");
-        foreach (var name in new[] { "natural-climber", "coldwater-swimmer", "cavernous-sight", "sunlight-sensitivity", "sand-burrower", "draconic-wings", "low-light-vision", "stonebound-tremorsense", "poison-resilience", "damage-type-resistance", "born-of-flame", "cloudy-escape" })
+        foreach (var name in new[] { "natural-climber", "coldwater-swimmer", "cavernous-sight", "sunlight-sensitivity", "sand-burrower", "draconic-wings", "low-light-vision", "stonebound-tremorsense", "poison-resilience", "damage-type-resistance", "born-of-flame", "born-of-ice", "cloudy-escape" })
             File.Copy(Path.Combine(source.FullName, relative, "trait." + name + ".json"),
                 Path.Combine(native, "trait." + name + ".json"), overwrite: true);
         File.Copy(Path.Combine(source.FullName,
             "data/rulesets/first-party-001/native/rules/creature-origination.json"),
             Path.Combine(native, "origination-rule.json"), overwrite: true);
+        File.WriteAllText(Path.Combine(native, "typed-defense-fixtures.json"), """
+            [
+              {"id":"trait.fixture-acid-resistance","kind":"trait","name":"Acid resistance fixture",
+               "trait":{"id":"fixture-acid-resistance","damageDefense":{"damageTypeId":"acid","kind":"resistance","amount":50}}},
+              {"id":"trait.fixture-cold-immunity","kind":"trait","name":"Cold immunity fixture",
+               "trait":{"id":"fixture-cold-immunity","damageDefense":{"damageTypeId":"cold","kind":"immunity"}}},
+              {"id":"trait.fixture-slashing-vulnerability","kind":"trait","name":"Slashing vulnerability fixture",
+               "trait":{"id":"fixture-slashing-vulnerability","damageDefense":{"damageTypeId":"slashing","kind":"vulnerability","amount":50}}},
+              {"id":"trait.fixture-piercing-reduction","kind":"trait","name":"Piercing reduction fixture",
+               "trait":{"id":"fixture-piercing-reduction","damageDefense":{"damageTypeId":"piercing","kind":"reduction","amount":2}}}
+            ]
+            """);
         var lightRule = File.ReadAllText(Path.Combine(source.FullName,
             "data/rulesets/first-party-001/native/rules/low-light-vision.json"));
         File.WriteAllText(Path.Combine(native, "light-rule.json"), alterLightRule
@@ -765,6 +777,48 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
     }
 
     [Fact]
+    public void CanonicalTypedDefenseTraitsReachActualGroupedCreatureDamage()
+    {
+        var pinned = PassiveTraitCatalog("""
+            [{"id":"acid","traitId":"trait.fixture-acid-resistance"},
+             {"id":"cold","traitId":"trait.fixture-cold-immunity"},
+             {"id":"slash","traitId":"trait.fixture-slashing-vulnerability"},
+             {"id":"pierce-one","traitId":"trait.fixture-piercing-reduction"},
+             {"id":"pierce-two","traitId":"trait.fixture-piercing-reduction"}]
+            """);
+        var request = new NativeEffectiveCreatureRequest(pinned.RulesetId, pinned.Fingerprint,
+            "monster.passive-trait-fixture", "individual-a", []);
+        var effective = new NativeCreatureProjector(pinned).ProjectEffective(request);
+        Assert.Equal("partial", effective.Status);
+        Assert.Equal(4, effective.DamageDefenses!.Count);
+        Assert.Equal(5, effective.PassiveTypedDefenseTraits!.Count);
+        Assert.Null(effective.PassiveDefenseTraits);
+        Assert.Equal(2, effective.PassiveTypedDefenseTraits.Count(g => g.Defense.Kind == "reduction"));
+        var health = new NativeHealthState(request.OccurrenceId, 3, 11, 10, new("temp", 2), false, false,
+            effective.HitDice.Select(d => new NativeHitDiePool(d, 0)).ToArray());
+        var scope = new NativeCreatureDamageTargetScope(FoundationScope(request));
+        var owner = new CreatureDamageOwner(new(scope,
+            new NativeCompanionIndividualEvidence(request, scope.Individual.StateRevision, health, [])));
+        var damage = new NativeVerifiedDamageRequest("encounter", "damage", "source", request.OccurrenceId,
+            health.OwnerId, health.Revision, pinned.RulesetId, pinned.Fingerprint, NativeDamageOriginKind.Other, 18,
+            DamageGroups: [new("acid", [4]), new("cold", [5]), new("slashing", [4]), new("piercing", [5])],
+            CreatureDefenseTarget: scope);
+        var plan = NativeVerifiedCombatDamage.Plan(pinned, health, damage, owner);
+        Assert.Equal("resolved", plan.Status);
+        Assert.Equal(11, plan.Mitigation!.FinalDamage);
+        Assert.Equal(1, plan.Health!.State!.CurrentHitPoints);
+        Assert.Null(plan.Health.State.TemporaryHitPoints);
+        var suppressed = NativeEffectiveCreature.Resolve(pinned, request, capabilityRules:
+            [new(new(NativeCreatureCapabilityKind.DamageDefense, "trait.fixture-piercing-reduction", false), ["gate"])]);
+        Assert.DoesNotContain(suppressed.DamageDefenses!, d => d.Id == "trait.fixture-piercing-reduction");
+        Assert.Equal(2, suppressed.PassiveTypedDefenseTraits!.Count(g => g.Defense.Kind == "reduction"));
+        using var invalid = System.Text.Json.JsonDocument.Parse("""
+            {"damageDefense":{"damageTypeId":"cold","kind":"immunity","amount":100}}
+            """);
+        Assert.False(NativePassiveTypedDefenseTrait.TryRead("trait.fixture", invalid.RootElement, out _));
+    }
+
+    [Fact]
     public void KnownResistanceDoesNotEstablishCompleteDefenseCoverage()
     {
         var pinned = PassiveTraitCatalog("""[{"id":"poison","traitId":"trait.poison-resilience"}]""",
@@ -987,6 +1041,8 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
               {"id":"class-feature.darkvision-fixture.sight","name":"Sight","kind":"classFeature",
                "parentClass":"class.darkvision-fixture","classLevel":1,"recipientGrants":[
                  {"id":"sight","recipient":"character","effectKind":"trait","effectId":"trait.cavernous-sight",
+                  "persistence":"entitlement","repeatable":false},
+                 {"id":"flame","recipient":"character","effectKind":"trait","effectId":"trait.born-of-flame",
                   "persistence":"entitlement","repeatable":false}]}
             ]
             """);
@@ -1005,8 +1061,10 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         var restored = receiver.ProjectWithRestoredRecipients(request, character, 7, [track]);
         Assert.NotNull(restored);
         Assert.NotEqual("invalid", restored.Status);
-        var grant = Assert.Single(restored.AcquiredPassiveTraits!);
+        var grant = Assert.Single(restored.AcquiredPassiveTraits!, g => g.Darkvision is not null);
         Assert.Equal(new NativeAcquiredDarkvisionTerm(60, 60, 4), grant.Darkvision);
+        var flame = Assert.Single(restored.AcquiredPassiveTraits!, g => g.TypedDefense is not null);
+        Assert.Equal(4, flame.TypedDefense!.RequiredCharacterLevel);
         var scope = new NativePersonalDarkvisionScope(character, 7, pinned.RulesetId, pinned.Fingerprint);
         var dependency = new NativeCombatExecutionRevision("character", id, 7, 7);
         var evidence = new NativePersonalDarkvisionEvidence(scope, restored, baseRange,
@@ -1032,6 +1090,16 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         Assert.Equal("unresolved", Read().Status);
         Assert.False(NativeAcquiredPassiveTraits.Supports(pinned, "trait.cavernous-sight", "companion"));
         Assert.Null(NativePassiveDarkvisionTrait.Compose(1_000_000, grant.Darkvision));
+        var health = new NativeHealthState(id, 3, 11, 10, null, false, false, []);
+        var damage = new NativeVerifiedDamageRequest("encounter", "flame-damage", "source", "mapped-actor",
+            id, 3, pinned.RulesetId, pinned.Fingerprint, NativeDamageOriginKind.Other, 8,
+            DamageGroups: [new("fire", [8])]);
+        var damageOwner = new PersonalTraitDamageOwner(new(damage, health, character, 7, restored,
+            [flame.GrantId], [dependency]));
+        var plan = NativeVerifiedCombatDamage.Plan(pinned, health, damage, damageOwner);
+        Assert.Equal("resolved", plan.Status);
+        Assert.Equal(level >= 4 ? 4 : 8, plan.Mitigation!.FinalDamage);
+        Assert.False(NativeAcquiredPassiveTraits.Supports(pinned, "trait.born-of-flame", "companion"));
     }
 
     [Fact]
@@ -1050,6 +1118,14 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
                  {"id":"climb","recipient":"character","effectKind":"trait","effectId":"trait.natural-climber",
                   "persistence":"entitlement","repeatable":false},
                  {"id":"swim","recipient":"character","effectKind":"trait","effectId":"trait.coldwater-swimmer",
+                  "persistence":"entitlement","repeatable":false},
+                 {"id":"acid","recipient":"character","effectKind":"trait","effectId":"trait.fixture-acid-resistance",
+                  "persistence":"entitlement","repeatable":false},
+                 {"id":"cold","recipient":"character","effectKind":"trait","effectId":"trait.fixture-cold-immunity",
+                  "persistence":"entitlement","repeatable":false},
+                 {"id":"slash","recipient":"character","effectKind":"trait","effectId":"trait.fixture-slashing-vulnerability",
+                  "persistence":"entitlement","repeatable":false},
+                 {"id":"pierce","recipient":"character","effectKind":"trait","effectId":"trait.fixture-piercing-reduction",
                   "persistence":"entitlement","repeatable":false},
                  {"id":"light","recipient":"character","effectKind":"trait","effectId":"trait.low-light-vision",
                   "persistence":"entitlement","repeatable":false},
@@ -1088,7 +1164,7 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         Assert.NotNull(projection);
         Assert.NotEqual("invalid", projection.Status);
         var acquired = Assert.IsAssignableFrom<IReadOnlyList<NativeAcquiredPassiveTrait>>(projection.AcquiredPassiveTraits);
-        Assert.Equal(5, acquired.Count);
+        Assert.Equal(9, acquired.Count);
         Assert.Equal(15, Assert.Single(acquired, g => g.Movement?.Mode == "climb").Movement!.BaseSpeedFeet);
         var swimGrant = Assert.Single(acquired, g => g.Movement?.Mode == "swim");
         Assert.Equal(15, swimGrant.Movement!.BaseSpeedFeet);
@@ -1156,6 +1232,17 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         damageOwner.Current = damageEvidence;
         damageOwner.Grouped = false;
         Assert.Equal("unauthorized", Receive().Status);
+        damageOwner.Grouped = true;
+        var mixed = damage with { IncomingDamage = 18,
+            DamageGroups = [new("acid", [4]), new("cold", [5]), new("slashing", [4]), new("piercing", [5])] };
+        var typedIds = acquired.Where(g => g.TypedDefense is not null).Select(g => g.GrantId).ToArray();
+        damageOwner.Current = damageEvidence with { Request = mixed, ApplicableGrantIds = typedIds };
+        var typedPlan = NativeVerifiedCombatDamage.Plan(pinned, health, mixed, damageOwner);
+        Assert.Equal("resolved", typedPlan.Status);
+        Assert.Equal(11, typedPlan.Mitigation!.FinalDamage);
+        Assert.Equal(1, typedPlan.Health!.State!.CurrentHitPoints);
+        saveOwner.Evidence = evidence with { ApplicableGrantIds = [typedIds[0]] };
+        Assert.Equal("trait-save-evidence-required", NativeVerifiedSavingThrow.Resolve(pinned, save, saveOwner).Status);
 
         var actor = NativeCombatActivityResolution.Initialize("encounter", "mapped-actor",
             NativeActionBudgetExperiment.Independent).State!;

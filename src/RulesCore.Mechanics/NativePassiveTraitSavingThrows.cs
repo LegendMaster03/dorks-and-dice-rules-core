@@ -68,7 +68,8 @@ internal static class NativePassiveTraitSavingThrows
             if (evidence.Individual is not null || evidence.Projection is not null ||
                 !NativeAcquiredPassiveTraits.TryReadPersonalDefenses(catalog, personal.CharacterId,
                     personal.CharacterRevision, personal.Projection, out var personalGrants) ||
-                applicable.Any(id => !personalGrants.Any(g => g.GrantId == id)))
+                applicable.Any(id => !personalGrants.Any(g => g.GrantId == id &&
+                    g.Resistance is { SavingThrowAdvantageAgainst.Count: > 0 })))
                 return Fail("Exact current personal trait evidence required.");
             return Match(applicable, evidence.IsPoisonEffect);
         }
