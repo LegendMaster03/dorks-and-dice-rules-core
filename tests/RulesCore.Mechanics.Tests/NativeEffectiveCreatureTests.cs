@@ -976,6 +976,76 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
     }
 
     [Fact]
+    public void HistoricalStatisticalElectiveRemainsConsumedAcrossMilestoneLossAndReturn()
+    {
+        var request = Request();
+        var scope = FoundationScope(request);
+        const string id = "creature-advancement.elective-fixture";
+        var source = new NativeCreatureAdvancementSource(id, "development",
+            Milestone: new(id, request.OccurrenceId, scope.StateRevision, 2));
+        var current = new NativeCreatureAdvancementEvidence(scope, NativeCreatureFoundationEstablishment.Ordinary,
+            request, [source], []);
+        NativeCreatureAdvancementReadResult Read(NativeCreatureAdvancementEvidence e) =>
+            projector.ProjectOwnerLoadedAdvancement(e.Scope, new AdvancementAuthority(e));
+        var basis = Read(current);
+        var opportunity = basis.ElectiveOpportunities!.Single(o => o.AuthoredOpportunityId == "second");
+        var health = new NativeHealthState(request.OccurrenceId, 3, 11, 5, new("temp", 2), false, false,
+            basis.Creature!.HitDice.Select(p => new NativeHitDiePool(p, 0)).ToArray());
+        var resources = basis.Creature.Resources.Select(r => r with { Current = 1 }).ToArray();
+        var command = new NativeCreatureElectiveScope(scope, 3, "choose-second");
+        var selection = new NativeCreatureElectiveSelection(command.EventId, source.OccurrenceId, opportunity.OpportunityId, "stamina");
+        var chosen = NativeCreatureElectiveReceiving.PlanOwnerLoaded(catalog, command,
+            new ElectiveOwner(new(command, current, health, resources, selection, [], [])));
+        Assert.Equal("ready-for-owner-commit", chosen.Status);
+        var earned = chosen.Next!;
+        var receipt = Assert.Single(Assert.Single(earned.Sources).ElectiveReceipts!);
+        Assert.Equal(2, receipt.AcceptedMilestone);
+        Assert.Equal(13, chosen.Health!.MaximumHitPoints);
+        NativeCreatureAdvancementEvidence At(NativeCreatureAdvancementEvidence prior, int value) =>
+            prior with { Scope = prior.Scope with { StateRevision = prior.Scope.StateRevision + 1 },
+                Sources = prior.Sources.Select(s => s with { Milestone = s.Milestone! with
+                { Revision = prior.Scope.StateRevision + 1, Value = value } }).ToArray() };
+        var inactive = At(earned, 1);
+        var reduced = Read(inactive);
+        Assert.Equal("partial", reduced.Status);
+        var retained = reduced.ElectiveOpportunities!.Single(o => o.OpportunityId == receipt.OpportunityId);
+        Assert.Equal("inactive", retained.Status);
+        Assert.Equal("stamina", retained.SelectedOptionId);
+        Assert.Equal(11, reduced.Creature!.Values["hit-points.maximum"].Value);
+        var lossCommand = new NativeCreatureAdvancementTransitionScope(earned.Scope, chosen.Health.Revision, "lower-milestone");
+        var owner = new AdvancementTransitionOwner(new(lossCommand, earned, inactive, chosen.Health, resources));
+        NativeCreatureAdvancementTransitionPlan Plan(NativeCreatureAdvancementTransitionScope c) =>
+            NativeCreatureAdvancementReceiving.PlanOwnerLoaded(catalog, c, owner);
+        Assert.Equal("entitlement-transition-unresolved", Plan(lossCommand).Status);
+        owner.Current = owner.Current with { HealthLoss = new(5, new Dictionary<string, int?>()) };
+        var lowered = Plan(lossCommand);
+        Assert.Equal("ready-for-owner-commit", lowered.Status);
+        Assert.Equal(5, lowered.Health!.CurrentHitPoints);
+        Assert.Equal(health.TemporaryHitPoints, lowered.Health.TemporaryHitPoints);
+        Assert.Equal(receipt, Assert.Single(Assert.Single(lowered.Next!.Sources).ElectiveReceipts!));
+        var restored = At(inactive, 2);
+        var restoreCommand = new NativeCreatureAdvancementTransitionScope(inactive.Scope, lowered.Health.Revision, "restore-milestone");
+        owner.Current = new(restoreCommand, inactive, restored, lowered.Health, resources);
+        var returned = Plan(restoreCommand);
+        Assert.Equal("ready-for-owner-commit", returned.Status);
+        Assert.Equal(13, returned.Health!.MaximumHitPoints);
+        Assert.Equal(5, returned.Health.CurrentHitPoints);
+        Assert.All(returned.Health.HitDice, p => Assert.Equal(0, p.Remaining));
+        Assert.Equal("selected", Read(restored).ElectiveOpportunities!.Single(o => o.OpportunityId == receipt.OpportunityId).Status);
+        Assert.Null(NativeCreatureElectives.Stage(catalog, restored, selection with { EventId = "replay-choice" },
+            [receipt.EventId], [receipt.OpportunityId], out var replayStatus));
+        Assert.Equal("duplicate-acquisition", replayStatus);
+        Assert.Equal("unresolved", Read(inactive with { Sources = [inactive.Sources[0] with
+        { ElectiveReceipts = [receipt with { AcceptedMilestone = 1 }] }] }).Status);
+        // Legacy receipts may still load at a currently qualifying milestone,
+        // but cannot establish a past higher milestone by inference.
+        Assert.Equal("partial", Read(earned with { Sources = [earned.Sources[0] with
+        { ElectiveReceipts = [receipt with { AcceptedMilestone = null }] }] }).Status);
+        Assert.Equal("unresolved", Read(inactive with { Sources = [inactive.Sources[0] with
+        { ElectiveReceipts = [receipt with { AcceptedMilestone = null }] }] }).Status);
+    }
+
+    [Fact]
     public void AuthoredCombatFoundationAndTrainingComposeThroughNativeCalculations()
     {
         var request = Request();

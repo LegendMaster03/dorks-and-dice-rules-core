@@ -19,7 +19,8 @@ internal static class NativeAcquisitionReceiptHistory
 internal sealed record NativeCreatureElectiveOpportunity(string Id, int MinimumMilestone, IReadOnlyList<string> OptionIds);
 internal sealed record NativeCreatureElectiveOption(string Id, NativeCreatureAdvancementRow Contribution,
     bool Repeatable = false, IReadOnlyList<string>? PrerequisiteOptionIds = null);
-public sealed record NativeCreatureElectiveReceipt(string EventId, string OpportunityId, string OptionId, long AcceptedRevision);
+public sealed record NativeCreatureElectiveReceipt(string EventId, string OpportunityId, string OptionId, long AcceptedRevision,
+    int? AcceptedMilestone = null);
 public sealed record NativeCreatureElectiveOpportunityState(string DefinitionId, string BindingOccurrenceId,
     string OpportunityId, string AuthoredOpportunityId, int MinimumMilestone, IReadOnlyList<string> OptionIds,
     string Status, string? SelectedOptionId = null);
@@ -85,7 +86,7 @@ internal static class NativeCreatureElectives
             var receipts = source.ElectiveReceipts ?? [];
             if (receipts.Count > 100 || receipts.Any(r => r is null || !Id(r.EventId) || !Id(r.OpportunityId) ||
                 !Id(r.OptionId) || r.EventId == r.OpportunityId || r.AcceptedRevision < 0 ||
-                r.AcceptedRevision > scope.StateRevision || !events.Add(r.EventId)) ||
+                r.AcceptedRevision > scope.StateRevision || r.AcceptedMilestone is < 1 or > 1000 || !events.Add(r.EventId)) ||
                 receipts.Select(r => r.OpportunityId).Distinct(StringComparer.Ordinal).Count() != receipts.Count) return null;
             if (def.ElectiveOpportunities is not { } opportunities)
             {
@@ -100,19 +101,27 @@ internal static class NativeCreatureElectives
             foreach (var receipt in receipts.OrderBy(r => r.AcceptedRevision).ThenBy(r => r.EventId,StringComparer.Ordinal))
             {
                 if (!authored.TryGetValue(receipt.OpportunityId,out var opportunity) ||
-                    progression.CurrentMilestone < opportunity.MinimumMilestone ||
+                    (receipt.AcceptedMilestone ?? progression.CurrentMilestone) < opportunity.MinimumMilestone ||
                     !opportunity.OptionIds.Contains(receipt.OptionId,StringComparer.Ordinal) ||
                     !options.TryGetValue(receipt.OptionId,out var option) ||
                     !option.Repeatable && used.ContainsKey(option.Id) ||
                     (option.PrerequisiteOptionIds ?? []).Any(id => !used.TryGetValue(id,out long prior) || prior >= receipt.AcceptedRevision))
                     return null;
                 used.TryAdd(option.Id,receipt.AcceptedRevision);
-                if (!progression.Suspended) contributions.Add(new(source.DefinitionId,source.OccurrenceId,receipt,option.Contribution));
+                bool currentlyEarned = progression.CurrentMilestone >= opportunity.MinimumMilestone;
+                // A historical receipt remains consumed. Stateless choices may
+                // become inactive without losing their receipt. Do not permit an
+                // implicit loss/regrant of balances or capability restrictions.
+                if (!currentlyEarned && (option.Contribution.AdditionalHitDice is not null ||
+                    option.Contribution.Resources is not null || option.Contribution.CapabilityRules is not null))
+                    return null;
+                if (currentlyEarned && !progression.Suspended)
+                    contributions.Add(new(source.DefinitionId,source.OccurrenceId,receipt,option.Contribution));
             }
             foreach (var (id, opportunity) in authored)
             {
                 var receipt = receipts.SingleOrDefault(r => r.OpportunityId == id);
-                var status = progression.CurrentMilestone < opportunity.MinimumMilestone ? "not-earned" :
+                var status = progression.CurrentMilestone < opportunity.MinimumMilestone ? (receipt is null ? "not-earned" : "inactive") :
                     progression.Suspended ? "suspended" : receipt is null ? "unspent" : "selected";
                 states.Add(new(source.DefinitionId,source.OccurrenceId,id,opportunity.Id,opportunity.MinimumMilestone,
                     opportunity.OptionIds,status,receipt?.OptionId));
@@ -142,7 +151,10 @@ internal static class NativeCreatureElectives
             o.OpportunityId == selection.OpportunityId && o.Status == "unspent" &&
             o.OptionIds.Contains(selection.OptionId,StringComparer.Ordinal))) return null;
         var revision = current.Scope.StateRevision + 1;
-        var receipt = new NativeCreatureElectiveReceipt(selection.EventId,selection.OpportunityId,selection.OptionId,revision);
+        var appliedSource = before.Sources?.SingleOrDefault(s => s.OccurrenceId == selection.BindingOccurrenceId);
+        if (appliedSource is null || appliedSource.Suspended) return null;
+        var receipt = new NativeCreatureElectiveReceipt(selection.EventId,selection.OpportunityId,selection.OptionId,revision,
+            appliedSource.CurrentMilestone);
         var next = current with { Scope = current.Scope with { StateRevision = revision },
             Sources = current.Sources.Select(s =>
             {
