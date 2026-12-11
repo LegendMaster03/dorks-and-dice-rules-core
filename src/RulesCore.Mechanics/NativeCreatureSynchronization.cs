@@ -17,8 +17,40 @@ public sealed record NativeCreatureSynchronizationDependency(string SourceId, st
             JsonSerializer.Serialize(new[] { SourceId, SubjectId })))), Revision, Revision);
 }
 
+public enum NativeCreatureSynchronizedBindingOperation { Bind, Remove }
+
+/// <summary>Explicit change of one already authorized external additive binding.
+/// This is not a change to the external milestone or another acquisition ledger.</summary>
+public sealed record NativeCreatureSynchronizedBindingChange(NativeCreatureSynchronizedBindingOperation Operation,
+    string BindingOccurrenceId);
+
 internal static class NativeCreatureSynchronization
 {
+    internal static bool TryBindingTransition(NativeCatalogSnapshot catalog, NativeCreatureAdvancementEvidence prior,
+        NativeCreatureAdvancementEvidence next, NativeCreatureSynchronizedBindingChange change)
+    {
+        if (!Enum.IsDefined(change.Operation) || !NativeCreatureAdvancement.Id(change.BindingOccurrenceId) ||
+            prior.Sources is null || next.Sources is null ||
+            prior.Sources.Any(s => s is null) || next.Sources.Any(s => s is null) ||
+            prior.Sources.Select(s => s.OccurrenceId).Distinct(StringComparer.Ordinal).Count() != prior.Sources.Count ||
+            next.Sources.Select(s => s.OccurrenceId).Distinct(StringComparer.Ordinal).Count() != next.Sources.Count)
+            return false;
+        var old = prior.Sources.SingleOrDefault(s => s.OccurrenceId == change.BindingOccurrenceId);
+        var later = next.Sources.SingleOrDefault(s => s.OccurrenceId == change.BindingOccurrenceId);
+        bool bind = change.Operation == NativeCreatureSynchronizedBindingOperation.Bind;
+        var target = bind ? later : old;
+        if (target is null || (bind ? old is not null : later is not null) ||
+            target.Suspension is not null || target.ElectiveReceipts is { Count: > 0 } ||
+            NativeCreatureAdvancement.Read(catalog, target.DefinitionId) is not { } definition ||
+            definition.Authority != NativeCreatureAdvancementAuthorityKind.SynchronizedProgression ||
+            !NativeCreatureAdvancement.HasOnlyAdditiveContributions(definition))
+            return false;
+        return TryTransition(catalog,
+            prior with { Sources = prior.Sources.Where(s => s.OccurrenceId != change.BindingOccurrenceId).ToArray() },
+            next with { Sources = next.Sources.Where(s => s.OccurrenceId != change.BindingOccurrenceId).ToArray() },
+            out bool advanced) && !advanced;
+    }
+
     internal static IReadOnlyList<NativeCreatureSynchronizationDependency>? Dependencies(
         NativeCatalogSnapshot catalog, IEnumerable<NativeCreatureAdvancementEvidence> evidence)
     {

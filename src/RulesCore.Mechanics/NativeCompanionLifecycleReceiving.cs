@@ -69,7 +69,8 @@ public sealed record NativeCompanionSynchronizationReceivingRequest(string Rules
     IReadOnlyList<NativeCompanionRecipientSelection>? Selections = null,
     IReadOnlyDictionary<string, NativeCompanionNewEntitlementBalances>? NewBalances = null,
     IReadOnlyDictionary<string, IReadOnlyDictionary<string, int>>? IncreasedHitDice = null,
-    IReadOnlyDictionary<string, NativeCompanionEntitlementLoss>? Losses = null);
+    IReadOnlyDictionary<string, NativeCompanionEntitlementLoss>? Losses = null,
+    NativeCreatureSynchronizedBindingChange? BindingChange = null);
 
 // A pure removal of already earned occurrences, not a new acquisition or a
 // generic retraining rule. The source owner must authorize the actual loss
@@ -1012,7 +1013,8 @@ public static class NativeCompanionLifecycleReceiving
             !RosterMatches(state, target.RelationshipId, r.Individual, r.OtherIndividualRevisions) ||
             r.NextAdvancements is not { Count: > 0 and <= 100 } proposed ||
             proposed.Any(e => e is null || e.Scope is null) ||
-            proposed.Select(e => e.Scope.OccurrenceId).Distinct(StringComparer.Ordinal).Count() != proposed.Count)
+            proposed.Select(e => e.Scope.OccurrenceId).Distinct(StringComparer.Ordinal).Count() != proposed.Count ||
+            r.BindingChange is not null && (proposed.Count != 1 || proposed[0].Scope.OccurrenceId != r.Individual.OccurrenceId))
             return Fail("incomplete-roster-evidence", "Exact maintained roster and changed synchronization snapshots required.");
         var individuals = (state.OtherIndividuals ?? []).Append(state.Individual)
             .ToDictionary(i => i.Projection.OccurrenceId, StringComparer.Ordinal);
@@ -1024,8 +1026,10 @@ public static class NativeCompanionLifecycleReceiving
                 individual.StateRevision is < 0 or >= long.MaxValue - 1 ||
                 evidence.Scope != prior.Scope with { StateRevision = individual.StateRevision + 1 } ||
                 evidence.Projection != individual.Projection || evidence.Establishment != prior.Establishment ||
-                !NativeCreatureSynchronization.TryTransition(catalog, prior, evidence, out bool advanced) || !advanced)
-                return Fail("synchronization-transition-unresolved", "Only exact retained sources with new external revisions may change.");
+                !(r.BindingChange is { } binding
+                    ? NativeCreatureSynchronization.TryBindingTransition(catalog, prior, evidence, binding)
+                    : NativeCreatureSynchronization.TryTransition(catalog, prior, evidence, out bool advanced) && advanced))
+                return Fail("synchronization-transition-unresolved", "Exact retained progression or explicit additive binding change required.");
             next[id] = individual with { StateRevision = evidence.Scope.StateRevision, Advancement = evidence };
         }
         var changedIds = proposed.Select(e => e.Scope.OccurrenceId).ToHashSet(StringComparer.Ordinal);
@@ -1048,9 +1052,11 @@ public static class NativeCompanionLifecycleReceiving
             return Fail("unresolved-individual-state", "Complete actual prior applied roster state required.");
         var after = BindRoster(catalog, nextState, state.Relationships, nextState.Individual,
             state.CharacterRevision, state.Acquisitions, r.Selections);
+        var readEvidence = r.BindingChange is null ? NativeCreatureSynchronization.RosterEvidence(nextState) :
+            NativeCreatureSynchronization.RosterEvidence(state).Concat(NativeCreatureSynchronization.RosterEvidence(nextState));
         if (after.Status != "partial" ||
             NativeCreatureSynchronization.Dependencies(catalog, NativeCreatureSynchronization.RosterEvidence(state)) is not { } priorDependencies ||
-            NativeCreatureSynchronization.Dependencies(catalog, NativeCreatureSynchronization.RosterEvidence(nextState)) is not { } currentDependencies)
+            NativeCreatureSynchronization.Dependencies(catalog, readEvidence) is not { } currentDependencies)
             return Fail("unresolved-advancement-evidence", "All individuals sharing a changed dependency must receive consistent current evidence.");
         if (!authority.AuthorizesSynchronization(catalog, state, r, priorDependencies, currentDependencies))
             return Fail("unauthorized", "Existing owners did not verify actual applied and authoritative current progression.");
@@ -1075,7 +1081,7 @@ public static class NativeCompanionLifecycleReceiving
             revisions.Add(new("health", id, individual.Health.Revision, transition.Health?.Revision ?? individual.Health.Revision));
             entitlements[id] = new(effective, transition.Health, transition.Resources);
         }
-        if (!NativeCreatureSynchronization.AddReads(catalog, NativeCreatureSynchronization.RosterEvidence(nextState), revisions))
+        if (!NativeCreatureSynchronization.AddReads(catalog, readEvidence, revisions))
             return Fail("unresolved-advancement-evidence", "Consistent current external progression read dependencies required.");
         if (!authority.CanClaimReceipts(state, [r.EventId]))
             return Fail("duplicate-event", "Synchronization receipt already claimed.");

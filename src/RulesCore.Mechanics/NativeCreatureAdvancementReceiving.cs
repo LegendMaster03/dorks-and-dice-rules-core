@@ -15,7 +15,8 @@ public sealed record NativeCreatureAdvancementTransitionEvidence(NativeCreatureA
     IReadOnlyDictionary<string, int>? IncreasedHitDice = null,
     IReadOnlyDictionary<string, int>? NewResources = null,
     NativeHealthResolution.EntitlementLoss? HealthLoss = null,
-    IReadOnlyDictionary<string, int?>? ResourceLoss = null);
+    IReadOnlyDictionary<string, int?>? ResourceLoss = null,
+    NativeCreatureSynchronizedBindingChange? SynchronizationBinding = null);
 
 public sealed record NativeCreatureAdvancementTransitionPlan(string Status,
     NativeCreatureAdvancementEvidence? Next = null, NativeEffectiveCreatureProjection? Creature = null,
@@ -95,7 +96,19 @@ public static class NativeCreatureAdvancementReceiving
         var oldDependencies = prior.SynchronizationDependencies ?? [];
         var currentDependencies = next.SynchronizationDependencies ?? [];
         bool synchronized = oldDependencies.Count != 0 || currentDependencies.Count != 0;
-        if (synchronized)
+        if (e.SynchronizationBinding is { } binding)
+        {
+            // A departing external source remains a current read dependency
+            // for this explicit operation. A stale applied milestone must be
+            // reconciled first; removal is not a way around owner verification.
+            if (!NativeCreatureSynchronization.TryBindingTransition(catalog, e.Prior, e.Next, binding) ||
+                NativeCreatureSynchronization.Dependencies(catalog, [e.Prior, e.Next]) is not { } bindingReads)
+                return Fail("synchronization-transition-unresolved", "Exact additive binding change and unchanged peer sources required.");
+            currentDependencies = bindingReads;
+            if (!authority.AuthorizesSynchronization(catalog, e, oldDependencies, currentDependencies))
+                return Fail("unauthorized", "Existing owner did not verify actual external source, binding history and costs.");
+        }
+        else if (synchronized)
         {
             // A sync update cannot invent/remove a binding, change its
             // authority or also perform independently earned development.
@@ -105,9 +118,21 @@ public static class NativeCreatureAdvancementReceiving
             if (!authority.AuthorizesSynchronization(catalog, e, oldDependencies, currentDependencies))
                 return Fail("unauthorized", "Existing owner did not verify applied and current synchronized progression.");
         }
-        else if (prior.Sources.Select(s => (s.DefinitionId, s.OccurrenceId, s.CurrentMilestone)).ToHashSet()
-            .SetEquals(next.Sources.Select(s => (s.DefinitionId, s.OccurrenceId, s.CurrentMilestone))))
-            return Fail("no-advancement-change", "No changed applied progression or binding.");
+        else
+        {
+            // Independent milestone receiving must not implicitly establish a
+            // different foundation or remove a capability restriction by
+            // introducing, removing or substituting a nonadditive binding.
+            var priorKeys = prior.Sources.Select(s => (s.DefinitionId, s.OccurrenceId)).ToHashSet();
+            var nextKeys = next.Sources.Select(s => (s.DefinitionId, s.OccurrenceId)).ToHashSet();
+            if (priorKeys.Except(nextKeys).Concat(nextKeys.Except(priorKeys)).Any(k =>
+                NativeCreatureAdvancement.Read(catalog, k.DefinitionId) is not { } definition ||
+                !NativeCreatureAdvancement.HasOnlyAdditiveContributions(definition)))
+                return Fail("advancement-transition-required", "Nonadditive source disposition requires its owning procedure.");
+            if (prior.Sources.Select(s => (s.DefinitionId, s.OccurrenceId, s.CurrentMilestone)).ToHashSet()
+                .SetEquals(next.Sources.Select(s => (s.DefinitionId, s.OccurrenceId, s.CurrentMilestone))))
+                return Fail("no-advancement-change", "No changed applied progression or binding.");
+        }
         if (!authority.AuthorizesTransition(catalog, e))
             return Fail("unauthorized", "Existing individual/acquisition owner did not authorize the transition.");
         var settlement = NativeCreatureEntitlementSettlement.Receive(request, individual.StateRevision,

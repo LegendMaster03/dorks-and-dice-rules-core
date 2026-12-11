@@ -1534,6 +1534,82 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
     }
 
     [Fact]
+    public void SynchronizedAdditiveBindingRequiresExplicitOperationAndRetainsDepartingRead()
+    {
+        var request = Request();
+        var scope = FoundationScope(request);
+        const string id = "creature-advancement.sync-growth";
+        var ordinary = new NativeCreatureAdvancementEvidence(scope, NativeCreatureFoundationEstablishment.Ordinary,
+            request, [], []);
+        var source = new NativeCreatureAdvancementSource(id, "late-sync", Milestone: new(id, "external", 12, 2));
+        var next = ordinary with { Scope = scope with { StateRevision = 8 }, Sources = [source] };
+        NativeCreatureAdvancementReadResult Read(NativeCreatureAdvancementEvidence e) =>
+            projector.ProjectOwnerLoadedAdvancement(e.Scope, new AdvancementAuthority(e));
+        var basis = Read(ordinary).Creature!;
+        var proposed = Read(next).Creature!;
+        var pool = Assert.Single(proposed.HitDice, p => p.SourceId == id);
+        var health = new NativeHealthState(request.OccurrenceId, 3, 11, 5, new("temp", 2), false, false,
+            basis.HitDice.Select(p => new NativeHitDiePool(p, 0)).ToArray());
+        var resources = basis.Resources.Select(r => r with { Current = 1 }).ToArray();
+        var command = new NativeCreatureAdvancementTransitionScope(scope, 3, "bind-sync");
+        var bind = new NativeCreatureSynchronizedBindingChange(NativeCreatureSynchronizedBindingOperation.Bind, source.OccurrenceId);
+        var owner = new AdvancementTransitionOwner(new(command, ordinary, next, health, resources,
+            NewHitDice: new Dictionary<string, int> { [pool.OccurrenceId] = 1 },
+            NewResources: new Dictionary<string, int> { ["resource.creature-advancement.sync"] = 1 }));
+        NativeCreatureAdvancementTransitionPlan Plan(NativeCreatureAdvancementTransitionScope c) =>
+            NativeCreatureAdvancementReceiving.PlanOwnerLoaded(catalog, c, owner);
+        Assert.Equal("synchronization-transition-unresolved", Plan(command).Status);
+        owner.Current = owner.Current with { SynchronizationBinding = bind };
+        Assert.Equal("unauthorized", Plan(command).Status);
+        owner.AllowSync = true;
+        owner.Atomic = false;
+        Assert.Equal("owner-transaction-unavailable", Plan(command).Status);
+        owner.Atomic = true;
+        var accepted = Plan(command);
+        Assert.Equal("ready-for-owner-commit", accepted.Status);
+        Assert.Equal(5, accepted.Health!.CurrentHitPoints);
+        Assert.Equal(1, Assert.Single(accepted.Health.HitDice, p => p.Entitlement == pool).Remaining);
+        var read = Assert.Single(accepted.Revisions!, x => x.Domain == "creature-progression");
+        Assert.Equal(12, read.ExpectedRevision);
+        var removed = ordinary with { Scope = next.Scope with { StateRevision = 9 } };
+        var removeCommand = new NativeCreatureAdvancementTransitionScope(next.Scope, accepted.Health.Revision, "remove-sync");
+        owner.Current = new(removeCommand, next, removed, accepted.Health, accepted.Resources!,
+            SynchronizationBinding: bind with { Operation = NativeCreatureSynchronizedBindingOperation.Remove });
+        Assert.Equal("entitlement-transition-unresolved", Plan(removeCommand).Status);
+        owner.Current = owner.Current with
+        {
+            HealthLoss = new(5, new Dictionary<string, int?> { [pool.OccurrenceId] = null }),
+            ResourceLoss = new Dictionary<string, int?> { ["resource.creature-advancement.sync"] = null }
+        };
+        var lost = Plan(removeCommand);
+        Assert.Equal("ready-for-owner-commit", lost.Status);
+        Assert.Empty(lost.Next!.Sources);
+        Assert.Contains(read, lost.Revisions!);
+        Assert.Equal(5, lost.Health!.CurrentHitPoints);
+        Assert.All(lost.Health.HitDice, p => Assert.Equal(0, p.Remaining));
+        Assert.Equal(1, Assert.Single(lost.Resources!).Current);
+    }
+
+    [Fact]
+    public void IndependentProgressionCannotSilentlyRemoveCapabilityRestriction()
+    {
+        var request = Request();
+        var scope = FoundationScope(request);
+        const string id = "creature-advancement.capability-fixture";
+        var before = new NativeCreatureAdvancementEvidence(scope, NativeCreatureFoundationEstablishment.Ordinary,
+            request, [new(id, "restricted", Milestone: new(id, request.OccurrenceId, scope.StateRevision, 1))], []);
+        var after = before with { Scope = scope with { StateRevision = 8 }, Sources = [] };
+        var basis = projector.ProjectOwnerLoadedAdvancement(scope, new AdvancementAuthority(before)).Creature!;
+        Assert.Equal(0, basis.Values["movement.walk"].Value);
+        var health = new NativeHealthState(request.OccurrenceId, 3, 11, 5, null, false, false,
+            basis.HitDice.Select(p => new NativeHitDiePool(p, 0)).ToArray());
+        var command = new NativeCreatureAdvancementTransitionScope(scope, 3, "remove-restriction");
+        var owner = new AdvancementTransitionOwner(new(command, before, after, health,
+            basis.Resources.Select(r => r with { Current = 1 }).ToArray()));
+        Assert.Equal("advancement-transition-required", NativeCreatureAdvancementReceiving.PlanOwnerLoaded(catalog, command, owner).Status);
+    }
+
+    [Fact]
     public void SynchronizedRosterReceivesEverySharedDependencyAndPreservesDistinctIndividualBalances()
     {
         var owner = Guid.NewGuid();

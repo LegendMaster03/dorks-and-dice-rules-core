@@ -216,7 +216,9 @@ internal static class NativeCreatureAdvancement
     // one must not silently restore an adult foundation or unlock a trait.
     internal static bool SupportsAdditiveBinding(NativeCreatureAdvancementDefinition definition) =>
         definition.Authority is NativeCreatureAdvancementAuthorityKind.CharacterClass or
-            NativeCreatureAdvancementAuthorityKind.CharacterFeature &&
+            NativeCreatureAdvancementAuthorityKind.CharacterFeature && HasOnlyAdditiveContributions(definition);
+
+    internal static bool HasOnlyAdditiveContributions(NativeCreatureAdvancementDefinition definition) =>
         definition.Progression.All(row => row.Foundation is null && row.CapabilityRules is null) &&
         (definition.ElectiveOptions ?? []).All(option => option.Contribution.CapabilityRules is null);
 
