@@ -259,6 +259,24 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
                  "electiveOpportunities":[{"id":"specialization","minimumMilestone":2,"optionIds":["additional-attack"]}],
                  "electiveOptions":[{"id":"additional-attack","contribution":{"milestone":1,
                    "attackCapacity":[{"id":"extra","count":1,"cumulative":true}]}}]}},
+              {"id":"creature-advancement.elective-capabilities","kind":"creature-advancement","name":"Elective capability fixture",
+               "definition":{"authority":"independentCreature","authoritySourceId":"creature-advancement.elective-capabilities",
+                 "progression":[{"milestone":1,"abilityAdditions":{"strength":2},
+                   "capabilityRules":[{"kind":"movement","targetId":"walk","available":true}]}],
+                 "electiveOpportunities":[{"id":"development","minimumMilestone":1,"optionIds":["mobility","conflict"]}],
+                 "electiveOptions":[{"id":"mobility","contribution":{"milestone":1,"capabilityRules":[
+                   {"kind":"movement","targetId":"walk","available":true,"movementSpeed":55},
+                   {"kind":"sense","targetId":"sense.darkvision","available":true,"senseRange":90},
+                   {"kind":"damageDefense","targetId":"fire-resistance","available":true,"defenseAmount":25},
+                   {"kind":"movement","targetId":"fly","available":true}]}},
+                   {"id":"conflict","contribution":{"milestone":1,"capabilityRules":[
+                     {"kind":"movement","targetId":"walk","available":false}]}}]}},
+              {"id":"creature-advancement.elective-capabilities-repeatable","kind":"creature-advancement","name":"Invalid repeatable capability option",
+               "definition":{"authority":"independentCreature","authoritySourceId":"creature-advancement.elective-capabilities-repeatable",
+                 "progression":[{"milestone":1}],
+                 "electiveOpportunities":[{"id":"development","minimumMilestone":1,"optionIds":["mobility"]}],
+                 "electiveOptions":[{"id":"mobility","repeatable":true,"contribution":{"milestone":1,
+                   "capabilityRules":[{"kind":"movement","targetId":"walk","available":true,"movementSpeed":55}]}}]}},
               {"id":"creature-advancement.elective-fixture","kind":"creature-advancement","name":"Elective fixture",
                "definition":{"authority":"independentCreature","authoritySourceId":"creature-advancement.elective-fixture",
                  "progression":[{"milestone":1,"abilityAdditions":{"strength":2}},{"milestone":2,"abilityAdditions":{"strength":4}}],
@@ -733,6 +751,70 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         Assert.Equal("stamina", Assert.Single(Assert.Single(next.Sources).ElectiveReceipts!).OptionId);
         Assert.Equal(8, Assert.Single(plan.Revisions!, r => r.Domain == "creature-state").CandidateRevision);
         Assert.Equal("duplicate-acquisition", Plan(command with { ConsumedOpportunityIds = [opportunity.OpportunityId] }).Status);
+    }
+
+    [Fact]
+    public void ElectiveCapabilityDevelopmentUsesCanonicalIntrinsicCompositionAndExactReceipts()
+    {
+        var request = Request();
+        var scope = FoundationScope(request);
+        const string id = "creature-advancement.elective-capabilities";
+        var source = new NativeCreatureAdvancementSource(id, "development",
+            Milestone: new(id, request.OccurrenceId, scope.StateRevision, 1));
+        var current = new NativeCreatureAdvancementEvidence(scope, NativeCreatureFoundationEstablishment.Ordinary,
+            request, [source], []);
+        NativeCreatureAdvancementReadResult Read(NativeCreatureAdvancementEvidence evidence) =>
+            projector.ProjectOwnerLoadedAdvancement(evidence.Scope, new AdvancementAuthority(evidence));
+        var before = Read(current);
+        Assert.Equal("partial", before.Status);
+        var basis = before.Creature!;
+        Assert.Equal(16, basis.Values["ability.strength.score"].Value);
+        Assert.Equal(40, basis.Values["movement.walk"].Value);
+        Assert.Equal(60, basis.Senses!["sense.darkvision"]);
+        Assert.Equal(50, Assert.Single(basis.DamageDefenses!, d => d.Id == "fire-resistance").Amount);
+        var opportunity = Assert.Single(before.ElectiveOpportunities!);
+        Assert.Equal("unspent", opportunity.Status);
+        var health = new NativeHealthState(request.OccurrenceId, 3, 11, 5, new("temp", 2), false, false,
+            basis.HitDice.Select(p => new NativeHitDiePool(p, 0)).ToArray());
+        var resources = basis.Resources.Select(r => r with { Current = 1 }).ToArray();
+        var command = new NativeCreatureElectiveScope(scope, 3, "choice-capability");
+        var selection = new NativeCreatureElectiveSelection(command.EventId, source.OccurrenceId,
+            opportunity.OpportunityId, "mobility");
+        var owner = new ElectiveOwner(new(command, current, health, resources, selection, [], []));
+        NativeCreatureAdvancementTransitionPlan Plan() => NativeCreatureElectiveReceiving.PlanOwnerLoaded(catalog, command, owner);
+        owner.Current = owner.Current with { Selection = selection with { OptionId = "conflict" } };
+        Assert.Equal("ineligible", Plan().Status);
+        owner.Current = owner.Current with { Selection = selection };
+        owner.Atomic = false;
+        Assert.Equal("owner-transaction-unavailable", Plan().Status);
+        owner.Atomic = true;
+        var plan = Plan();
+        Assert.Equal("ready-for-owner-commit", plan.Status);
+        Assert.Null(plan.Health);
+        Assert.Null(plan.Resources);
+        var next = plan.Next!;
+        Assert.Equal(scope.StateRevision + 1, next.Scope.StateRevision);
+        Assert.Equal(selection.EventId, Assert.Single(Assert.Single(next.Sources).ElectiveReceipts!).EventId);
+        var reloaded = Read(next);
+        Assert.Equal("partial", reloaded.Status);
+        Assert.Equal("selected", Assert.Single(reloaded.ElectiveOpportunities!).Status);
+        var developed = reloaded.Creature!;
+        Assert.Equal(16, developed.Values["ability.strength.score"].Value);
+        Assert.Equal(55, developed.Values["movement.walk"].Value);
+        Assert.Equal(90, developed.Senses!["sense.darkvision"]);
+        Assert.Equal(25, Assert.Single(developed.DamageDefenses!, d => d.Id == "fire-resistance").Amount);
+        var absent = Assert.Single(developed.CapabilityStates!, c => c.TargetId == "fly");
+        Assert.Equal(NativeCreatureCapabilityPossession.Absent, absent.Possession);
+        Assert.Equal(NativeCreatureCapabilityAvailability.Unavailable, absent.Availability);
+        Assert.Equal("development", Assert.Single(Assert.Single(developed.CapabilityStates!,
+            c => c.TargetId == "walk").SourceOccurrenceIds));
+        Assert.Equal(5, health.CurrentHitPoints);
+        Assert.All(health.HitDice, p => Assert.Equal(0, p.Remaining));
+        const string invalid = "creature-advancement.elective-capabilities-repeatable";
+        Assert.Equal("unresolved", Read(current with { Sources = [source with
+        {
+            DefinitionId = invalid, Milestone = new(invalid, request.OccurrenceId, scope.StateRevision, 1)
+        }] }).Status);
     }
 
     [Fact]

@@ -176,7 +176,8 @@ internal static class NativeCreatureAdvancement
                     AbilityMap(row.AbilityMinimums, 0) && AbilityMap(row.DerivedAbilityScores, 0) &&
                     NativeCreatureFoundation.ValidDefense(row.DefenseContributions) &&
                     row.AdditionalHitPoints is >= 0 and <= 1000000 &&
-                    NativeCreatureAttackCapacity.Valid(row.AttackCapacity)) ||
+                    NativeCreatureAttackCapacity.Valid(row.AttackCapacity) &&
+                    NativeCreatureCapabilities.ValidRules(row.CapabilityRules)) ||
             result.Progression is not { Count: > 0 and <= 1000 } rows ||
             rows.Any(r => r is null || r.Milestone is < 1 or > 1000 ||
                 !AbilityMap(r.AbilityAdditions, -1000) || !AbilityMap(r.AbilityMinimums, 0) ||
@@ -214,7 +215,8 @@ internal static class NativeCreatureAdvancement
     internal static bool SupportsAdditiveBinding(NativeCreatureAdvancementDefinition definition) =>
         definition.Authority is NativeCreatureAdvancementAuthorityKind.CharacterClass or
             NativeCreatureAdvancementAuthorityKind.CharacterFeature &&
-        definition.Progression.All(row => row.Foundation is null && row.CapabilityRules is null);
+        definition.Progression.All(row => row.Foundation is null && row.CapabilityRules is null) &&
+        (definition.ElectiveOptions ?? []).All(option => option.Contribution.CapabilityRules is null);
 
     internal static bool SameSuspension(NativeCreatureAdvancementSuspension? a,
         NativeCreatureAdvancementSuspension? b) => a is null ? b is null :
