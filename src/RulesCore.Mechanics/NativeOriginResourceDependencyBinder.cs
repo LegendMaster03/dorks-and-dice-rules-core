@@ -29,7 +29,7 @@ internal static class NativeOriginResourceDependencyBinder
             if (grant.Identity.Kind != NativeOriginCharacteristicKind.Trait ||
                 grant.Identity.MechanicalDefinitionId is not { } id ||
                 !catalog.TryGetById(id, out var entity) || entity is null ||
-                entity.Category != "origin-trait" ||
+                !NativeTraitDefinitionCatalog.IsOriginTrait(entity) ||
                 !entity.Definition.TryGetProperty("trait", out var authored) ||
                 authored.ValueKind != JsonValueKind.Object ||
                 !authored.TryGetProperty("sharedUsesFromTrait", out var reference))
@@ -101,7 +101,7 @@ internal static class NativeOriginResourceDependencyBinder
         var id = grant.Identity.MechanicalDefinitionId;
         if (id is null ||
             !catalog.TryGetById(id, out var entity) || entity is null ||
-            entity.Category != "origin-trait" ||
+            !NativeTraitDefinitionCatalog.IsOriginTrait(entity) ||
             !entity.Definition.TryGetProperty("trait", out var trait) ||
             trait.ValueKind != JsonValueKind.Object ||
             !trait.TryGetProperty("uses", out var expected) ||

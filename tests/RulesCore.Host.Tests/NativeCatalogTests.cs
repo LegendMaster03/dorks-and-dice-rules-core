@@ -224,6 +224,24 @@ public sealed class NativeCatalogTests
     }
 
     [Fact]
+    public void SharedTraitIdentityDoesNotAuthorizeCrossDomainReferences()
+    {
+        using var equipmentAsOrigin = new Fixture();
+        equipmentAsOrigin.Native("trait.json",
+            """{"id":"trait.equipment","name":"Equipment","kind":"trait","trait":{"id":"equipment"}}""");
+        equipmentAsOrigin.Native("species.json",
+            """{"id":"species.example","name":"Example","kind":"species","traits":[{"traitId":"trait.equipment"}]}""");
+        Assert.Equal("invalid_origin_trait_reference", Failure(equipmentAsOrigin).ReasonCode);
+
+        using var geneAsDirectGrant = new Fixture();
+        geneAsDirectGrant.Native("origination/biological/genes/trait.gene.json",
+            """{"id":"trait.gene","name":"Gene","kind":"origin-trait","trait":{"id":"gene"}}""");
+        geneAsDirectGrant.Native("trait.json",
+            """{"id":"trait.equipment","name":"Equipment","kind":"trait","traitGrants":[{"traitId":"trait.gene"}]}""");
+        Assert.Equal("invalid_trait_reference", Failure(geneAsDirectGrant).ReasonCode);
+    }
+
+    [Fact]
     public void CanonicalOriginTraitsRequireDistinctNonblankLocalIdsPerSource()
     {
         using var blank = new Fixture();

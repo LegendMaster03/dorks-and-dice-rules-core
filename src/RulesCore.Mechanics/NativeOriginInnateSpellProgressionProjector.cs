@@ -71,7 +71,7 @@ public static class NativeOriginInnateSpellProgressionProjector
             if (id is not null)
                 catalog.TryGetById(id, out definition);
             var hasCanonical = definition is not null &&
-                definition.Category == "origin-trait" &&
+                NativeTraitDefinitionCatalog.IsOriginTrait(definition) &&
                 definition.Definition.TryGetProperty("trait", out var canonical) &&
                 canonical.ValueKind == JsonValueKind.Object &&
                 (canonical.TryGetProperty("spell", out _) ||
