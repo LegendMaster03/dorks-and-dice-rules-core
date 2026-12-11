@@ -1069,6 +1069,45 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         Assert.Equal("personal-trait-movement-required", Speed(movement with { EventId = "wrong-event" }).Status);
         movementOwner.Current = null;
         Assert.Equal("personal-trait-movement-required", Speed(movement).Status);
+        var lightGrant = Assert.Single(acquired, g => g.Light is not null);
+        var lightScope = new NativePersonalLightScope(character, 7, pinned.RulesetId,
+            pinned.Fingerprint, "observation", "dim");
+        var lightEvidence = new NativePersonalLightEvidence(lightScope, projection,
+            [lightGrant.GrantId], [], true, [dependency]);
+        var lightOwner = new PersonalLightOwner(lightEvidence);
+        NativePersonalLightResult Perceive(NativePersonalLightScope scope) =>
+            projector.ProjectOwnerLoadedLightPerception(scope, lightOwner);
+        var perceived = Perceive(lightScope);
+        Assert.Equal("resolved", perceived.Status);
+        Assert.Equal("bright", perceived.PerceivedLightLevel);
+        Assert.Equal(lightGrant.GrantId, Assert.Single(perceived.ApplicableAcquiredGrantIds!));
+        Assert.Equal(dependency, Assert.Single(perceived.ReadRevisions!));
+        lightOwner.Current = lightEvidence with { OtherApplicableLowLightGrantIds = ["origin-occurrence"] };
+        perceived = Perceive(lightScope);
+        Assert.Equal("bright", perceived.PerceivedLightLevel);
+        Assert.Equal("origin-occurrence", Assert.Single(perceived.OtherApplicableLowLightGrantIds!));
+        lightOwner.Current = lightEvidence with { ApplicableAcquiredGrantIds = [] };
+        Assert.Equal("dim", Perceive(lightScope).PerceivedLightLevel);
+        lightOwner.Current = lightEvidence with { ApplicableAcquiredGrantIds = [],
+            OtherApplicableLowLightGrantIds = ["origin-occurrence"] };
+        Assert.Equal("bright", Perceive(lightScope).PerceivedLightLevel);
+        lightOwner.Current = lightEvidence with { OrdinaryLightPerceptionApplicable = false };
+        Assert.Equal("unavailable", Perceive(lightScope).Status);
+        var darkness = lightScope with { ActualLightLevel = "darkness" };
+        lightOwner.Current = lightEvidence with { Scope = darkness };
+        Assert.Equal("darkness", Perceive(darkness).PerceivedLightLevel);
+        Assert.Equal("unresolved", Perceive(lightScope).Status);
+        lightOwner.Current = lightEvidence with { ApplicableAcquiredGrantIds = [climbGrant.GrantId] };
+        Assert.Equal("unresolved", Perceive(lightScope).Status);
+        lightOwner.Current = lightEvidence with { OtherApplicableLowLightGrantIds = [lightGrant.GrantId] };
+        Assert.Equal("unresolved", Perceive(lightScope).Status);
+        lightOwner.Current = lightEvidence with { ReadRevisions = [] };
+        Assert.Equal("unresolved", Perceive(lightScope).Status);
+        lightOwner.Current = lightEvidence;
+        Assert.Equal("unresolved", Perceive(lightScope with { Fingerprint = "stale" }).Status);
+        lightOwner.Current = null;
+        Assert.Equal("unresolved", Perceive(lightScope).Status);
+
         var write = dependency with { CandidateRevision = 8 };
         Assert.Equal(write, Assert.Single(NativeCombatTimedActivity.MergeMovementReads([write], [dependency])!));
         Assert.Null(NativeCombatTimedActivity.MergeMovementReads([write], [dependency with
@@ -3626,6 +3665,12 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
                 Milestone: new(id, "different-subject", scope.StateRevision, 1))] }
         }] };
         Assert.Equal("unresolved-advancement-evidence", Read().Status);
+    }
+
+    private sealed class PersonalLightOwner(NativePersonalLightEvidence evidence) : INativePersonalLightReadAuthority
+    {
+        internal NativePersonalLightEvidence? Current = evidence;
+        public NativePersonalLightEvidence? Load(NativePersonalLightScope scope) => Current;
     }
 
     private sealed class PersonalTraitMovementOwner(NativePersonalTraitMovementEvidence evidence)

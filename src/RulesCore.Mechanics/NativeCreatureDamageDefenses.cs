@@ -159,20 +159,14 @@ internal static class NativeCreatureDamageDefenses
             evidence.ApplicableGrantIds is not { Count: <= 100 } applicable ||
             applicable.Distinct(StringComparer.Ordinal).Count() != applicable.Count ||
             applicable.Any(id => !possessed.Any(g => g.GrantId == id)) ||
-            evidence.ReadRevisions is not { Count: > 0 and <= 100 } revisions ||
-            revisions.Any(v => v is null || !NativeCreatureAdvancement.Id(v.Domain) ||
-                !NativeCreatureAdvancement.Id(v.OwnerId) || v.ExpectedRevision < 0 ||
-                v.CandidateRevision != v.ExpectedRevision) ||
-            revisions.Select(v => (v.Domain, v.OwnerId)).Distinct().Count() != revisions.Count ||
-            !revisions.Any(v => v.Domain == "character" &&
-                v.OwnerId == evidence.CharacterId.ToString("D") &&
-                v.ExpectedRevision == evidence.CharacterRevision))
+            !NativeAcquiredPassiveTraits.ValidPersonalReadRevisions(evidence.CharacterId,
+                evidence.CharacterRevision, evidence.ReadRevisions))
             return Fail("Exact current personal damage, applicable grants and read dependencies required.");
         var defenses = possessed.Where(g => applicable.Contains(g.GrantId, StringComparer.Ordinal))
             .GroupBy(g => g.TraitId, StringComparer.Ordinal)
             .Select(g => new NativeCreatureDamageDefense(g.Key, g.First().Resistance!.DamageTypeId,
                 "resistance", g.First().Resistance!.Percent)).ToArray();
-        return Compose(groups, defenses, revisions.ToArray());
+        return Compose(groups, defenses, evidence.ReadRevisions.ToArray());
     }
 
     private static NativeCreatureDamageDefenseReceivingResult Compose(
