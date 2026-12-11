@@ -260,8 +260,17 @@ public sealed class NativeOriginResistanceOverlapTests
     }
 
     private sealed class ConfiguredDamageOwner(NativePersonalTraitDamageEvidence evidence)
-        : INativePersonalTimedDamageDefenseAuthority, INativeTemporaryImmunityActivationAuthority
+        : INativePersonalTimedDamageDefenseAuthority, INativeTemporaryImmunityActivationAuthority,
+        INativeOutgoingTraitDamageAuthority
     {
+        public NativeOutgoingTraitDamageEvidence? Outgoing { get; set; }
+        public bool RequireOutgoing { get; set; }
+        public string? VerifiedOutgoingCharacterId { get; set; }
+        public NativeOriginProfile? VerifiedOutgoingOrigin { get; set; }
+        public bool RequiresOutgoingTraitDamage(NativeCatalogSnapshot catalog, NativeHealthState health,
+            NativeVerifiedDamageRequest request) => RequireOutgoing;
+        public NativeOutgoingTraitDamageEvidence? LoadOutgoingTraitDamage(NativeCatalogSnapshot catalog,
+            NativeHealthState health, NativeVerifiedDamageRequest request) => Outgoing;
         public NativeTemporaryImmunityBasis? ImmunityBasis { get; set; }
         public NativeTimedDamageImmunity? CommittedImmunity { get; set; }
         public NativeTimedDamageDefenseRead? TimedRead { get; set; }
@@ -292,12 +301,15 @@ public sealed class NativeOriginResistanceOverlapTests
         public NativeOriginProfile? VerifiedOrigin { get; set; }
         public string? VerifiedCharacterId { get; set; }
         public bool AuthorizesBaseline(string characterId, NativeOriginProfile profile) =>
-            characterId == VerifiedCharacterId && VerifiedOrigin is { } expected &&
+            Baseline(characterId, profile) is { } expected &&
             JsonElement.DeepEquals(JsonSerializer.SerializeToElement(expected),
                 JsonSerializer.SerializeToElement(profile));
+        private NativeOriginProfile? Baseline(string characterId, NativeOriginProfile profile) =>
+            characterId == VerifiedCharacterId ? VerifiedOrigin :
+            characterId == VerifiedOutgoingCharacterId ? VerifiedOutgoingOrigin : null;
         public bool AuthorizesGrant(string characterId, NativeOriginProfile profile,
             NativeOriginEffectiveGrant grant) => AuthorizesBaseline(characterId, profile) &&
-            VerifiedOrigin!.Underlying.InherentGrants.Any(g =>
+            Baseline(characterId, profile)!.Underlying.InherentGrants.Any(g =>
                 JsonElement.DeepEquals(JsonSerializer.SerializeToElement(g),
                     JsonSerializer.SerializeToElement(grant)));
         public NativePersonalTraitDamageEvidence Current { get; set; } = evidence;
@@ -656,6 +668,112 @@ public sealed class NativeOriginResistanceOverlapTests
         // neither loss of its grant nor replenishment of the spent use.
         Assert.Equal(50, resistance.EffectiveValue!.Value.GetProperty("damageResistance").GetProperty("percent").GetInt32());
         Assert.Equal(0, activated.Resource.Current);
+    }
+
+
+    [Theory]
+    [InlineData(0, false, 8)]
+    [InlineData(25, false, 8)]
+    [InlineData(50, false, 6)]
+    [InlineData(75, false, 4)]
+    [InlineData(100, false, 0)]
+    [InlineData(50, true, 0)]
+    public void ActualPotentVenomModifiesOnlyOutgoingPoisonAfterTargetComposition(
+        int resistance, bool immune, int expectedPoison)
+    {
+        var catalog = Catalog();
+        var source = NativeOriginAbyssalPoisonPricingTests.Direct(catalog, "abyssal");
+        Assert.Equal(NativeOriginConstructionStatus.Authorized, source.Status);
+        var venom = Assert.Single(source.Profile!.Underlying.InherentGrants,
+            g => g.Identity.MechanicalDefinitionId == "trait.potent-venom");
+        var target = NativeOriginAbyssalPoisonPricingTests.Direct(catalog, "abyssal");
+        var targetResistance = Assert.Single(target.Profile!.Underlying.InherentGrants,
+            g => g.Identity.MechanicalDefinitionId == "trait.damage-type-resistance");
+        var character = Guid.NewGuid();
+        var sourceCharacter = Guid.NewGuid();
+        var id = character.ToString("D");
+        var projection = new NativeCharacterProjection(1, catalog.RulesetId, catalog.Fingerprint,
+            "partial", new Dictionary<string, NativeNumeric>(), [], [], [], []);
+        var health = new NativeHealthState(id, 3, 20, 20, null, false, false, []);
+        var damage = new NativeVerifiedDamageRequest("encounter", "poison-event", "actual-damage-source", "target",
+            id, 3, catalog.RulesetId, catalog.Fingerprint, NativeDamageOriginKind.Other, 10,
+            DamageGroups: [new("poison", [8], Resistances: [resistance], Immune: immune), new("fire", [2])]);
+        var targetRead = new NativeCombatExecutionRevision("character", id, 7, 7);
+        var sourceRead = new NativeCombatExecutionRevision("character", sourceCharacter.ToString("D"), 8, 8);
+        // The owner explicitly withholds the target's native resistance in
+        // this first matrix; external/other applicable defenses remain in
+        // the exact verified grouped request.
+        var configured = new NativePersonalConfiguredResistanceEvidence(target, []);
+        var evidence = new NativePersonalTraitDamageEvidence(damage, health, character, 7, projection,
+            [], [targetRead], configured);
+        var outgoing = new NativeOutgoingTraitDamageEvidence(damage, health, "attacker", sourceCharacter, 8,
+            source, [venom.Id], [sourceRead]);
+        var owner = new ConfiguredDamageOwner(evidence)
+        {
+            VerifiedCharacterId = id, VerifiedOrigin = target.Profile,
+            VerifiedOutgoingCharacterId = sourceCharacter.ToString("D"), VerifiedOutgoingOrigin = source.Profile,
+            RequireOutgoing = true, Outgoing = outgoing
+        };
+        NativeVerifiedDamagePlan Receive() => NativeVerifiedCombatDamage.Plan(catalog, health, damage, owner);
+        var actual = Receive();
+        Assert.True(actual.Status == "resolved", actual.Status + ": " + actual.Reason);
+        Assert.Equal(expectedPoison + 2, actual.Mitigation!.FinalDamage);
+        Assert.Equal(18 - expectedPoison, actual.Health!.State!.CurrentHitPoints);
+        Assert.Contains(targetRead, actual.DefenseReadRevisions!);
+        Assert.Contains(sourceRead, actual.DefenseReadRevisions!);
+        Assert.Equal(resistance, Assert.Single(damage.DamageGroups![0].Resistances!));
+        // Native target resistance is composed before the outgoing effect.
+        owner.Current = evidence with { ConfiguredResistance = configured with { ApplicableGrantIds = [targetResistance.Id] } };
+        Assert.Equal(2 + (immune || resistance == 100 ? 0 : 8 * (100 - (Math.Max(50, resistance) - 25)) / 100),
+            Receive().Mitigation!.FinalDamage);
+        owner.Current = evidence;
+        owner.Outgoing = outgoing with { ApplicableGrantIds = [] };
+        Assert.Equal(2 + (immune ? 0 : 8 * (100 - resistance) / 100), Receive().Mitigation!.FinalDamage);
+        owner.Outgoing = outgoing with { ApplicableGrantIds = [venom.Id, venom.Id] };
+        Assert.Equal("outgoing-trait-damage-required", Receive().Status);
+        owner.Outgoing = outgoing with { ReadRevisions = [] };
+        Assert.Equal("outgoing-trait-damage-required", Receive().Status);
+        owner.Outgoing = outgoing with { ReadRevisions = [sourceRead, targetRead with { ExpectedRevision = 6, CandidateRevision = 6 }] };
+        Assert.Equal("outgoing-trait-damage-required", Receive().Status);
+        owner.Outgoing = outgoing with { Request = damage with { EventId = "different-event" } };
+        Assert.Equal("outgoing-trait-damage-required", Receive().Status);
+        owner.Outgoing = outgoing;
+        owner.VerifiedOutgoingOrigin = null;
+        Assert.Equal("outgoing-trait-damage-required", Receive().Status);
+        owner.VerifiedOutgoingOrigin = source.Profile;
+        owner.Outgoing = null;
+        Assert.Equal("outgoing-trait-damage-required", Receive().Status);
+
+        // No change to existing vulnerability or flat DR. The same
+        // source-qualified damage receiver works for an ordinary attack.
+        var attack = new NativeVerifiedCombatAttackRequest("encounter", "weapon-attack", "attacker", "target",
+            "weapon", catalog.RulesetId, catalog.Fingerprint, "melee", "size.medium", "size.medium",
+            new(NativeProficiencyPlaytest.PolicyId, [new("earned", 4)], NativeCombatAttackSourceKind.Weapon,
+                5, 0, NativeCombatWeaponQualification.Proficient),
+            18, null, NativeDefenseProfile.Normal, new Dictionary<string, int>());
+        var attacked = damage with
+        {
+            SourceId = "weapon", Origin = NativeDamageOriginKind.Attack, Attack = attack,
+            AttackDisposition = NativeDamageAttackDisposition.OrdinaryHit,
+            DamageGroups = [new("poison", [8], Resistances: [50], Vulnerabilities: [25],
+                TypeDamageReduction: [1]), new("fire", [2])]
+        };
+        owner.Current = evidence with { Request = attacked };
+        owner.Outgoing = outgoing with { Request = attacked };
+        var hit = NativeVerifiedCombatDamage.Plan(catalog, health, attacked, owner);
+        Assert.True(hit.Status == "resolved", hit.Status + ": " + hit.Reason);
+        Assert.Equal(9, hit.Mitigation!.FinalDamage);
+        Assert.True(hit.Triggers!.SuccessfulHit);
+        owner.Outgoing = owner.Outgoing with { ActorId = "not-the-attacker" };
+        Assert.Equal("outgoing-trait-damage-required",
+            NativeVerifiedCombatDamage.Plan(catalog, health, attacked, owner).Status);
+        // An opaque signed percentage cannot establish the original
+        // resistance/vulnerability split. It requires the actual breakdown.
+        var opaque = damage with { DamageGroups = [new("poison", [8], SourceDefinedPercentage: 50), new("fire", [2])] };
+        owner.Current = evidence with { Request = opaque };
+        owner.Outgoing = outgoing with { Request = opaque };
+        Assert.Equal("outgoing-trait-damage-required",
+            NativeVerifiedCombatDamage.Plan(catalog, health, opaque, owner).Status);
     }
 
 }

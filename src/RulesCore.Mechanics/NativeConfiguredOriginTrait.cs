@@ -49,8 +49,8 @@ internal static class NativeConfiguredOriginTrait
                 grant.Authorization.Adjudication != NativeOriginAdjudication.Supported) ||
             grant.ResourceOwners is { Count: > 0 } || grant.Synergy is not null ||
             grant.ResolvedChoices is { Count: > 0 } ||
-            grant.Parameters is not { } bound || bound.Count != keys.Count ||
-            !keys.All(bound.ContainsKey) ||
+            (grant.Parameters?.Count ?? 0) != keys.Count ||
+            keys.Any(key => grant.Parameters?.ContainsKey(key) != true) ||
             !catalog.TryGetById(traitId, out var definition) ||
             !NativeTraitDefinitionCatalog.IsOriginTrait(definition) ||
             !definition.Definition.TryGetProperty("trait", out var canonical) ||
@@ -87,13 +87,8 @@ internal static class NativeConfiguredOriginTrait
                 candidates[0].ContributorId != saved[0].ContributorId ||
                 candidates[0].OfferedValue is not { } offered || !JsonElement.DeepEquals(offered, canonical) ||
                 saved[0].OfferedValue is not { } savedValue || !JsonElement.DeepEquals(savedValue, canonical) ||
-                candidates[0].OfferedParameters is not { } parameters || parameters.Count != keys.Count ||
-                saved[0].OfferedParameters is not { } savedParameters || savedParameters.Count != keys.Count ||
-                keys.Any(key => !parameters.TryGetValue(key, out var parameter) ||
-                    !savedParameters.TryGetValue(key, out var savedParameter) ||
-                    !JsonElement.DeepEquals(parameter, savedParameter) ||
-                    ((sources is not { Count: > 0 } || sources[key] == id) &&
-                        !JsonElement.DeepEquals(parameter, bound[key]))) ||
+                !MatchesParameters(keys, grant.Parameters, sources, id,
+                    candidates[0].OfferedParameters, saved[0].OfferedParameters) ||
                 !proposal.Manifestations.Any(m => m.CandidateId == id))
                 return false;
             if (candidates[0].Identity == grant.Identity &&
@@ -103,5 +98,23 @@ internal static class NativeConfiguredOriginTrait
         if (!rootMatched) return false;
         verified = grant;
         return true;
+    }
+
+    // A fixed trait has no bound fields; null and an empty parameter map
+    // are equally empty. A configured trait still requires every exact
+    // authored field and its source evidence.
+    private static bool MatchesParameters(IReadOnlyList<string> keys,
+        IReadOnlyDictionary<string, JsonElement>? bound, IReadOnlyDictionary<string, string>? sources,
+        string candidateId, IReadOnlyDictionary<string, JsonElement>? offered,
+        IReadOnlyDictionary<string, JsonElement>? saved)
+    {
+        if ((offered?.Count ?? 0) != keys.Count || (saved?.Count ?? 0) != keys.Count)
+            return false;
+        if (keys.Count == 0) return true;
+        return offered is not null && saved is not null && bound is not null &&
+            keys.All(key => offered.TryGetValue(key, out var value) &&
+                saved.TryGetValue(key, out var previous) && JsonElement.DeepEquals(value, previous) &&
+                ((sources is { Count: > 0 } && sources[key] != candidateId) ||
+                    JsonElement.DeepEquals(value, bound[key])));
     }
 }

@@ -7,7 +7,7 @@ namespace RulesCore.Mechanics.Tests;
 /// <summary>
 /// Approved Abyssal Tiefling Fortitude, Poison Tolerance, and Potent Venom.
 /// Direct-Origin tests verify native grant/pricing and read-only HP/passive
-/// interpretation; Poison resistance reduction is not yet a combat executor.
+/// interpretation; actual damage receiving is exercised in the resistance overlap suite.
 /// </summary>
 public sealed class NativeOriginAbyssalPoisonPricingTests
 {
@@ -26,7 +26,7 @@ public sealed class NativeOriginAbyssalPoisonPricingTests
         throw new InvalidOperationException("Native ruleset missing.");
     }
 
-    private static NativeOriginConstructionResult Direct(
+    internal static NativeOriginConstructionResult Direct(
         NativeCatalogSnapshot catalog, string ancestry)
     {
         var proposal = new NativeOriginProposal("abyssal-poison-" + ancestry,

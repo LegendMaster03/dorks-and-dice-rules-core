@@ -89,6 +89,28 @@ public sealed record NativeGroupedCombatDamageResult(string Status,
 /// <summary>Pure arithmetic for a single event, not source or damage authority.</summary>
 public static class NativeGroupedCombatDamage
 {
+    // Applied only after the actual source owner has authorized a
+    // non-stacking resistance reduction for this damage instance.
+    // Preserve absolute immunity, vulnerability and every flat reduction.
+    // A precombined signed percentage cannot reveal the original resistance.
+    internal static NativeCombatDamageGroup? ReduceResistance(NativeCombatDamageGroup group,
+        string type, int points)
+    {
+        if (group is null || points is < 1 or > 100) return null;
+        if (group.DamageTypeId != type) return group;
+        if (group.Resistances is { } resistances &&
+            (resistances.Count > 100 || resistances.Any(r => r is < 0 or > 100)))
+            return null;
+        if (group.Immune || group.Resistances?.Contains(100) == true ||
+            group.SourceDefinedPercentage == 100)
+            return group with { Immune = true };
+        if (group.SourceDefinedPercentage is not null) return null;
+        return group with
+        {
+            Resistances = (group.Resistances ?? []).Select(r => Math.Max(0, r - points)).ToArray()
+        };
+    }
+
     public static NativeGroupedCombatDamageResult Resolve(IReadOnlyList<NativeCombatDamageGroup>? groups,
         IReadOnlyList<int>? generalReduction = null, string? defensiveGroupId = null,
         int defensiveReduction = 0)
