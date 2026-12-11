@@ -368,7 +368,7 @@ public sealed class NativeCompanionCommandExecutionTests : IDisposable
         NativeCompanionCooperativeSkillState current, T request, NativeCompanionEncounterOperation operation,
         string checkpoint, NativeCompanionCommandExecutionScope? command = null) where T : class
     {
-        var scope = new NativeCompanionEncounterScope(Guid.NewGuid(), current.CharacterId,
+        var scope = new NativeCompanionEncounterScope(current.Advancement?.Scope.OwnerId ?? Guid.NewGuid(), current.CharacterId,
             command ?? Scope(current.Command), current.Command.Events.EncounterId, current.Creature.OccurrenceId,
             current.CharacterRevision, current.CreatureStateRevision, current.EffectRevision,
             current.Command.Events.Revision, checkpoint, operation);
@@ -753,8 +753,29 @@ public sealed class NativeCompanionCommandExecutionTests : IDisposable
             AllowReceive && candidate.Envelope!.NewReceiptIds.All(id => !claims.Contains(id));
     }
 
-    [Fact]
-    public void CoordinatedNaturalAttackUsesPaidActivityAndOrdinaryCombatRoll()
+    private NativeCreatureAdvancementEvidence SynchronizedCombatEvidence(Guid owner, NativeEffectiveCreatureRequest creature)
+    {
+        const string id = "creature-advancement.fixture-attack-capacity";
+        return new(new(owner, catalog.RulesetId, catalog.Fingerprint, creature.DefinitionId, creature.OccurrenceId, 3),
+            NativeCreatureFoundationEstablishment.Ordinary, creature,
+            [new(id, "party-binding", Milestone: new(id, "party", 12, 1)),
+             new(id, "mission-binding", Milestone: new(id, "mission", 17, 1))], []);
+    }
+
+    private void AssertCombatProgressionReads(NativeCreatureAdvancementEvidence? advancement,
+        NativeCombatExecutionEnvelope envelope)
+    {
+        var expected = advancement is null ? [] :
+            NativeCreatureSynchronization.Dependencies(catalog, [advancement])!.Select(d => d.ReadRevision).ToArray();
+        Assert.Equal(advancement is null ? 0 : 2, expected.Length);
+        Assert.True(expected.ToHashSet().SetEquals(envelope.Revisions.Where(r => r.Domain == "creature-progression")));
+        Assert.Equal(expected.Length, envelope.Revisions.Count(r => r.Domain == "creature-progression"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CoordinatedNaturalAttackUsesPaidActivityAndOrdinaryCombatRoll(bool synchronized)
     {
         var authority = new Authority();
         var owner = Guid.NewGuid();
@@ -782,7 +803,9 @@ public sealed class NativeCompanionCommandExecutionTests : IDisposable
         s = Apply(use.State, NativeCompanionCommandExecution.Use(catalog, use.State, use.Request, authority), authority);
         var creature = new NativeEffectiveCreatureRequest(catalog.RulesetId, catalog.Fingerprint,
             "monster.fixture", "individual.fixture", [], VerifiedFunctionalAnatomyIds: ["fixture-jaw"]);
-        var current = new NativeCompanionCooperativeSkillState(s, owner, 4, acquisitions, creature, 3, 1);
+        var advancement = synchronized ? SynchronizedCombatEvidence(owner, creature) : null;
+        var current = new NativeCompanionCooperativeSkillState(s, owner, 4, acquisitions, creature, 3, 1,
+            Advancement: advancement);
         var attack = new NativeVerifiedCombatAttackRequest("encounter", "attack-id", "companion-actor", "target",
             "attack-source", catalog.RulesetId, catalog.Fingerprint, "melee", "size.medium", "size.medium",
             new("owner-projected", null, NativeCombatAttackSourceKind.Natural, 2, 0,
@@ -823,6 +846,7 @@ public sealed class NativeCompanionCommandExecutionTests : IDisposable
         authority.AllowCooperationReceive = true;
         var result = Plan(request);
         Assert.Equal("ready-for-owner-commit", result.Status);
+        AssertCombatProgressionReads(advancement, result.Envelope!);
         Assert.Equal(17, result.Attack!.Attack!.AttackTotal);
         Assert.True(result.Attack.Attack.Hit);
         Assert.Equal(attack, result.CommittedAttack);
@@ -878,6 +902,7 @@ public sealed class NativeCompanionCommandExecutionTests : IDisposable
         damageAuthority.AllowReceive = true;
         var settled = Hit(hit);
         Assert.Equal("ready-for-owner-commit", settled.Status);
+        AssertCombatProgressionReads(advancement, settled.Envelope!);
         Assert.Equal(4, settled.Mitigation!.FinalDamage);
         Assert.Equal(7, settled.Health!.CurrentHitPoints);
         Assert.Null(settled.Health.TemporaryHitPoints);
@@ -1001,8 +1026,10 @@ public sealed class NativeCompanionCommandExecutionTests : IDisposable
         Assert.Equal(10, hp.CurrentHitPoints);
     }
 
-    [Fact]
-    public void PaidMagicalCooperationReceivesHealingAndIndividualSlotTogether()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PaidMagicalCooperationReceivesHealingAndIndividualSlotTogether(bool synchronized)
     {
         var authority = new Authority();
         var owner = Guid.NewGuid();
@@ -1035,7 +1062,11 @@ public sealed class NativeCompanionCommandExecutionTests : IDisposable
         var creature = new NativeEffectiveCreatureRequest(catalog.RulesetId, catalog.Fingerprint,
             "monster.fixture", "individual.fixture", [], Permanent: new(Resources:
                 ordinary.Resources.Select(x => x with { Current = null }).ToArray()));
-        var projected = NativeCompanionRecipientBinding.Project(catalog, owner, 4, s.Relationships, creature, acquisitions, []);
+        var advancement = synchronized ? SynchronizedCombatEvidence(owner, creature) : null;
+        var current = new NativeCompanionCooperativeSkillState(s, owner, 4, acquisitions, creature, 3, 1,
+            Advancement: advancement);
+        var projected = NativeCompanionCooperativeBinding.ProjectTarget(catalog, current, "bond");
+        Assert.Equal("partial", projected.Status);
         var scope = Assert.Single(projected.Creature!.RecipientSpellAccess!, x => x.Access.SpellId == "spell.cure-wounds").Scope;
         authority.CastingScope = scope;
         var identity = new NativeCastingIdentity("companion-actor", "cast-id", catalog.RulesetId, catalog.Fingerprint,
@@ -1044,7 +1075,6 @@ public sealed class NativeCompanionCommandExecutionTests : IDisposable
         var started = NativeCastingLifecycle.Resolve(catalog, new(identity, 2, NativeCastingPhase.Initiate), authority);
         Assert.Equal("resolved", started.Status);
         authority.CastingEvent = started.NextEvent;
-        var current = new NativeCompanionCooperativeSkillState(s, owner, 4, acquisitions, creature, 3, 1);
         var cast = new NativeCompletedMagicCast(catalog.RulesetId, catalog.Fingerprint, "cast-id", "companion-actor",
             scope.GrantId, scope.OccurrenceId, "spell.cure-wounds", "effect.cure-wounds.srd52.v1",
             1, 1, 2, null, 0, 1, 10);
@@ -1086,6 +1116,7 @@ public sealed class NativeCompanionCommandExecutionTests : IDisposable
         authority.AllowCooperationReceive = true;
         var result = Plan();
         Assert.Equal("ready-for-owner-commit", result.Status);
+        AssertCombatProgressionReads(advancement, result.Envelope!);
         Assert.Equal(new NativeCastingResourceMutation("resource.spell-slot.1", 1, 0),
             Assert.Single(result.Casting!.CompletionPayment!.Mutations));
         Assert.Equal(11, result.HealthExecution!.Health!.CurrentHitPoints);

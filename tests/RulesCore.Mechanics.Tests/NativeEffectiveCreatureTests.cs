@@ -3098,6 +3098,94 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         Assert.False(current.Activity.Budget.OnTurn);
     }
 
+    [Theory]
+    [InlineData(NativeDelayInitiativeMode.Standard)]
+    [InlineData(NativeDelayInitiativeMode.Block)]
+    public void GovernedRegenerationReceivesOriginalDelayBoundaryOnce(NativeDelayInitiativeMode mode)
+    {
+        var input = Request(definition: "monster.native-test-regeneration");
+        var scope = FoundationScope(input);
+        const string id = "creature-advancement.regeneration-fixture";
+        var advancement = new NativeCreatureAdvancementEvidence(scope, NativeCreatureFoundationEstablishment.Ordinary,
+            input, [new(id, "development", Milestone: new(id, input.OccurrenceId, scope.StateRevision, 2))], []);
+        var creature = projector.ProjectOwnerLoadedAdvancement(scope, new AdvancementAuthority(advancement)).Creature!;
+        var health = new NativeHealthState(input.OccurrenceId, 3, 11, 2, new("temp", 2), false, false,
+            creature.HitDice.Select(p => new NativeHitDiePool(p, 0)).ToArray());
+        var individual = new NativeCompanionIndividualEvidence(input, scope.StateRevision, health,
+            creature.Resources.Select(p => p with { Current = 0 }).ToArray(), advancement);
+        var actor = input.OccurrenceId;
+        var basis = new NativeCreatureRegenerationBasis(actor, individual, creature,
+            [new("creature-state", actor, scope.StateRevision, scope.StateRevision)]);
+        var owner = new RegenerationOwner(basis);
+        var activity = NativeCombatActivityResolution.Initialize("encounter", actor, NativeActionBudgetExperiment.Independent).State!;
+        var ready = NativeReadyResolution.Initialize("encounter", actor).State!;
+        var delay = NativeDelayResolution.Initialize("encounter", actor).State!;
+        var declaration = new NativeDelayDeclaration(mode,
+            new("p1", "original", 2, 1, mode == NativeDelayInitiativeMode.Block ? "group" : null),
+            new("p2", "destination", 2, 3, mode == NativeDelayInitiativeMode.Block ? "group" : null));
+        var declared = NativeDelayResolution.Plan(delay, activity,
+            new("delay", delay.Revision, activity.Revision, NativeDelayOperation.Declare, declaration), owner);
+        Assert.Equal("resolved", declared.Status);
+        delay = declared.State!;
+        var events = NativeCombatEventResolution.Initialize("encounter").State!;
+        var magic = new NativeMagicLifecycleSnapshot(catalog.RulesetId, catalog.Fingerprint, "magic", 0, 0, [], [], []);
+        var current = new NativeCombatBoundaryExecutionState(activity, ready, delay, events, magic);
+        long schedule = 2, effects = 3;
+        NativeCombatBoundaryExecutionRequest Command(string turn, NativeEffectBoundaryPhase phase, NativeDelayOperation op,
+            string receipt, IReadOnlyList<NativeCreatureRegenerationDecision> decisions) =>
+            new(catalog.RulesetId, catalog.Fingerprint, mode, "schedule", schedule, current.Events.Revision, "effects",
+                effects, current.Magic.Revision,
+                new(receipt, "encounter", "initiative", new(actor, turn, phase), 6,
+                    current.Activity.Revision, current.Ready.Revision, current.Delay.Revision, [], op),
+                Regeneration: new(turn, owner.Basis.Individual.Health.Revision, decisions));
+        NativeCombatBoundaryExecutionPlan Plan(NativeCombatBoundaryExecutionRequest command) =>
+            NativeCombatBoundaryExecution.Plan(catalog, current, schedule, effects, command, owner);
+        void Receive(NativeCombatBoundaryExecutionPlan plan)
+        {
+            Assert.True(plan.Status == "ready-for-owner-commit", plan.Status + ": " + plan.Reason);
+            foreach (var receipt in plan.Envelope!.NewReceiptIds) Assert.True(owner.Claimed.Add(receipt));
+            current = new(plan.Boundary!.Activity!, plan.Boundary.Ready!, plan.Boundary.Delay!, current.Events, plan.Magic!);
+            schedule = plan.Envelope.Revisions.Single(r => r.Domain == "schedule").CandidateRevision;
+            effects = plan.Envelope.Revisions.Single(r => r.Domain == "timed-effects").CandidateRevision;
+            if (plan.RegeneratedHealth is { } next)
+                owner.Basis = owner.Basis with { Individual = owner.Basis.Individual with { Health = next } };
+        }
+        var original = Command("original", NativeEffectBoundaryPhase.Start, NativeDelayOperation.OriginalStart,
+            "original-start", [new("renewal", "regen-original")]);
+        owner.Atomic = false;
+        Assert.Equal("owner-transaction-unavailable", Plan(original).Status);
+        owner.Atomic = true;
+        var first = Plan(original);
+        Receive(first);
+        Assert.Equal(7, owner.Basis.Individual.Health.CurrentHitPoints);
+        Assert.Equal(5, Assert.Single(first.RegenerationOutcomes!).HitPointsRestored);
+        Assert.False(current.Activity.Budget.OnTurn);
+        Assert.Contains("regen-original", owner.Claimed);
+        Assert.NotEqual("ready-for-owner-commit", Plan(original).Status);
+        var originalEnd = Plan(Command("original", NativeEffectBoundaryPhase.End, NativeDelayOperation.OriginalEnd,
+            "original-end", []));
+        Receive(originalEnd);
+        Assert.Null(originalEnd.RegeneratedHealth);
+        var destination = Command("destination", NativeEffectBoundaryPhase.Start, NativeDelayOperation.DestinationStart,
+            "destination-start", []);
+        Assert.Equal("regeneration-evidence-required", Plan(destination with { Regeneration = destination.Regeneration! with
+        { Decisions = [new("renewal", "regen-duplicate")] } }).Status);
+        var destStart = Plan(destination);
+        Receive(destStart);
+        Assert.Null(destStart.RegeneratedHealth);
+        Assert.True(current.Activity.Budget.OnTurn);
+        var destEnd = Plan(Command("destination", NativeEffectBoundaryPhase.End, NativeDelayOperation.DestinationEnd,
+            "destination-end", []));
+        Receive(destEnd);
+        Assert.Null(destEnd.RegeneratedHealth);
+        Assert.True(current.Delay.Occurrence!.DestinationEnded);
+        Assert.Equal(7, owner.Basis.Individual.Health.CurrentHitPoints);
+        Assert.Equal(health.TemporaryHitPoints, owner.Basis.Individual.Health.TemporaryHitPoints);
+        Assert.Equal(0, Assert.Single(owner.Basis.Individual.Health.HitDice).Remaining);
+        Assert.Equal(0, Assert.Single(owner.Basis.Individual.Resources).Current);
+        Assert.DoesNotContain("regen-duplicate", owner.Claimed);
+    }
+
     private sealed class ConditionRiderOwner(NativeCreatureConditionRiderBasis basis, bool receive = true)
         : NativeConditionOccurrenceResolutionTests.ExecutionAuthority(receive: receive),
           INativeCreatureConditionRiderAuthority, INativeContextualAttackAuthority,
