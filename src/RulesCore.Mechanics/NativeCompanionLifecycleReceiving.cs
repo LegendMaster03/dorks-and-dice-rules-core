@@ -1191,10 +1191,10 @@ public static class NativeCompanionLifecycleReceiving
                 NativeCreatureAdvancement.Read(catalog, s.DefinitionId)!.Authority is not
                     (NativeCreatureAdvancementAuthorityKind.CharacterClass or NativeCreatureAdvancementAuthorityKind.CharacterFeature)))
             return Fail("advancement-transition-required", "Exact disposition of every departing character-derived binding required.");
-        var removed = dispositions.Where(d => d.Operation == NativeCompanionDepartingAdvancementOperation.Remove)
+        var removedBindings = dispositions.Where(d => d.Operation == NativeCompanionDepartingAdvancementOperation.Remove)
             .Select(d => d.BindingOccurrenceId).ToHashSet(StringComparer.Ordinal);
-        if (removed.Count > 0 && (state.Individual.StateRevision >= long.MaxValue - 1 ||
-            departingDependent.Any(s => removed.Contains(s.OccurrenceId) &&
+        if (removedBindings.Count > 0 && (state.Individual.StateRevision >= long.MaxValue - 1 ||
+            departingDependent.Any(s => removedBindings.Contains(s.OccurrenceId) &&
                 !NativeCreatureAdvancement.SupportsAdditiveBinding(NativeCreatureAdvancement.Read(catalog, s.DefinitionId)!))))
             return Fail("advancement-transition-required", "Removing a governed foundation or nonadditive source requires its explicit transition.");
         if (!authority.AuthorizesLifecycle(catalog, state, r))
@@ -1241,12 +1241,12 @@ public static class NativeCompanionLifecycleReceiving
         // then receives the successor's applicable grants independently.
         var departingIndividual = state.Individual;
         var departingBase = baseCreature;
-        if (removed.Count != 0)
+        if (removedBindings.Count != 0)
         {
             departingIndividual = RebaseIndividual(state.Individual, state.Individual.Projection);
             departingIndividual = departingIndividual with { Advancement = departingIndividual.Advancement! with
             {
-                Sources = departingIndividual.Advancement!.Sources.Where(s => !removed.Contains(s.OccurrenceId)).ToArray()
+                Sources = departingIndividual.Advancement!.Sources.Where(s => !removedBindings.Contains(s.OccurrenceId)).ToArray()
             }};
             var proposedBasis = CurrentBasis(catalog, state, departingIndividual);
             if (proposedBasis is not { Status: "partial" })
@@ -1350,7 +1350,7 @@ public static class NativeCompanionLifecycleReceiving
             new("character", state.Relationships.CharacterId, state.CharacterRevision, state.CharacterRevision),
             new("companion-relationship", state.Relationships.CharacterId, state.Relationships.Revision, relationship.State.Revision),
             new("creature-state", r.Individual.OccurrenceId, state.Individual.StateRevision,
-                removed.Count != 0 || (replacing ? departure?.Resources : entitlementResources) is not null
+                removedBindings.Count != 0 || (replacing ? departure?.Resources : entitlementResources) is not null
                     ? state.Individual.StateRevision + 1 : state.Individual.StateRevision),
             new("health", r.Individual.OccurrenceId, state.Individual.Health.Revision,
                 recovery?.State?.Revision ?? (replacing ? departure?.Health?.Revision : entitlementHealth?.Revision) ?? state.Individual.Health.Revision)
@@ -1375,7 +1375,7 @@ public static class NativeCompanionLifecycleReceiving
             }
         }
         var changedAdvancements = new List<NativeCompanionIndividualEvidence>();
-        if (removed.Count != 0)
+        if (removedBindings.Count != 0)
             changedAdvancements.Add(departingIndividual);
         else if ((replacing ? departure?.Resources : entitlementResources) is not null &&
             state.Individual.Advancement is not null)
