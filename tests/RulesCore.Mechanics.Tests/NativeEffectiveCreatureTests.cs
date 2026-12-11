@@ -73,6 +73,17 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
                     "saveId":"fortitude","saveDc":12,"conditionId":"condition.rider-fixture","durationRounds":2}],
                  "resources":[]
                }}},
+              {"id":"monster.native-test-regeneration","name":"Native Test Regeneration","kind":"monster",
+               "definition":{"nativeEffectiveProfile":{
+                 "abilityScores":{"strength":14,"dexterity":12,"constitution":12,"intelligence":3,"wisdom":10,"charisma":8},
+                 "sizeId":"size.medium","movementSpeeds":{"walk":40},
+                 "defenseContributions":{"natural-armor":2,"size":0},
+                 "hitDice":[{"poolId":"innate","sourceId":"monster.native-test-regeneration","faces":8,"baseHitPointGains":[4,5]}],
+                 "baseAttackBonus":3,"proficiencyBonus":2,
+                 "regeneration":[{"id":"renewal","boundary":"start","amount":2,"minimumCurrentHitPoints":1,
+                    "suppressingDamageTypes":["fire","acid"]}],
+                 "resources":[{"id":"resource.test","maximum":2,"current":null,"recovery":"long-rest"}]
+               }}},
               {"id":"monster.source-only","name":"Source Only","kind":"monster",
                "definition":{"str":10,"dex":12,"hp":{"average":6},"ac":[12],"action":[{"name":"Bite","entries":["Source prose"]}]}}
             ]}
@@ -287,6 +298,10 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
                  "eligibility":[{"referencePoint":"effectiveProjection","predicate":{"capabilityPredicates":[
                    {"kind":"naturalAttack","targetId":"bite","requirement":"available"}]}}],
                  "progression":[{"milestone":1,"abilityMinimums":{"strength":14}}]}},
+              {"id":"creature-advancement.regeneration-fixture","kind":"creature-advancement","name":"Regeneration fixture",
+               "definition":{"authority":"independentCreature","authoritySourceId":"creature-advancement.regeneration-fixture",
+                 "progression":[{"milestone":1,"capabilityRules":[{"kind":"regeneration","targetId":"renewal","available":false}]},
+                   {"milestone":2,"capabilityRules":[{"kind":"regeneration","targetId":"renewal","available":true,"regenerationAmount":5}]}]}},
               {"id":"creature-advancement.condition-rider-fixture","kind":"creature-advancement","name":"Condition rider fixture",
                "definition":{"authority":"independentCreature","authoritySourceId":"creature-advancement.condition-rider-fixture",
                  "progression":[{"milestone":1,"capabilityRules":[{"kind":"attackConditionRider","targetId":"venom-condition","available":false}]},
@@ -1432,6 +1447,112 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         public bool Authorizes(NativeHealthState health, NativeHealthCommand command) => Allow;
         public bool AuthorizesGroupedDamage(NativeCatalogSnapshot catalog, NativeHealthState health,
             NativeVerifiedDamageRequest request, NativeGroupedCombatDamageResult mitigation, NativeTypedCriticalResult? critical) => Grouped;
+    }
+
+    private sealed class RegenerationOwner(NativeCreatureRegenerationBasis basis) : INativeCreatureRegenerationAuthority
+    {
+        internal NativeCreatureRegenerationBasis Basis = basis;
+        internal bool Allow = true, Atomic = true, Suppressed = false;
+        internal HashSet<string> Claimed = [];
+        public bool RequiresRegeneration(NativeCatalogSnapshot c, NativeCombatBoundaryExecutionState s,
+            NativeCombatBoundaryExecutionRequest r) => true;
+        public NativeCreatureRegenerationBasis? LoadRegeneration(NativeCatalogSnapshot c, NativeCombatBoundaryExecutionState s,
+            NativeCombatBoundaryExecutionRequest r) => Basis;
+        public bool AuthorizesRegenerationDecision(NativeCatalogSnapshot c, NativeCombatBoundaryExecutionState s,
+            NativeCombatBoundaryExecutionRequest r, NativeCreatureRegenerationProfile profile,
+            NativeCreatureRegenerationDecision d) => Allow && d.Suppressed == Suppressed;
+        public bool Authorizes(NativeCombatActivityState a, NativeReadyState r, NativeDelayState d, NativeTurnBoundaryCommand c) => true;
+        public bool Authorizes(NativeCombatActivityState a, NativeCombatActivityCommand c) => true;
+        public bool Authorizes(NativeReadyState r, NativeCombatActivityState a, NativeReadyCommand c) => true;
+        public bool Authorizes(NativeDelayState d, NativeCombatActivityState a, NativeDelayCommand c) => true;
+        public bool Authorizes(NativeEffectTimingOccurrence o, NativeEffectTimingObservation e) => true;
+        public bool Authorizes(NativeMagicLifecycleSnapshot s, NativeMagicLifecycleEvent e) => true;
+        public bool Authorizes(NativeHealthState s, NativeHealthCommand c) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeHealthState s, NativeCombatRecoveryRequest r, NativeHealthResult result) => true;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeCombatBoundaryExecutionState s,
+            long schedule, long effects, NativeCombatBoundaryExecutionRequest r) => true;
+        public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeCombatBoundaryExecutionState s,
+            long schedule, long effects, NativeCombatBoundaryExecutionRequest r, NativeCombatBoundaryExecutionPlan p) =>
+            Atomic && p.Envelope!.NewReceiptIds.All(id => !Claimed.Contains(id));
+    }
+
+    [Fact]
+    public void GovernedRegenerationUsesOrdinaryHealthAndActualLogicalBoundaryWithoutRefreshingResources()
+    {
+        var request = Request(definition: "monster.native-test-regeneration");
+        var scope = FoundationScope(request);
+        const string id = "creature-advancement.regeneration-fixture";
+        NativeCreatureAdvancementEvidence Evidence(int level) =>
+            new(scope, NativeCreatureFoundationEstablishment.Ordinary, request,
+                [new(id, "development", Milestone: new(id, request.OccurrenceId, scope.StateRevision, level))], []);
+        var earlyEvidence = Evidence(1);
+        var lateEvidence = Evidence(2);
+        var early = projector.ProjectOwnerLoadedAdvancement(scope, new AdvancementAuthority(earlyEvidence)).Creature!;
+        var late = projector.ProjectOwnerLoadedAdvancement(scope, new AdvancementAuthority(lateEvidence)).Creature!;
+        Assert.Empty(early.Regeneration!);
+        Assert.Equal(NativeCreatureCapabilityPossession.Possessed, Assert.Single(early.CapabilityStates!).Possession);
+        Assert.Equal(NativeCreatureCapabilityAvailability.Unavailable, Assert.Single(early.CapabilityStates!).Availability);
+        Assert.Equal(5, Assert.Single(late.Regeneration!).Amount);
+        var health = new NativeHealthState(request.OccurrenceId, 3, 11, 8, new("temp", 2), false, false,
+            late.HitDice.Select(d => new NativeHitDiePool(d, 0)).ToArray());
+        var individual = new NativeCompanionIndividualEvidence(request, scope.StateRevision, health,
+            late.Resources.Select(r => r with { Current = 0 }).ToArray(), lateEvidence);
+        var actor = request.OccurrenceId;
+        var activity = NativeCombatActivityResolution.Initialize("encounter", actor, NativeActionBudgetExperiment.Independent).State!;
+        var ready = NativeReadyResolution.Initialize("encounter", actor).State!;
+        var delay = NativeDelayResolution.Initialize("encounter", actor).State!;
+        var events = NativeCombatEventResolution.Initialize("encounter").State!;
+        var magic = new NativeMagicLifecycleSnapshot(catalog.RulesetId, catalog.Fingerprint, "magic", 0, 0, [], [], []);
+        var current = new NativeCombatBoundaryExecutionState(activity, ready, delay, events, magic);
+        var basis = new NativeCreatureRegenerationBasis(actor, individual, late,
+            [new("creature-state", actor, scope.StateRevision, scope.StateRevision)]);
+        var owner = new RegenerationOwner(basis);
+        var start = new NativeEffectBoundary(actor, "turn", NativeEffectBoundaryPhase.Start);
+        var boundary = new NativeTurnBoundaryCommand("start", "encounter", "initiative", start, 6,
+            activity.Revision, ready.Revision, delay.Revision, []);
+        var decision = new NativeCreatureRegenerationDecision("renewal", "regen");
+        var command = new NativeCombatBoundaryExecutionRequest(catalog.RulesetId, catalog.Fingerprint,
+            NativeDelayInitiativeMode.Standard, "schedule", 2, events.Revision, "effects", 3, magic.Revision, boundary,
+            Regeneration: new("turn", health.Revision, [decision]));
+        NativeCombatBoundaryExecutionPlan Plan(NativeCombatBoundaryExecutionRequest r) =>
+            NativeCombatBoundaryExecution.Plan(catalog, current, 2, 3, r, owner);
+        var result = Plan(command);
+        Assert.True(result.Status == "ready-for-owner-commit", result.Status + ": " + result.Reason);
+        Assert.Equal(11, result.RegeneratedHealth!.CurrentHitPoints);
+        Assert.Equal(health.TemporaryHitPoints, result.RegeneratedHealth.TemporaryHitPoints);
+        Assert.Equal(0, Assert.Single(result.RegeneratedHealth.HitDice).Remaining);
+        Assert.Equal(0, Assert.Single(individual.Resources).Current);
+        Assert.Equal(3, Assert.Single(result.RegenerationOutcomes!).HitPointsRestored);
+        Assert.True(result.Boundary!.Activity!.Budget.OnTurn);
+        Assert.Contains("regen", result.Envelope!.NewReceiptIds);
+        Assert.Contains(new NativeCombatExecutionRevision("health", actor, 3, 4), result.Envelope.Revisions);
+        Assert.Contains(Assert.Single(basis.ReadRevisions), result.Envelope.Revisions);
+        Assert.Equal("regeneration-evidence-required", Plan(command with { Regeneration = null }).Status);
+        Assert.Equal("stale-revision", Plan(command with { Regeneration = command.Regeneration! with { ExpectedHealthRevision = 2 } }).Status);
+        Assert.Equal("regeneration-evidence-required", Plan(command with { Regeneration = command.Regeneration! with { Decisions = [] } }).Status);
+        owner.Suppressed = true;
+        Assert.Equal("unauthorized", Plan(command).Status);
+        var suppressed = Plan(command with { Regeneration = command.Regeneration! with { Decisions = [decision with { Suppressed = true }] } });
+        Assert.Equal("ready-for-owner-commit", suppressed.Status);
+        Assert.Null(suppressed.RegeneratedHealth);
+        Assert.Equal("suppressed", Assert.Single(suppressed.RegenerationOutcomes!).Status);
+        owner.Suppressed = false;
+        owner.Basis = basis with { Individual = individual with { Advancement = earlyEvidence }, Creature = early };
+        Assert.Equal("regeneration-evidence-required", Plan(command).Status);
+        var withheld = Plan(command with { Regeneration = command.Regeneration! with { Decisions = [] } });
+        Assert.Equal("ready-for-owner-commit", withheld.Status);
+        Assert.Null(withheld.RegeneratedHealth);
+        owner.Basis = basis with { Individual = individual with { Health = health with { CurrentHitPoints = 0 } } };
+        Assert.Equal("regeneration-evidence-required", Plan(command).Status);
+        Assert.Null(Plan(command with { Regeneration = command.Regeneration! with { Decisions = [] } }).RegeneratedHealth);
+        owner.Basis = basis;
+        owner.Claimed.Add("regen");
+        Assert.Equal("owner-transaction-unavailable", Plan(command).Status);
+        owner.Claimed.Clear();
+        owner.Atomic = false;
+        Assert.Equal("owner-transaction-unavailable", Plan(command).Status);
+        Assert.Equal(8, health.CurrentHitPoints);
+        Assert.False(current.Activity.Budget.OnTurn);
     }
 
     private sealed class ConditionRiderOwner(NativeCreatureConditionRiderBasis basis, bool receive = true)

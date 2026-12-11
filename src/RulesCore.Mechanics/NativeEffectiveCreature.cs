@@ -147,7 +147,8 @@ public sealed record NativeCreatureInnateProfile(
     IReadOnlyList<NativeCreatureDamageDefense>? DamageDefenses = null,
     IReadOnlyList<NativeCreatureInnateSpell>? InnateSpells = null,
     IReadOnlyList<NativeCreatureAttackDamageRider>? AttackDamageRiders = null,
-    IReadOnlyList<NativeCreatureAttackConditionRider>? AttackConditionRiders = null);
+    IReadOnlyList<NativeCreatureAttackConditionRider>? AttackConditionRiders = null,
+    IReadOnlyList<NativeCreatureRegenerationProfile>? Regeneration = null);
 
 /// <summary>Arithmetic inputs after the owning mechanical systems have resolved
 /// applicable contributions. Not a feature-grant or acquisition contract.
@@ -231,7 +232,9 @@ public sealed record NativeEffectiveCreatureProjection(string RulesetId, string 
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     IReadOnlyList<NativeCreatureAttackDamageRider>? AttackDamageRiders = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    IReadOnlyList<NativeCreatureAttackConditionRider>? AttackConditionRiders = null);
+    IReadOnlyList<NativeCreatureAttackConditionRider>? AttackConditionRiders = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<NativeCreatureRegenerationProfile>? Regeneration = null);
 
 internal static class NativeEffectiveCreature
 {
@@ -793,9 +796,15 @@ internal static class NativeEffectiveCreature
             Issue("creature-condition-rider-unresolved", request.DefinitionId, "Malformed or conflicting native condition rider.");
             return Result("invalid");
         }
-        return withConditions with
+        var withRegeneration = NativeCreatureRegeneration.Compose(innate, withConditions, complete, capabilityRules ?? []);
+        if (withRegeneration is null)
         {
-            CapabilityFacts = NativeCreatureCapabilities.Facts(innate, withConditions, complete)
+            Issue("creature-regeneration-unresolved", request.DefinitionId, "Malformed or conflicting native regeneration.");
+            return Result("invalid");
+        }
+        return withRegeneration with
+        {
+            CapabilityFacts = NativeCreatureCapabilities.Facts(innate, withRegeneration, complete)
         };
     }
 }
