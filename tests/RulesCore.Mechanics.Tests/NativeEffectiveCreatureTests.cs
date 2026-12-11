@@ -464,6 +464,7 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         foreach (var species in new[] { "owl", "wolf", "imp" })
             File.Copy(Path.Combine(sourceRoot, "bestiary", species + ".json"), Path.Combine(native, "establishment-" + species + ".json"));
         File.Copy(Path.Combine(sourceRoot, "creature-types.json"), Path.Combine(native, "establishment-types.json"));
+        File.Copy(Path.Combine(sourceRoot, "monster-statblock-foundation.json"), Path.Combine(native, "establishment-foundation-rule.json"));
         return NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(root, "first-party-001"));
     }
 
@@ -1056,7 +1057,6 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
     [Theory]
     [InlineData("monster.owl", 1, 4, 1, "fly", 60)]
     [InlineData("monster.wolf", 2, 8, 3, "walk", 40)]
-    [InlineData("monster.imp", 6, 4, 3, "fly", 40)]
     public void GovernedCreationUsesOrdinaryBestiaryAndRequiresUnusedOccurrenceAndBalances(
         string definition, int originalDice, int faces, int maximum, string mode, int speed)
     {
@@ -1105,6 +1105,38 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         Assert.Equal(speed, plan.Creature.Values["movement." + mode].Value);
         Assert.Equal(ordinary.Values["ability.strength.score"], plan.Creature.Values["ability.strength.score"]);
         Assert.Empty(plan.Resources!);
+    }
+
+    [Fact]
+    public void ImportedImpProjectsGovernedFoundationButCreationRequiresNativeResourceCoverage()
+    {
+        var catalog = EstablishmentCatalog();
+        var projector = new NativeCreatureProjector(catalog);
+        var request = Request(definition: "monster.imp") with { Fingerprint = catalog.Fingerprint };
+        var scope = FoundationScope(request) with { StateRevision = 0 };
+        const string id = "creature-advancement.establishment-fixture";
+        var next = new NativeCreatureAdvancementEvidence(scope, NativeCreatureFoundationEstablishment.ProgressionGovernedCreation,
+            request, [new(id, "establish", Milestone: new(id, request.OccurrenceId, 0, 1))], []);
+        var ordinary = projector.ProjectEffective(request);
+        Assert.Equal("partial", ordinary.Status);
+        Assert.Equal(6, ordinary.Values["hit-dice.maximum"].Value);
+        var projected = projector.ProjectOwnerLoadedAdvancement(scope, new AdvancementAuthority(next));
+        Assert.Equal("partial", projected.Status);
+        var effective = projected.Creature!;
+        var pool = Assert.Single(effective.HitDice);
+        Assert.Equal(4, pool.Faces);
+        Assert.Equal(1, pool.Maximum);
+        Assert.Equal(3, effective.Values["hit-points.maximum"].Value);
+        Assert.Equal(40, effective.Values["movement.fly"].Value);
+        Assert.Equal(ordinary.CreatureTypeId, effective.CreatureTypeId);
+        Assert.Equal(ordinary.SizeId, effective.SizeId);
+        Assert.Equal(ordinary.Values["ability.strength.score"], effective.Values["ability.strength.score"]);
+        Assert.Contains(effective.Issues, issue => issue.Code == "resource-entitlements-unresolved");
+        var command = new NativeCreatureEstablishmentScope(scope, "create-imp", NativeCreatureEstablishmentOperation.Create);
+        var evidence = new NativeCreatureEstablishmentEvidence(command, next, InitialHitPoints: 3,
+            NewHitDice: new Dictionary<string, int> { [pool.OccurrenceId] = 1 });
+        var plan = NativeCreatureEstablishmentReceiving.PlanOwnerLoaded(catalog, command, new EstablishmentOwner(evidence));
+        Assert.Equal("unresolved-individual-state", plan.Status);
     }
 
     [Fact]
