@@ -349,7 +349,7 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
                  {"milestone":1,"capabilityRules":[{"kind":"naturalAttack","targetId":"bite","available":false}]}]}},
               {"id":"creature-advancement.capability-invalid","kind":"creature-advancement","name":"Invalid capability",
                "definition":{"authority":"independentCreature","authoritySourceId":"creature-advancement.capability-invalid","progression":[
-                 {"milestone":1,"capabilityRules":[{"kind":"regeneration","targetId":"regen","available":true}]}]}},
+                 {"milestone":1,"capabilityRules":[{"kind":"unsupported-capability","targetId":"unknown","available":true}]}]}},
               {"id":"class.progression-fixture","kind":"class","name":"Progression fixture","definition":{
                 "verifiedFeatureAcquisition":"automatic-progression-v1","hitDie":{"number":1,"faces":8},
                 "progression":[{"level":1,"proficiencyBonus":2,"featureGrants":["class-feature.progression-fixture.access"]},
@@ -872,6 +872,41 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         Assert.Equal(0, Assert.Single(individual.Health.HitDice).Remaining);
         Assert.Equal(2, individual.Health.CurrentHitPoints);
         Assert.Equal(request.OccurrenceId, Assert.Single(plan.Relationships!.Maintained).CreatureOccurrenceId);
+
+        // An already established successor has an independent identity,
+        // health and spent dice. Retention does not transfer the old source.
+        var successorInput = request with { OccurrenceId = "successor" };
+        var successorScope = scope with { OccurrenceId = "successor" };
+        var successorSource = source with { OccurrenceId = "successor-binding" };
+        var successorEvidence = evidence with { Scope = successorScope, Projection = successorInput, Sources = [successorSource] };
+        var successorProjection = projector.ProjectOwnerLoadedAdvancement(successorScope, new AdvancementAuthority(successorEvidence)).Creature!;
+        var successorPool = Assert.Single(successorProjection.HitDice);
+        var successor = new NativeCompanionIndividualEvidence(successorInput, 0,
+            new("successor", 0, 3, 1, null, false, false, [new(successorPool, 0)]), [], successorEvidence);
+        state = state with { Relationships = plan.Relationships!, Replacement = successor };
+        var replaceCommand = new NativeCompanionLifecycleCommand("replace-governed", state.Relationships.Revision,
+            character.ToString("D"), relationship.RelationshipId,
+            new("replace", invocation.OccurrenceId, NativeCompanionLifecycleOperation.Replace, NativeCompanionPersistence.Bonded),
+            relationship with { CreatureOccurrenceId = successorInput.OccurrenceId });
+        var replace = new NativeCompanionLifecycleReceivingRequest(catalog.RulesetId, catalog.Fingerprint, 4, revision,
+            replaceCommand, Replacement: new("successor", 0, 0),
+            RetainedIncomingAdvancementBindings: [successorSource.OccurrenceId]);
+        selector = selector with { RelationshipRevision = state.Relationships.Revision, EventId = replaceCommand.EventId };
+        Assert.Equal("advancement-transition-required", Plan(replace).Status);
+        Assert.Equal("advancement-transition-required", Plan(replace with
+        { DepartingAdvancement = [new(source.OccurrenceId, NativeCompanionDepartingAdvancementOperation.Remove)] }).Status);
+        var replaced = Plan(replace with
+        { DepartingAdvancement = [new(source.OccurrenceId, NativeCompanionDepartingAdvancementOperation.Retain)] });
+        Assert.Equal("ready-for-owner-commit", replaced.Status);
+        Assert.Equal("successor", Assert.Single(replaced.Relationships!.Maintained).CreatureOccurrenceId);
+        Assert.Equal(successorPool, Assert.Single(replaced.EffectiveCreature!.HitDice));
+        Assert.NotEqual(pool.OccurrenceId, successorPool.OccurrenceId);
+        Assert.Null(replaced.NextAdvancements);
+        Assert.Null(replaced.DepartingEntitlements);
+        Assert.Null(replaced.EntitlementHealth);
+        Assert.Equal(2, individual.Health.CurrentHitPoints);
+        Assert.Equal(1, successor.Health.CurrentHitPoints);
+        Assert.Equal(0, Assert.Single(successor.Health.HitDice).Remaining);
     }
 
     [Fact]
@@ -1221,6 +1256,49 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         Assert.Equal(new NativeTemporaryHitPoints("temp", 2), state.Individual.Health.TemporaryHitPoints);
         Assert.All(state.Individual.Health.HitDice.Where(d => d.Entitlement.SourceId != id),
             d => Assert.Equal(0, d.Remaining));
+        // Departure must explicitly retain or remove the actual source.
+        // Candidate planning does not mutate the maintained state.
+        var releaseCommand = new NativeCompanionLifecycleCommand("release-with-source", 1, character.ToString("D"),
+            relationship.RelationshipId,
+            new("release", invocation.OccurrenceId, NativeCompanionLifecycleOperation.Release, NativeCompanionPersistence.Bonded));
+        var release = new NativeCompanionLifecycleReceivingRequest(catalog.RulesetId, catalog.Fingerprint, 5,
+            new(request.OccurrenceId, state.Individual.StateRevision, state.Individual.Health.Revision), releaseCommand);
+        NativeCompanionLifecycleReceivingPlan Depart(NativeCompanionLifecycleReceivingRequest operation)
+        {
+            var selector = new NativeCompanionOwnerScope(owner, character, catalog.RulesetId, catalog.Fingerprint,
+                5, 1, operation.Individual, operation.Command.EventId, NativeCompanionOwnerOperation.Lifecycle);
+            authority.Loaded = new(selector, state, Lifecycle: operation);
+            return NativeCompanionLifecycleReceiving.PlanOwnerLoaded(catalog, selector, authority);
+        }
+        Assert.Equal("advancement-transition-required", Depart(release).Status);
+        Assert.Equal("advancement-transition-required", Depart(release with
+        { DepartingAdvancement = [new("wrong-source", NativeCompanionDepartingAdvancementOperation.Remove)] }).Status);
+        var retained = Depart(release with
+        { DepartingAdvancement = [new(source.OccurrenceId, NativeCompanionDepartingAdvancementOperation.Retain)] });
+        Assert.Equal("ready-for-owner-commit", retained.Status);
+        Assert.Empty(retained.Relationships!.Maintained);
+        Assert.Null(retained.NextAdvancements);
+        Assert.Null(retained.EntitlementHealth);
+        Assert.Null(retained.EntitlementResources);
+        var removeOnRelease = release with
+        { DepartingAdvancement = [new(source.OccurrenceId, NativeCompanionDepartingAdvancementOperation.Remove)] };
+        Assert.Equal("entitlement-transition-unresolved", Depart(removeOnRelease).Status);
+        authority.AllowReceive = false;
+        Assert.Equal("owner-transaction-unavailable", Depart(removeOnRelease with { DepartingLoss = loss }).Status);
+        authority.AllowReceive = true;
+        var removedOnRelease = Depart(removeOnRelease with { DepartingLoss = loss });
+        Assert.Equal("ready-for-owner-commit", removedOnRelease.Status);
+        Assert.Empty(removedOnRelease.Relationships!.Maintained);
+        Assert.Empty(Assert.Single(removedOnRelease.NextAdvancements!).Sources);
+        Assert.Equal(state.Individual.StateRevision + 1, Assert.Single(removedOnRelease.NextAdvancements!).Scope.StateRevision);
+        Assert.Equal(11, removedOnRelease.EntitlementHealth!.MaximumHitPoints);
+        Assert.Equal(5, removedOnRelease.EntitlementHealth.CurrentHitPoints);
+        Assert.Equal(state.Individual.Health.TemporaryHitPoints, removedOnRelease.EntitlementHealth.TemporaryHitPoints);
+        Assert.All(removedOnRelease.EntitlementHealth.HitDice, d => Assert.Equal(0, d.Remaining));
+        Assert.DoesNotContain(removedOnRelease.EntitlementResources!, r => r.Id == resource);
+        Assert.Single(state.Relationships.Maintained);
+        Assert.Single(state.Individual.Advancement!.Sources);
+
         var remove = Command(NativeCompanionAdvancementBindingOperation.Remove, "remove");
         authority.Claims.Add(remove.EventId);
         Assert.Equal("duplicate-event", Plan(remove with { Loss = loss }).Status);

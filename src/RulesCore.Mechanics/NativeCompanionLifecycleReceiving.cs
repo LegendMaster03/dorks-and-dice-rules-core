@@ -30,7 +30,12 @@ public sealed record NativeCompanionLifecycleReceivingRequest(string RulesetId, 
     NativeCompanionEntitlementLoss? DepartingLoss = null,
     NativeCombatHealthExecutionRequest? CombatRecovery = null,
     NativeCombatTargetContext? CombatRecoveryMapping = null,
-    IReadOnlyList<string>? RetainedIncomingAdvancementBindings = null);
+    IReadOnlyList<string>? RetainedIncomingAdvancementBindings = null,
+    IReadOnlyList<NativeCompanionDepartingAdvancementDisposition>? DepartingAdvancement = null);
+
+public enum NativeCompanionDepartingAdvancementOperation { Retain, Remove }
+public sealed record NativeCompanionDepartingAdvancementDisposition(string BindingOccurrenceId,
+    NativeCompanionDepartingAdvancementOperation Operation);
 
 public sealed record NativeCompanionNewEntitlementBalances(IReadOnlyDictionary<string, int> HitDice,
     IReadOnlyDictionary<string, int> Resources);
@@ -123,7 +128,10 @@ public interface INativeCompanionLifecycleReceivingAuthority : INativeCompanionL
     // Any supplied new pool/resource balance requires explicit source evidence;
     // new entitlements are not implicit healing or recovery. Verify the exact
     // authorized loss dispositions and old/new entitlements for the departing
-    // individual; no implicit clamping or transfer to a replacement.
+    // individual; no implicit clamping or transfer to a replacement. Verify
+    // each explicitly retained source remains applicable after departure;
+    // removed sources, parked balances and earned choices must be recorded
+    // in actual application history, not reissued as fresh entitlements.
     // Replacement must load an independent individual, not cloned old state.
     bool AuthorizesLifecycle(NativeCatalogSnapshot catalog, NativeCompanionLifecycleReceivingState state,
         NativeCompanionLifecycleReceivingRequest request);
@@ -1165,17 +1173,41 @@ public static class NativeCompanionLifecycleReceiving
                 NativeCreatureAdvancement.Read(catalog, s.DefinitionId)!.Authority is not
                     (NativeCreatureAdvancementAuthorityKind.CharacterClass or NativeCreatureAdvancementAuthorityKind.CharacterFeature)))
             return Fail("advancement-transition-required", "Exact retained incoming character-derived bindings required.");
+        // Relationship departure is not itself a loss of an earned
+        // source. Require its exact disposition, independently of the
+        // incoming individual's bindings and the relationship grants.
+        var departingSources = replacing || releasing ? state.Individual.Advancement?.Sources ?? [] : [];
+        if (departingSources.Any(s => s is null || NativeCreatureAdvancement.Read(catalog, s.DefinitionId) is null))
+            return Fail("unresolved-advancement-evidence", "Departing advancement source unresolved.");
+        var departingDependent = departingSources.Where(s =>
+            NativeCreatureAdvancement.Read(catalog, s.DefinitionId)!.Authority !=
+                NativeCreatureAdvancementAuthorityKind.IndependentCreature).ToArray();
+        var dispositions = r.DepartingAdvancement ?? [];
+        if (dispositions.Any(d => d is null || !Id(d.BindingOccurrenceId) || !Enum.IsDefined(d.Operation)) ||
+            dispositions.Select(d => d.BindingOccurrenceId).Distinct(StringComparer.Ordinal).Count() != dispositions.Count ||
+            !dispositions.Select(d => d.BindingOccurrenceId).ToHashSet(StringComparer.Ordinal)
+                .SetEquals(departingDependent.Select(s => s.OccurrenceId)) ||
+            departingDependent.Any(s => s.CharacterId != state.CharacterId ||
+                NativeCreatureAdvancement.Read(catalog, s.DefinitionId)!.Authority is not
+                    (NativeCreatureAdvancementAuthorityKind.CharacterClass or NativeCreatureAdvancementAuthorityKind.CharacterFeature)))
+            return Fail("advancement-transition-required", "Exact disposition of every departing character-derived binding required.");
+        var removed = dispositions.Where(d => d.Operation == NativeCompanionDepartingAdvancementOperation.Remove)
+            .Select(d => d.BindingOccurrenceId).ToHashSet(StringComparer.Ordinal);
+        if (removed.Count > 0 && (state.Individual.StateRevision >= long.MaxValue - 1 ||
+            departingDependent.Any(s => removed.Contains(s.OccurrenceId) &&
+                !NativeCreatureAdvancement.SupportsAdditiveBinding(NativeCreatureAdvancement.Read(catalog, s.DefinitionId)!))))
+            return Fail("advancement-transition-required", "Removing a governed foundation or nonadditive source requires its explicit transition.");
         if (!authority.AuthorizesLifecycle(catalog, state, r))
-            return Fail("unauthorized", "Existing owner did not verify the exact lifecycle procedure and retained incoming sources.");
+            return Fail("unauthorized", "Existing owner did not verify exact lifecycle and incoming/departing source dispositions.");
 
         // Unchanged maintained bindings survive deployment, dismissal and
-        // recovery. Departing character-dependent bindings still need
-        // explicit disposition. Other individuals are not transferred.
+        // recovery. Departing sources are retained or removed exactly as
+        // authorized, without transferring independent development.
         if (others.Any(other => other.Advancement is not null &&
                 CurrentBasis(catalog, state, other) is not { Status: "partial" }))
             return Fail("advancement-transition-required", "Other advanced individuals require their owning settlement.");
         var baseCreature = CurrentBasis(catalog, state, state.Individual,
-            independentOnly: replacing || releasing || acquisition && dependent.Length == 0);
+            independentOnly: acquisition && dependent.Length == 0);
         if (baseCreature is not { Status: "partial" })
             return Fail(state.Individual.Advancement is null ? "unresolved-creature" : "advancement-transition-required",
                 "A resolved individual with compatible retained advancement is required.");
@@ -1207,10 +1239,24 @@ public static class NativeCompanionLifecycleReceiving
         // The departing individual retains independent state and receives
         // only its own explicitly authorized entitlement loss. Replacement
         // then receives the successor's applicable grants independently.
+        var departingIndividual = state.Individual;
+        var departingBase = baseCreature;
+        if (removed.Count != 0)
+        {
+            departingIndividual = RebaseIndividual(state.Individual, state.Individual.Projection);
+            departingIndividual = departingIndividual with { Advancement = departingIndividual.Advancement! with
+            {
+                Sources = departingIndividual.Advancement!.Sources.Where(s => !removed.Contains(s.OccurrenceId)).ToArray()
+            }};
+            var proposedBasis = CurrentBasis(catalog, state, departingIndividual);
+            if (proposedBasis is not { Status: "partial" })
+                return Fail("advancement-transition-required", "The departing individual's remaining foundation and sources must resolve.");
+            departingBase = proposedBasis;
+        }
         NativeCreatureEntitlementTransition? departure = null;
         if (replacing)
         {
-            departure = ReceiveEntitlements(state.Individual, baseCreature, null, r.DepartingLoss);
+            departure = ReceiveEntitlements(state.Individual, departingBase, null, r.DepartingLoss);
             if (departure.Status != "resolved")
                 return Fail(departure.Status, departure.Reason ?? "Departing entitlement change rejected.");
         }
@@ -1219,7 +1265,7 @@ public static class NativeCompanionLifecycleReceiving
         if (!HasState(individual, individualBefore))
             return Fail("unresolved-individual-state", "Replacement requires its own independently established individual state.");
         var after = Bind(relationship.State, individual, r.NextSelections);
-        var effective = operation == NativeCompanionLifecycleOperation.Release ? baseCreature :
+        var effective = operation == NativeCompanionLifecycleOperation.Release ? departingBase :
             after.Creatures?.GetValueOrDefault(individual.Projection.OccurrenceId);
         if (after.Status != (relationship.State.Maintained.Count == 0 ? "unbound" : "partial"))
             return Fail(after.Status, "Proposed effective roster projection unresolved.");
@@ -1304,7 +1350,8 @@ public static class NativeCompanionLifecycleReceiving
             new("character", state.Relationships.CharacterId, state.CharacterRevision, state.CharacterRevision),
             new("companion-relationship", state.Relationships.CharacterId, state.Relationships.Revision, relationship.State.Revision),
             new("creature-state", r.Individual.OccurrenceId, state.Individual.StateRevision,
-                (replacing ? departure?.Resources : entitlementResources) is not null ? state.Individual.StateRevision + 1 : state.Individual.StateRevision),
+                removed.Count != 0 || (replacing ? departure?.Resources : entitlementResources) is not null
+                    ? state.Individual.StateRevision + 1 : state.Individual.StateRevision),
             new("health", r.Individual.OccurrenceId, state.Individual.Health.Revision,
                 recovery?.State?.Revision ?? (replacing ? departure?.Health?.Revision : entitlementHealth?.Revision) ?? state.Individual.Health.Revision)
         };
@@ -1328,7 +1375,9 @@ public static class NativeCompanionLifecycleReceiving
             }
         }
         var changedAdvancements = new List<NativeCompanionIndividualEvidence>();
-        if ((replacing ? departure?.Resources : entitlementResources) is not null &&
+        if (removed.Count != 0)
+            changedAdvancements.Add(departingIndividual);
+        else if ((replacing ? departure?.Resources : entitlementResources) is not null &&
             state.Individual.Advancement is not null)
             changedAdvancements.Add(RebaseIndividual(state.Individual, state.Individual.Projection));
         if (state.Replacement is { Advancement: not null } advancedSuccessor && entitlementResources is not null)
@@ -1339,7 +1388,7 @@ public static class NativeCompanionLifecycleReceiving
             Array.AsReadOnly(receipts), revisions.AsReadOnly(), EntitlementHealth: entitlementHealth,
             EntitlementResources: entitlementResources,
             DepartingEntitlements: departure is { } departed && (departed.Health is not null || departed.Resources is not null)
-                ? new(baseCreature, departed.Health, departed.Resources) : null, ComposedRecovery: composed,
+                ? new(departingBase, departed.Health, departed.Resources) : null, ComposedRecovery: composed,
             NextAdvancements: ChangedAdvancements(changedAdvancements.ToArray()));
         return authority.CanReceiveAtomically(catalog, state, r, candidate) ? candidate :
             Fail("owner-transaction-unavailable", "Lifecycle, procedure costs and all applicable owners must receive atomically.");
