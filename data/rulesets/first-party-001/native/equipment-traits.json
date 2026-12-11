@@ -49,6 +49,10 @@
     "name": "Push",
     "kind": "trait",
     "traitCategory": "equipment-mastery",
+    "spatialEffect": {
+      "kind": "push",
+      "feet": 5
+    },
     "description": "After damaging hit, reuse ordinary displacement contest and size restrictions to move target up to 5 ft away.",
     "status": "approved-design; execution-pending"
   },
@@ -57,6 +61,10 @@
     "name": "Shockwave",
     "kind": "trait",
     "traitCategory": "equipment-mastery",
+    "spatialEffect": {
+      "kind": "push",
+      "feet": 10
+    },
     "description": "Action. Physical weapon sweep/displacement, not magical area damage; up to three distinct reachable creatures, ordinary displacement contest per verified contact, up to 10 ft away on success, no weapon damage.",
     "status": "approved-design; execution-pending"
   },
@@ -102,6 +110,10 @@
     "name": "Long Tether",
     "kind": "trait",
     "traitCategory": "equipment-mastery",
+    "spatialEffect": {
+      "kind": "reach-extension",
+      "feet": 5
+    },
     "description": "Extend one selected eligible melee attack or weapon-mediated maneuver's reach by 5 ft, declared before resolving eligibility. The maneuver must be independently authorized and performed using this weapon. For a multi-constituent technique extend only one selected attack or contact, not the whole technique. No extension to unarmed maneuvers, established holds, persistent threatening reach, or movement Reaction triggers.",
     "status": "approved-design; execution-pending"
   },
@@ -347,6 +359,10 @@
     "name": "Pull",
     "kind": "trait",
     "traitCategory": "equipment-mastery",
+    "spatialEffect": {
+      "kind": "pull",
+      "feet": 5
+    },
     "description": "Qualifying flexible weapon damaging hit, reuse displacement contest and size restrictions, pull target up to 5 ft toward wielder.",
     "status": "approved-design; execution-pending"
   },
@@ -394,6 +410,10 @@
     "name": "Battery Strike",
     "kind": "trait",
     "traitCategory": "equipment-mastery",
+    "spatialEffect": {
+      "kind": "push",
+      "feet": 5
+    },
     "description": "Replace one attack and spend Bonus Action. Two attacks against same eligible target; if both hit, second also permits ordinary Push contest for up to 5 ft away.",
     "status": "approved-design; execution-pending"
   },
@@ -410,6 +430,10 @@
     "name": "Redirect Strike",
     "kind": "trait",
     "traitCategory": "equipment-mastery",
+    "spatialEffect": {
+      "kind": "reposition",
+      "feet": 5
+    },
     "description": "When own Block reduces eligible melee weapon damage to zero, use ordinary Reposition contest to move the attacker up to 5 ft if within applicable reach; no additional damage or paid attack.",
     "status": "approved-design; execution-pending"
   },
@@ -426,6 +450,10 @@
     "name": "Shield Slam",
     "kind": "trait",
     "traitCategory": "equipment-mastery",
+    "spatialEffect": {
+      "kind": "push-and-prone",
+      "feet": 5
+    },
     "description": "Replace one attack. Eligible shield attack; damaging hit permits ordinary displacement contest, up to 5 ft away and Prone on success. Depends on approved shield attack profile.",
     "status": "approved-design; execution-pending"
   },

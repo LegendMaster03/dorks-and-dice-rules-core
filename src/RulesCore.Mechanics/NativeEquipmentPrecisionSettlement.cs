@@ -256,7 +256,7 @@ public sealed partial class NativeEquipmentQualifications
                 (deadeye ? grant.InitialCriticalThreshold is not (>= 2 and <= 20) ||
                     grant.Magnitude != NativeTraitAttackEffects.CriticalThreshold(catalog, DeadeyeTrait,
                         grant.InitialCriticalThreshold.Value) :
-                    grant.InitialCriticalThreshold is not null || grant.Magnitude != 5))
+                    grant.InitialCriticalThreshold is not null || grant.Magnitude != NativeTraitSpatialEffects.ReachExtension(catalog)))
                 return Fail("invalid-input", "Precision grant must match its exact committed use, source, target and procedure.");
         }
         if (!authority.Authorizes(catalog, actor, events, projection, item, r))
@@ -277,7 +277,9 @@ public sealed partial class NativeEquipmentQualifications
         {
             if (profile.Delivery != "melee" || reach is not decimal normalReach)
                 return Fail("invalid-input", "Long Tether extends only a selected melee source.");
-            try { reach = checked(normalReach + 5); }
+            if (NativeTraitSpatialEffects.ReachExtension(catalog) is not int extension)
+                return Fail("mastery-effect-unresolved", "Current canonical reach extension required.");
+            try { reach = checked(normalReach + extension); }
             catch (OverflowException) { return Fail("invalid-input", "Extended reach exceeds numeric limits."); }
         }
         if (profile.Delivery == "melee")

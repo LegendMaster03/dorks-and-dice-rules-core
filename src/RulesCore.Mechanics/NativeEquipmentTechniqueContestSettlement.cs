@@ -63,7 +63,8 @@ public sealed partial class NativeEquipmentQualifications
             child.Step.Kind == NativeEquipmentTechniqueStepKind.TripContest;
         bool push = child.TraitId == "trait.equipment.shockwave" &&
             child.Step.Kind == NativeEquipmentTechniqueStepKind.DisplacementContest &&
-            child.Step.MaximumDisplacementFeet == 10;
+            NativeTraitSpatialEffects.Feet(catalog, child.TraitId, "push") is int pushFeet &&
+            child.Step.MaximumDisplacementFeet == pushFeet;
         bool wrap = child.TraitId == "trait.equipment.wrap" &&
             child.Step.Kind == NativeEquipmentTechniqueStepKind.WeaponGrappleContest;
         if ((!trip && !push && !wrap) || profile.Delivery != "melee" || profile.Ammunition is not null)

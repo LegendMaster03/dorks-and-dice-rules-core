@@ -171,8 +171,9 @@ public sealed partial class NativeEquipmentQualifications
                 context.MeleeWeaponAttack && context.PhysicalWeaponAttack &&
                 context.OwnBlockReducedMeleeDamageToZeroVerified &&
                 context.AttackerWithinRepositionReachVerified:
-                return Stage(NativeEquipmentDefenseEffect.RepositionContest, context.AttackerId, 5,
-                    activated: true);
+                return NativeTraitSpatialEffects.Feet(catalog, traitId, "reposition") is int reposition
+                    ? Stage(NativeEquipmentDefenseEffect.RepositionContest, context.AttackerId, reposition, activated: true)
+                    : Fail("mastery-effect-unresolved");
             default:
                 return Fail("mastery-defense-trigger-inapplicable");
         }

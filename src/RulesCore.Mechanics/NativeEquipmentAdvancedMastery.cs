@@ -112,7 +112,7 @@ public sealed partial class NativeEquipmentQualifications
             return Fail("mastery-trait-unavailable");
         bool withinReach = profile.ReachFeet is decimal reach &&
             context.Targets.Select((t, i) => t.DistanceFeet <= reach ||
-                (context.LongTetherStepIndex == i && t.DistanceFeet - reach <= 5)).All(x => x);
+                (context.LongTetherStepIndex == i && NativeTraitSpatialEffects.WithinExtendedReach(catalog, reach, t.DistanceFeet))).All(x => x);
         bool withinNormal = profile.NormalRangeFeet is decimal normal &&
             context.Targets.All(t => t.DistanceFeet <= normal);
         bool withinRange = melee ? withinReach : profile.MaximumRangeFeet is decimal maximum &&
@@ -168,7 +168,8 @@ public sealed partial class NativeEquipmentQualifications
             case "shockwave" when melee && withinReach && distinct:
                 activity = "action";
                 kind = NativeEquipmentTechniqueStepKind.DisplacementContest;
-                displacement = 10;
+                displacement = NativeTraitSpatialEffects.Feet(catalog, traitId, "push");
+                if (displacement is null) return Fail("mastery-effect-unresolved");
                 break;
             case "sweeping-trip" when melee && withinReach && distinct:
                 activity = "action";
@@ -230,7 +231,8 @@ public sealed partial class NativeEquipmentQualifications
     // activation or rider entitlement. The host preserves the original
     // plan and pays all costs before any constituent attack.
     internal static NativeEquipmentTechniqueOutcomeCandidate StageTechniqueOutcome(
-        NativeEquipmentTechniqueCandidate plan, NativeEquipmentTechniqueOutcomeContext context)
+        NativeEquipmentTechniqueCandidate plan, NativeEquipmentTechniqueOutcomeContext context,
+        NativeCatalogSnapshot? effectCatalog = null)
     {
         ArgumentNullException.ThrowIfNull(plan);
         ArgumentNullException.ThrowIfNull(context);
@@ -273,6 +275,13 @@ public sealed partial class NativeEquipmentQualifications
             _ => (NativeEquipmentTechniqueOutcomeEffect?)null
         };
         if (effect is null) return Fail("mastery-technique-outcome-inapplicable");
+        int? displacement = null;
+        if (effect is NativeEquipmentTechniqueOutcomeEffect.PushContest or NativeEquipmentTechniqueOutcomeEffect.PushAndProneContest)
+        {
+            displacement = NativeTraitSpatialEffects.Feet(effectCatalog, activation.TraitId,
+                effect == NativeEquipmentTechniqueOutcomeEffect.PushContest ? "push" : "push-and-prone");
+            if (displacement is null) return Fail("mastery-effect-unresolved");
+        }
         var use = new NativeEquipmentMasteryUse(context.OperationId, context.ActorId,
             context.TurnRefreshId, activation.TraitId, context.EventId, activation.HoldingId,
             activation.HoldingRevision, context.AttackEventId, ProfileId: source.ProfileId,
@@ -280,8 +289,7 @@ public sealed partial class NativeEquipmentQualifications
         var usage = NativeEquipmentMasteryUsage.Check(use, context.CommittedUses);
         if (usage != "available") return Fail(usage);
         return new("staged", use, effect, context.TargetId,
-            effect is NativeEquipmentTechniqueOutcomeEffect.PushContest or
-                NativeEquipmentTechniqueOutcomeEffect.PushAndProneContest ? 5 : null,
+            displacement,
             effect is NativeEquipmentTechniqueOutcomeEffect.HalfSpeed or
                 NativeEquipmentTechniqueOutcomeEffect.PreventReactions or
                 NativeEquipmentTechniqueOutcomeEffect.NextAttackDisadvantageUntilVoluntaryDeparture

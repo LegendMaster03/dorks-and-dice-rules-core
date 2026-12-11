@@ -1093,7 +1093,7 @@ public sealed class NativeEquipmentProfileTests
             { EventId = "another", OperationId = Guid.NewGuid(), CommittedUses = [battery.Use!] }).Status);
         var outcome = new NativeEquipmentTechniqueOutcomeContext("actor", "turn", Guid.NewGuid(),
             "outcome", "second-attack", "a", 1, true, true, true, true, [battery.Use!]);
-        var push = NativeEquipmentQualifications.StageTechniqueOutcome(battery, outcome);
+        var push = NativeEquipmentQualifications.StageTechniqueOutcome(battery, outcome, CanonicalEquipmentCatalog());
         Assert.Equal(NativeEquipmentTechniqueOutcomeEffect.PushContest, push.Effect);
         Assert.Equal(5, push.Magnitude);
         Assert.Equal(battery.Use!.OperationId, push.Use!.ParentActivationOperationId);
@@ -1104,13 +1104,13 @@ public sealed class NativeEquipmentProfileTests
         Assert.Equal("mastery-technique-step-already-used",
             NativeEquipmentQualifications.StageTechniqueOutcome(battery, outcome with
             { OperationId = Guid.NewGuid(), EventId = "different-effect", AttackEventId = "different-child",
-                CommittedUses = [battery.Use!, push.Use!] }).Status);
+                CommittedUses = [battery.Use!, push.Use!] }, CanonicalEquipmentCatalog()).Status);
         Assert.Equal("mastery-technique-outcome-inapplicable",
             NativeEquipmentQualifications.StageTechniqueOutcome(battery, outcome with
-            { FirstBatteryHitVerified = false }).Status);
+            { FirstBatteryHitVerified = false }, CanonicalEquipmentCatalog()).Status);
         Assert.Equal("unverified-technique-outcome",
             NativeEquipmentQualifications.StageTechniqueOutcome(battery, outcome with
-            { TargetId = "b" }).Status);
+            { TargetId = "b" }, CanonicalEquipmentCatalog()).Status);
         var flurry = Stage("flurry", ctx with { Targets = [a, b, c] });
         Assert.Equal(3, flurry.Steps!.Count);
         Assert.False(flurry.Steps[0].OmitPositiveAbilityDamage);
@@ -2122,7 +2122,7 @@ public sealed class NativeEquipmentProfileTests
         var slam = Stage("shield-slam");
         Assert.Equal(NativeEquipmentTechniqueOutcomeEffect.PushAndProneContest,
             NativeEquipmentQualifications.StageTechniqueOutcome(slam, outcome with
-                { CommittedUses = [slam.Use!] }).Effect);
+                { CommittedUses = [slam.Use!] }, CanonicalEquipmentCatalog()).Effect);
     }
 
     [Fact]
@@ -2196,7 +2196,7 @@ public sealed class NativeEquipmentProfileTests
             [
               {"id":"trait.equipment.speed-loader","name":"Speed Loader","kind":"trait"},
               {"id":"trait.equipment.parry","name":"Parry","kind":"trait","traitCategory":"equipment-property","defenseEffect":{"kind":"reaction-armor-class","amount":2}},
-              {"id":"trait.equipment.pull","name":"pull","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.pull","name":"pull","kind":"trait","traitCategory":"equipment-mastery","spatialEffect":{"kind":"pull","feet":5}},
               {"id":"trait.equipment.topple","name":"topple","kind":"trait","traitCategory":"equipment-mastery"},
               {"id":"trait.equipment.disarming-strike","name":"disarming-strike","kind":"trait","traitCategory":"equipment-mastery"},
               {"id":"trait.equipment.concussive-blow","name":"concussive-blow","kind":"trait","traitCategory":"equipment-mastery","rollModeEffect":{"mode":"disadvantage","window":"ability-check","restriction":"physical-ability","consumption":"next-matching-roll"}},
@@ -2211,7 +2211,7 @@ public sealed class NativeEquipmentProfileTests
               {"id":"trait.equipment.close-quarters-combat","name":"close-quarters-combat","kind":"trait","traitCategory":"equipment-mastery"},
               {"id":"trait.equipment.flexible-weaponry","name":"flexible-weaponry","kind":"trait","traitCategory":"equipment-mastery"},
               {"id":"item.mixed","name":"Mixed","kind":"item","equipmentTypeId":"equipment.weapon.mixed"},
-              {"id":"trait.equipment.battery-strike","name":"battery-strike","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.battery-strike","name":"battery-strike","kind":"trait","traitCategory":"equipment-mastery","spatialEffect":{"kind":"push","feet":5}},
               {"id":"trait.equipment.flurry","name":"flurry","kind":"trait","traitCategory":"equipment-mastery"},
               {"id":"trait.equipment.hamstring","name":"hamstring","kind":"trait","traitCategory":"equipment-mastery","speedEffect":{"operation":"multiply","value":0.5,"stacking":"once-same-trait"}},
               {"id":"trait.equipment.reeling-blow","name":"reeling-blow","kind":"trait","traitCategory":"equipment-mastery","activityRestriction":{"kind":"reaction"}},
@@ -2219,13 +2219,13 @@ public sealed class NativeEquipmentProfileTests
               {"id":"trait.equipment.cleave","name":"cleave","kind":"trait","traitCategory":"equipment-mastery"},
               {"id":"trait.equipment.heavy-cleave","name":"heavy-cleave","kind":"trait","traitCategory":"equipment-mastery"},
               {"id":"trait.equipment.whirling-strike","name":"whirling-strike","kind":"trait","traitCategory":"equipment-mastery"},
-              {"id":"trait.equipment.shockwave","name":"shockwave","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.shockwave","name":"shockwave","kind":"trait","traitCategory":"equipment-mastery","spatialEffect":{"kind":"push","feet":10}},
               {"id":"trait.equipment.sweeping-trip","name":"sweeping-trip","kind":"trait","traitCategory":"equipment-mastery"},
               {"id":"trait.equipment.hail-of-ammunition","name":"hail-of-ammunition","kind":"trait","traitCategory":"equipment-mastery"},
               {"id":"trait.equipment.piercing-shot","name":"piercing-shot","kind":"trait","traitCategory":"equipment-mastery"},
               {"id":"trait.equipment.concentrated-shot","name":"concentrated-shot","kind":"trait","traitCategory":"equipment-mastery"},
               {"id":"trait.equipment.suppressive-shot","name":"suppressive-shot","kind":"trait","traitCategory":"equipment-mastery"},
-              {"id":"trait.equipment.shield-slam","name":"shield-slam","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.shield-slam","name":"shield-slam","kind":"trait","traitCategory":"equipment-mastery","spatialEffect":{"kind":"push-and-prone","feet":5}},
               {"id":"trait.equipment.wrap","name":"wrap","kind":"trait","traitCategory":"equipment-mastery"},
               {"id":"trait.equipment.quick-parry","name":"quick-parry","kind":"trait","traitCategory":"equipment-mastery","defenseEffect":{"kind":"reaction-armor-class","amount":4}},
               {"id":"trait.equipment.nimble-duelist","name":"nimble-duelist","kind":"trait","traitCategory":"equipment-mastery","defenseEffect":{"kind":"dodge-armor-class","amount":1}},
@@ -2233,7 +2233,7 @@ public sealed class NativeEquipmentProfileTests
               {"id":"trait.equipment.bulwark","name":"bulwark","kind":"trait","traitCategory":"equipment-mastery","defenseEffect":{"kind":"block-die-replacement","sides":10}},
               {"id":"trait.equipment.interception","name":"interception","kind":"trait","traitCategory":"equipment-mastery"},
               {"id":"trait.equipment.shield-wall","name":"shield-wall","kind":"trait","traitCategory":"equipment-mastery","defenseEffect":{"kind":"shield-armor-class","amount":1}},
-              {"id":"trait.equipment.redirect-strike","name":"redirect-strike","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.redirect-strike","name":"redirect-strike","kind":"trait","traitCategory":"equipment-mastery","spatialEffect":{"kind":"reposition","feet":5}},
               {"id":"item.test-shield","name":"Test Shield","kind":"item","equipmentTypeId":"equipment.shield.test"},
               {"id":"feature.shield-training","name":"Shield Training","kind":"feature","equipmentTrainingGrants":{"fixed":[{"id":"all","targetId":"equipment.group.shield.all","minimumLevel":2}]}},
               {"id":"feature.shield-proficiency","name":"Shield Proficiency","kind":"feature","equipmentTrainingGrants":{"fixed":[{"id":"all","targetId":"equipment.group.shield.all","minimumLevel":1}]}},
@@ -2244,9 +2244,9 @@ public sealed class NativeEquipmentProfileTests
               {"id":"trait.equipment.graze","name":"graze","kind":"trait","traitCategory":"equipment-mastery","attackEffect":{"kind":"ordinary-miss-damage","basis":"positive-governing-ability-modifier"}},
               {"id":"trait.equipment.weak-spot","name":"weak-spot","kind":"trait","traitCategory":"equipment-mastery","attackEffect":{"kind":"flat-reduction-bypass","maximum":3}},
               {"id":"trait.equipment.deadeye","name":"deadeye","kind":"trait","traitCategory":"equipment-mastery","attackEffect":{"kind":"critical-threshold","minimumFace":19}},
-              {"id":"trait.equipment.long-tether","name":"long-tether","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.long-tether","name":"long-tether","kind":"trait","traitCategory":"equipment-mastery","spatialEffect":{"kind":"reach-extension","feet":5}},
               {"id":"trait.equipment.focused-strike","name":"focused-strike","kind":"trait","traitCategory":"equipment-mastery","rollModeEffect":{"mode":"advantage","window":"attack","restriction":"source-occurrence","consumption":"next-matching-roll"}},
-              {"id":"trait.equipment.push","name":"push","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.push","name":"push","kind":"trait","traitCategory":"equipment-mastery","spatialEffect":{"kind":"push","feet":5}},
               {"id":"trait.equipment.vicious-strike","name":"vicious-strike","kind":"trait","traitCategory":"equipment-mastery","attackEffect":{"kind":"supplemental-critical-die","count":1,"basis":"base-die-size","escalation":"none"}},
               {"id":"trait.equipment.finesse","name":"Finesse","kind":"trait"},
               {"id":"feature.conditional","name":"Conditional Training","kind":"feature","equipmentTrainingGrants":{"fixed":[{"id":"scope","targetId":"equipment.group.weapon.martial-finesse-or-light","minimumLevel":1}]}},
@@ -5150,6 +5150,23 @@ public sealed class NativeEquipmentProfileTests
         Assert.False(sourceComponent.Matches(NativeTraitRollWindow.Attack, null, "other", "different", null, "fixture-source"));
         Assert.False(sourceComponent.Matches(NativeTraitRollWindow.SavingThrow, "strength", null, "fixture-source", null, "fixture-source"));
         Assert.False(NativeTraitRollMode.TryRead(catalog, "trait.equipment.cleave", out _));
+    }
+
+    [Fact]
+    public void CanonicalSpatialComponentsPreserveReviewedMechanics()
+    {
+        var catalog = CanonicalEquipmentCatalog();
+        Assert.Equal(5, NativeTraitSpatialEffects.ReachExtension(catalog));
+        Assert.True(NativeTraitSpatialEffects.WithinExtendedReach(catalog, 10, 15));
+        Assert.False(NativeTraitSpatialEffects.WithinExtendedReach(catalog, 10, 16));
+        Assert.Equal(5, NativeTraitSpatialEffects.Feet(catalog, "trait.equipment.push", "push"));
+        Assert.Equal(5, NativeTraitSpatialEffects.Feet(catalog, "trait.equipment.pull", "pull"));
+        Assert.Equal(10, NativeTraitSpatialEffects.Feet(catalog, "trait.equipment.shockwave", "push"));
+        Assert.Equal(5, NativeTraitSpatialEffects.Feet(catalog, "trait.equipment.battery-strike", "push"));
+        Assert.Equal(5, NativeTraitSpatialEffects.Feet(catalog, "trait.equipment.shield-slam", "push-and-prone"));
+        Assert.Equal(5, NativeTraitSpatialEffects.Feet(catalog, "trait.equipment.redirect-strike", "reposition"));
+        Assert.Null(NativeTraitSpatialEffects.Feet(catalog, "trait.equipment.pull", "push"));
+        Assert.Null(NativeTraitSpatialEffects.Feet(null, "trait.equipment.push", "push"));
     }
 
     [Fact]

@@ -91,7 +91,7 @@ public sealed partial class NativeEquipmentQualifications
         // reject an otherwise verified attack merely for using Long Tether.
         bool extendedReach = resolved.Status == "out-of-range" && profile.Delivery == "melee" &&
             profile.ReachFeet is decimal reach && request.DistanceFeet is decimal distance &&
-            distance > reach && distance - reach <= 5 &&
+            distance > reach && NativeTraitSpatialEffects.WithinExtendedReach(catalog, reach, distance) &&
             context.CommittedUses?.Any(x => x is not null && x.TraitId == "trait.equipment.long-tether" &&
                 x.ActorId == context.ActorId && x.OriginatingAttackId == context.OriginatingAttackId &&
                 x.OriginatingAttackId is not null && x.HoldingId == item.HoldingId &&
@@ -146,10 +146,14 @@ public sealed partial class NativeEquipmentQualifications
         switch (name)
         {
             case "push" when damaging && melee:
-                return Stage(NativeEquipmentMasteryEffect.PushContest, context.TargetId, 5);
+                return NativeTraitSpatialEffects.Feet(catalog, traitId, "push") is int pushFeet
+                    ? Stage(NativeEquipmentMasteryEffect.PushContest, context.TargetId, pushFeet)
+                    : Fail("mastery-effect-unresolved");
             case "pull" when damaging && melee &&
                 GroupCovers("equipment.group.weapon.flexible", request.EquipmentTypeId) == true:
-                return Stage(NativeEquipmentMasteryEffect.PullContest, context.TargetId, 5);
+                return NativeTraitSpatialEffects.Feet(catalog, traitId, "pull") is int pullFeet
+                    ? Stage(NativeEquipmentMasteryEffect.PullContest, context.TargetId, pullFeet)
+                    : Fail("mastery-effect-unresolved");
             case "topple" when damaging && melee:
                 return Stage(NativeEquipmentMasteryEffect.TripContest, context.TargetId);
             case "disarming-strike" when damaging && melee && ValidId(context.EligibleHeldTargetItemId):
@@ -191,8 +195,10 @@ public sealed partial class NativeEquipmentQualifications
             case "long-tether" when (context.Phase is NativeEquipmentMasteryPhase.BeforeAttackEligibility or
                 NativeEquipmentMasteryPhase.BeforeManeuverEligibility) && melee &&
                 (request.DistanceFeet is null || (profile.ReachFeet is decimal baseReach &&
-                    request.DistanceFeet.Value - baseReach <= 5)):
-                return Stage(NativeEquipmentMasteryEffect.ReachExtension, context.TargetId, 5);
+                    NativeTraitSpatialEffects.WithinExtendedReach(catalog, baseReach, request.DistanceFeet.Value))):
+                return NativeTraitSpatialEffects.ReachExtension(catalog) is int extension
+                    ? Stage(NativeEquipmentMasteryEffect.ReachExtension, context.TargetId, extension)
+                    : Fail("mastery-effect-unresolved");
             case "focused-strike" when context.Phase == NativeEquipmentMasteryPhase.BeforeFocusedAttack:
                 return Stage(NativeEquipmentMasteryEffect.FocusedAttackAdvantage, context.ActorId,
                     deadline: NativeEquipmentMasteryDeadline.WielderCurrentEnd, activity: "bonus-action");
