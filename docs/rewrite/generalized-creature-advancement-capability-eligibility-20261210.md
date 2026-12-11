@@ -1,9 +1,0 @@
-# Generalized creature advancement — typed capability eligibility
-
-Date: 2026-12-10. Phase 2 increment.
-
-The ordinary effective creature projection exposes typed capability facts separately from the gated capability state list. Native natural attack, movement and sense facts distinguish known possession from current availability. An unavailable possessed capability is not absent; unresolved native dependencies are not evidence of unavailability. Missing capabilities are known absent only within an explicitly authored complete typed category, not from parsed source subsets, inherited defaults or missing source prose. An explicit closed gate withholds output even if possession is unresolved. Opening a gate does not grant a capability.
-
-The shared companion eligibility vocabulary now accepts capabilityPredicates (kind, targetId, requirement possessed/absent/available/unavailable). The existing evaluator applies the same three-valued eligibility semantics. Legacy untyped capability/template sets remain unresolved unless supplied by their actual owners. The same predicate vocabulary is available at the explicit definition, established-foundation and effective-projection reference points on advancement definitions. Definition/foundation reads do not infer functional anatomy for execution. Invocation eligibility changes between base and recipient projection retain the existing fail-closed composition policy.
-
-Regression tests exercise a closed but possessed attack, open/available attack, known absent fly mode, unknown execution with no verified anatomy, and unknown talon possession coverage in the unconverted native Owl. No active content edits or new execution authority. Damage mitigation, attack riders, passive regeneration and magical capability adapters remain unresolved: their actual native event owners must consume effective characteristic evidence rather than substitute this read projection for authorization.

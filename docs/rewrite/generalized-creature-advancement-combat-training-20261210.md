@@ -1,9 +1,0 @@
-# Generalized creature advancement — defense, saves and intrinsic training
-
-Date: 2026-12-10. Phase 2 increment. Prior establishment/incoming lifecycle CI runs 48670603307 and 48670956506 passed.
-
-An authored governed foundation can replace the complete typed defense contribution map, base Fortitude/Reflex/Will save map and ability-save proficiency set. Omission preserves the ordinary basis; an explicit empty map/set establishes empty coverage for that field only (missing base save values remain unresolved). No total AC or source prose is converted to a typed defense contribution. Different complete replacements from peer sources are unresolved; equal maps/sets compose once. Dexterity and condition-aware AC, shared save arithmetic, and independent equipment/permanent contribution rules remain authoritative.
-
-Advancement rows may supply derived ability scores, typed defense contributions and intrinsic Skill proficiencies/fixed modifiers/Competency ranks. Training contributions are projected as the existing typed earned grant records, with stable individual/definition/target keys, and compose through the ordinary training resolver, not a new progression formula or independent training ledger. Duplicate and overlapping fixed modifiers retain existing resolution behavior. Each selected row remains a complete current contribution; ranks are not awarded again at each read. Unknown innate training coverage is not fabricated. These are intrinsic entitlements, not materialized permanent learning or elective selection.
-
-New synthetic tests cover stage-dependent AC, base/ability saves, skill and competency progression, retained ordinary HD, conflicting peer foundation maps and overlap with ordinary defense contributions. No active class or Bestiary edits. Creature type/size transformations, resistance/immunity, regeneration, spell/activity capabilities and elective receipt acquisition still require their actual native owner contracts.
