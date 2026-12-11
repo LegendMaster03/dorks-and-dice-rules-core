@@ -157,9 +157,10 @@ public sealed class NativeCatalogTests
     public void NormalizedOriginTraitsPreserveCatalogProjectionAndCanonicalIdentity()
     {
         var catalog = NativeCatalogLoader.Load(RepositoryLocation());
-        Assert.True(catalog.CountByCategory("origin-trait") > 0);
+        Assert.Equal(0, catalog.CountByCategory("origin-trait"));
+        Assert.True(catalog.CountByCategory("trait") > 0);
         Assert.True(catalog.TryGetById("trait.low-light-vision", out var shared));
-        Assert.Equal("origin-trait", shared!.Category);
+        Assert.Equal("trait", shared!.Category);
         foreach (var sourceId in new[] { "species.dragonborn", "species.elf",
             "species.gnome", "species.orc" })
         {
@@ -228,9 +229,9 @@ public sealed class NativeCatalogTests
     {
         using var fixture = new Fixture();
         fixture.Native("other/trait.json",
-            """{"id":"trait.moved","name":"Moved","kind":"origin-trait","originFamily":"biological","trait":{"id":"moved"}}""");
+            """{"id":"trait.moved","name":"Moved","kind":"trait","originFamily":"biological","trait":{"id":"moved"}}""");
         fixture.Native("origination/biological/genes/unclassified.json",
-            """{"id":"trait.unclassified","name":"Unclassified","kind":"origin-trait","trait":{"id":"unclassified"}}""");
+            """{"id":"trait.unclassified","name":"Unclassified","kind":"trait","trait":{"id":"unclassified"}}""");
         var catalog = fixture.Load();
         Assert.True(catalog.TryGetById("trait.moved", out var moved));
         Assert.Equal("biological", NativeTraitDefinitionCatalog.OriginFamily(moved));
@@ -239,8 +240,9 @@ public sealed class NativeCatalogTests
     }
 
     [Theory]
-    [InlineData("trait", "biological")]
-    [InlineData("origin-trait", "equipment")]
+    [InlineData("rule", "biological")]
+    [InlineData("trait", "equipment")]
+    [InlineData("origin-trait", "biological")]
     public void InvalidOriginFamilyDeclarationsFailCatalogLoad(string kind, string family)
     {
         using var fixture = new Fixture();
@@ -264,7 +266,7 @@ public sealed class NativeCatalogTests
 
         using var geneAsDirectGrant = new Fixture();
         geneAsDirectGrant.Native("origination/biological/genes/trait.gene.json",
-            """{"id":"trait.gene","name":"Gene","kind":"origin-trait","trait":{"id":"gene"}}""");
+            """{"id":"trait.gene","name":"Gene","kind":"trait","originFamily":"biological","trait":{"id":"gene"}}""");
         geneAsDirectGrant.Native("trait.json",
             """{"id":"trait.equipment","name":"Equipment","kind":"trait","traitGrants":[{"traitId":"trait.gene"}]}""");
         Assert.Equal("invalid_trait_reference", Failure(geneAsDirectGrant).ReasonCode);
@@ -275,16 +277,16 @@ public sealed class NativeCatalogTests
     {
         using var blank = new Fixture();
         blank.Native("traits/blank.json",
-            """{"id":"trait.blank","name":"Blank","kind":"origin-trait","trait":{"id":" "}}""");
+            """{"id":"trait.blank","name":"Blank","kind":"trait","originFamily":"biological","trait":{"id":" "}}""");
         blank.Native("species.json",
             """{"id":"species.example","name":"Example","kind":"species","traits":[{"traitId":"trait.blank"}]}""");
         Assert.Equal("invalid_origin_trait_reference", Failure(blank).ReasonCode);
 
         using var duplicates = new Fixture();
         duplicates.Native("traits/one.json",
-            """{"id":"trait.one","name":"One","kind":"origin-trait","trait":{"id":"repeated"}}""");
+            """{"id":"trait.one","name":"One","kind":"trait","originFamily":"biological","trait":{"id":"repeated"}}""");
         duplicates.Native("traits/two.json",
-            """{"id":"trait.two","name":"Two","kind":"origin-trait","trait":{"id":"repeated"}}""");
+            """{"id":"trait.two","name":"Two","kind":"trait","originFamily":"biological","trait":{"id":"repeated"}}""");
         duplicates.Native("species.json",
             """{"id":"species.example","name":"Example","kind":"species","traits":[{"traitId":"trait.one"},{"traitId":"trait.two"}]}""");
         // Canonical IDs are distinct, but legacy source-qualified IDs would

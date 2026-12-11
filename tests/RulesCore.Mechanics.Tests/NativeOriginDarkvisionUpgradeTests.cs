@@ -78,7 +78,8 @@ public sealed class NativeOriginDarkvisionUpgradeTests
                 definitions.Add(new JsonObject
                 {
                     ["id"] = "trait.cavernous-sight",
-                    ["kind"] = "origin-trait",
+                    ["kind"] = "trait",
+                    ["originFamily"] = "biological",
                     ["name"] = "Cavernous Sight",
                     ["trait"] = trait.DeepClone()
                 });

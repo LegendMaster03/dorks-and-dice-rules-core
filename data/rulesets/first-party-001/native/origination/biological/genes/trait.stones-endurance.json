@@ -1,7 +1,7 @@
 {
   "id": "trait.stones-endurance",
   "name": "Stone's Endurance",
-  "kind": "origin-trait",
+  "kind": "trait",
   "originFamily": "biological",
   "trait": {
     "id": "stones-endurance",

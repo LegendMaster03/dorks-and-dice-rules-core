@@ -17,7 +17,7 @@ def _definitions(native_root):
         records = json.loads(path.read_text(encoding="utf-8"))
         for record in records if isinstance(records, list) else [records]:
             identity = record.get("id")
-            if record.get("kind") != "origin-trait" or not isinstance(identity, str):
+            if (record.get("kind") != "trait" or record.get("originFamily") != "biological") or not isinstance(identity, str):
                 raise ValueError(f"Invalid inherent trait definition: {path}")
             if identity in entries:
                 raise ValueError(f"Duplicate inherent trait definition: {identity}")

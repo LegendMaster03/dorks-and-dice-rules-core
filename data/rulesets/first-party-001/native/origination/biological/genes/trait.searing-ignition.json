@@ -1,7 +1,7 @@
 {
   "id": "trait.searing-ignition",
   "name": "Searing Ignition",
-  "kind": "origin-trait",
+  "kind": "trait",
   "originFamily": "biological",
   "trait": {
     "id": "searing-ignition",

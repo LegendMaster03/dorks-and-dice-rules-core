@@ -1,7 +1,7 @@
 {
   "id": "trait.larger-creature-passage",
   "name": "Larger-Creature Passage",
-  "kind": "origin-trait",
+  "kind": "trait",
   "originFamily": "biological",
   "trait": {
     "id": "larger-creature-passage",

@@ -76,7 +76,7 @@ public sealed class NativeConstructComponentExpansionTests
         var id = Assert.Single(refs.EnumerateArray()).GetString();
         Assert.Equal("trait.construct." + traitName + "-movement", id);
         Assert.True(catalog.TryGetById(id!, out var canonical));
-        Assert.Equal("origin-trait", canonical!.Category);
+        Assert.Equal("trait", canonical!.Category);
         var effect = canonical.Definition.GetProperty("trait");
         Assert.Equal(mode, effect.GetProperty("movementMode").GetString());
         Assert.True(effect.GetProperty("requiresOperationalComponent").GetBoolean());

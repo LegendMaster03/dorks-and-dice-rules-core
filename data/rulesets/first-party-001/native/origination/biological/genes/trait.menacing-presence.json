@@ -1,7 +1,7 @@
 {
   "id": "trait.menacing-presence",
   "name": "Menacing Presence",
-  "kind": "origin-trait",
+  "kind": "trait",
   "originFamily": "biological",
   "trait": {
     "id": "menacing-presence",

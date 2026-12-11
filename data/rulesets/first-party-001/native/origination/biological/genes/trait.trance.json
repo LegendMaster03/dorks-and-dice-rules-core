@@ -1,7 +1,7 @@
 {
   "id": "trait.trance",
   "name": "Trance",
-  "kind": "origin-trait",
+  "kind": "trait",
   "originFamily": "biological",
   "trait": {
     "id": "trance",

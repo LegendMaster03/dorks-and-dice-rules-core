@@ -1,7 +1,7 @@
 {
   "id": "trait.fires-burn",
   "name": "Fire's Burn",
-  "kind": "origin-trait",
+  "kind": "trait",
   "originFamily": "biological",
   "trait": {
     "id": "fires-burn",

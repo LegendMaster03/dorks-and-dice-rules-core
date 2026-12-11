@@ -1,7 +1,7 @@
 {
   "id": "trait.stonebound-tremorsense",
   "name": "Stonebound Tremorsense",
-  "kind": "origin-trait",
+  "kind": "trait",
   "originFamily": "biological",
   "trait": {
     "id": "stonebound-tremorsense",

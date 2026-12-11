@@ -45,7 +45,7 @@ class NativeOriginTraitNormalizationTests(unittest.TestCase):
                     definition_id = occurrence["traitId"]
                     self.assertIn(definition_id, self.definitions)
                     definition = self.definitions[definition_id]
-                    self.assertEqual("origin-trait", definition["kind"])
+                    self.assertEqual("trait", definition["kind"])
                     self.assertEqual("biological", definition["originFamily"])
                     self.assertTrue(definition["name"])
                     self.assertEqual(definition_id, definition["id"])
@@ -124,7 +124,7 @@ class NativeOriginTraitNormalizationTests(unittest.TestCase):
             def write_trait(local_id):
                 trait_path.write_text(json.dumps({
                     "id": "trait.example", "name": "Example",
-                    "kind": "origin-trait", "trait": {"id": local_id},
+                    "kind": "trait", "originFamily": "biological", "trait": {"id": local_id},
                 }), encoding="utf-8")
 
             write_trait("before")

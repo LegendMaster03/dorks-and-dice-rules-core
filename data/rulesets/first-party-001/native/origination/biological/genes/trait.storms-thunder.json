@@ -1,7 +1,7 @@
 {
   "id": "trait.storms-thunder",
   "name": "Storm's Thunder",
-  "kind": "origin-trait",
+  "kind": "trait",
   "originFamily": "biological",
   "trait": {
     "id": "storms-thunder",

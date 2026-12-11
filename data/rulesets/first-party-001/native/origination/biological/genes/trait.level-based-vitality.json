@@ -1,7 +1,7 @@
 {
   "id": "trait.level-based-vitality",
   "name": "Level-Based Vitality",
-  "kind": "origin-trait",
+  "kind": "trait",
   "originFamily": "biological",
   "trait": {
     "id": "level-based-vitality",

@@ -446,7 +446,7 @@ def load_native(native: Path) -> dict:
             identifier = definition["id"]
             if identifier in traits:
                 raise ValueError(f"Duplicate trait ID: {identifier}")
-            if definition.get("kind") != "origin-trait":
+            if (definition.get("kind") != "trait" or definition.get("originFamily") != "biological"):
                 raise ValueError(f"Unexpected trait category: {identifier}")
             traits[identifier] = definition["trait"]
     conditions = json.loads((native / "conditions.json").read_text(encoding="utf-8"))

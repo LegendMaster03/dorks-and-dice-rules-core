@@ -47,7 +47,7 @@ def read_catalog(native_root=NATIVE):
     for path in sorted((Path(native_root) / "origination" / "biological" / "genes").rglob("*.json")):
         records = json.loads(path.read_text(encoding="utf-8"))
         for record in records if isinstance(records, list) else [records]:
-            if record.get("kind") != "origin-trait":
+            if (record.get("kind") != "trait" or record.get("originFamily") != "biological"):
                 raise OriginInventoryError(f"Invalid trait kind in {path}")
             identity = record.get("id")
             if not isinstance(identity, str) or identity in definitions:

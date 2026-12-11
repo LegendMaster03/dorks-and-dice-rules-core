@@ -1,7 +1,7 @@
 {
   "id": "trait.keen-hearing",
   "name": "Keen Hearing",
-  "kind": "origin-trait",
+  "kind": "trait",
   "originFamily": "biological",
   "trait": {
     "id": "keen-hearing",

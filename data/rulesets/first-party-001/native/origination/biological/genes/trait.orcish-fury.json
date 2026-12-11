@@ -1,7 +1,7 @@
 {
   "id": "trait.orcish-fury",
   "name": "Orcish Fury",
-  "kind": "origin-trait",
+  "kind": "trait",
   "originFamily": "biological",
   "trait": {
     "id": "orcish-fury",

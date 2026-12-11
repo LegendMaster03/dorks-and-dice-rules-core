@@ -1,7 +1,7 @@
 {
   "id": "trait.magical-sleep",
   "name": "Magical Sleep",
-  "kind": "origin-trait",
+  "kind": "trait",
   "originFamily": "biological",
   "trait": {
     "id": "magical-sleep",

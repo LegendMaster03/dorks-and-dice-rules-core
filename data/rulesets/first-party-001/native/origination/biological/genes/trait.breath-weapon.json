@@ -1,7 +1,7 @@
 {
   "id": "trait.breath-weapon",
   "name": "Breath Weapon",
-  "kind": "origin-trait",
+  "kind": "trait",
   "originFamily": "biological",
   "trait": {
     "id": "breath-weapon",

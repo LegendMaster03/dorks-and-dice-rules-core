@@ -4406,7 +4406,7 @@ public sealed class NativeMechanicsApiTests
         // Skill and Competency summaries are safe identities only, not raw
         // native definitions or private content. Empty result sets are valid.
         foreach (var category in new[] { "species", "ancestry", "skill", "competency", "monster", "item", "feat", "spell",
-            "origin-trait", "construct-component", "construct-power-source", "construct-material",
+            "trait", "construct-component", "construct-power-source", "construct-material",
             "construct-design", "construct-enhancement", "upbringing", "background" })
         {
             using var catalogSearch = await fixture.Client.SendAsync(fixture.Authenticated(

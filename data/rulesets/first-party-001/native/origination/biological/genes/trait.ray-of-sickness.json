@@ -1,7 +1,7 @@
 {
   "id": "trait.ray-of-sickness",
   "name": "Ray Of Sickness",
-  "kind": "origin-trait",
+  "kind": "trait",
   "originFamily": "biological",
   "trait": {
     "id": "ray-of-sickness",

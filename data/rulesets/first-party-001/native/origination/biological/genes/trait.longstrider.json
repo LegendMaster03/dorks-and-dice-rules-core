@@ -1,7 +1,7 @@
 {
   "id": "trait.longstrider",
   "name": "Longstrider",
-  "kind": "origin-trait",
+  "kind": "trait",
   "originFamily": "biological",
   "trait": {
     "id": "longstrider",

@@ -1,7 +1,7 @@
 {
   "id": "trait.fire-bolt",
   "name": "Fire Bolt",
-  "kind": "origin-trait",
+  "kind": "trait",
   "originFamily": "biological",
   "trait": {
     "id": "fire-bolt",

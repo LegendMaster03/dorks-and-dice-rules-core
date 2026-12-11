@@ -1,7 +1,7 @@
 {
   "id": "trait.soft-landing",
   "name": "Soft Landing",
-  "kind": "origin-trait",
+  "kind": "trait",
   "originFamily": "biological",
   "trait": {
     "id": "soft-landing",

@@ -1,7 +1,7 @@
 {
   "id": "trait.detect-magic",
   "name": "Detect Magic",
-  "kind": "origin-trait",
+  "kind": "trait",
   "originFamily": "biological",
   "trait": {
     "id": "detect-magic",

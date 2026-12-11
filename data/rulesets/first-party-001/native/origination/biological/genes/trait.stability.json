@@ -1,7 +1,7 @@
 {
   "id": "trait.stability",
   "name": "Stability",
-  "kind": "origin-trait",
+  "kind": "trait",
   "originFamily": "biological",
   "trait": {
     "id": "stability",

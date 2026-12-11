@@ -180,7 +180,7 @@ public static class NativeMechanicsEndpoints
                 category is not ("species" or "ancestry" or "class" or "subclass" or "patron" or "pact" or
                     "invocation" or "condition" or "leveled-condition" or
                     "skill" or "competency" or "monster" or "item" or
-                    "feat" or "spell" or "origin-trait" or "construct-component" or
+                    "feat" or "spell" or "trait" or "construct-component" or
                     "construct-power-source" or "construct-material" or
                     "construct-design" or "construct-enhancement" or
                     "upbringing" or "background") ||

@@ -1,7 +1,7 @@
 {
   "id": "trait.frosts-chill",
   "name": "Frost's Chill",
-  "kind": "origin-trait",
+  "kind": "trait",
   "originFamily": "biological",
   "trait": {
     "id": "frosts-chill",

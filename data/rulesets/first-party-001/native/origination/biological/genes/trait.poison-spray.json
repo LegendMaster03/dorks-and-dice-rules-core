@@ -1,7 +1,7 @@
 {
   "id": "trait.poison-spray",
   "name": "Poison Spray",
-  "kind": "origin-trait",
+  "kind": "trait",
   "originFamily": "biological",
   "trait": {
     "id": "poison-spray",

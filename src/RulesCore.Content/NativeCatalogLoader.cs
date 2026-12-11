@@ -391,7 +391,7 @@ public static class NativeCatalogLoader
                                 !byId.TryGetValue(reference.GetString()!, out var definition) ||
                                 !NativeTraitDefinitionCatalog.TryReadOriginPayload(definition, out var trait))
                                 throw Invalid("invalid_origin_trait_reference",
-                                    "Trait reference must identify an independent origin-trait definition.");
+                                    "Trait reference must identify a canonical trait with an applicable Origin payload.");
                             payload = trait;
                             references.Add(entity.Id + "#" + index, definition.Id);
                         }

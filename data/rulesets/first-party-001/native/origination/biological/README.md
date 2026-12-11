@@ -3,7 +3,7 @@
 This method owns one canonical gene catalog and the Species/Ancestry presets
 that refer to it:
 
-- `genes/trait.<mechanical-gene-id>.json`: one canonical `origin-trait` definition
+- `genes/trait.<mechanical-gene-id>.json`: one canonical `trait` with `originFamily: biological` definition
   per JSON file, directly under `genes/`. The filename is the definition's
   stable ID plus `.json`, not an Ancestry-based category or an eligibility gate.
   Active IDs name the mechanic, not its original Species or Ancestry. The
@@ -33,7 +33,7 @@ contributors offer only verified current characteristics, not every gene of
 historical ancestors.
 
 The `inheritanceMethods: ["biological"]` six-gene proof of concept was
-retired earlier. The loader still uses the universal `origin-trait` kind;
+retired earlier. The loader now uses the universal `trait` with `originFamily: biological` kind;
 there is no second gene definition engine. The current catalog contains **97**
 active canonical biological gene IDs. The earlier 85-gene count was a historical
 normalization snapshot before further consolidation and additions. Two of the

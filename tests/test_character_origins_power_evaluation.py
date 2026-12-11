@@ -59,20 +59,20 @@ class PowerEvaluationTests(unittest.TestCase):
             "parent": "species.elf", "darkvisionFeet": 120,
             "selectable": True, "traits": [{"traitId": "trait.elf.sunlight"}]})
         write_genes(
-            {"id": "trait.dwarf.toughness", "kind": "origin-trait",
+            {"id": "trait.dwarf.toughness", "kind": "trait", "originFamily": "biological",
              "trait": {"id": "level-based-vitality", "hitPointsPerCharacterLevel": 1}},
-            {"id": "trait.dwarf.stonebound", "kind": "origin-trait",
+            {"id": "trait.dwarf.stonebound", "kind": "trait", "originFamily": "biological",
              "trait": {"id": "stonebound-tremorsense", "sense": "tremorsense",
                        "rangeFeet": 60, "requiresContact": "stone",
                        "activation": "bonus-action", "durationMinutes": 10,
                        "uses": {"value": "proficiency-bonus", "recharge": "long-rest"}}})
         write_genes(
-            {"id": "trait.gnome.earthbound", "kind": "origin-trait",
+            {"id": "trait.gnome.earthbound", "kind": "trait", "originFamily": "biological",
              "trait": {"id": "earthbound-tremorsense", "sense": "tremorsense",
                        "rangeFeet": 15, "activation": "passive",
                        "requiresSharedContact": ["earth", "stone"]}})
         write_genes(
-            {"id": "trait.dragonborn.breath", "kind": "origin-trait",
+            {"id": "trait.dragonborn.breath", "kind": "trait", "originFamily": "biological",
              "trait": {"id": "breath-weapon", "damage": {"progression": [
                  {"characterLevel": 1, "dice": "1d10"},
                  {"characterLevel": 5, "dice": "2d10"}]},
@@ -81,7 +81,7 @@ class PowerEvaluationTests(unittest.TestCase):
                  "uses": {"value": "proficiency-bonus"},
                  "savingThrow": {"ability": "dexterity", "onSuccess": "half-damage"}}})
         write_genes(
-            {"id": "trait.elf.sunlight", "kind": "origin-trait",
+            {"id": "trait.elf.sunlight", "kind": "trait", "originFamily": "biological",
              "trait": {"id": "sunlight-sensitivity", "condition": "condition.dazzled",
                        "trigger": "direct-unprotected-sunlight"}})
         write("conditions.json", {"entries": [{"id": "condition.dazzled", "effects": [

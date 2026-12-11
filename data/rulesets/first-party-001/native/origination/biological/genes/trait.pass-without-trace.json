@@ -1,7 +1,7 @@
 {
   "id": "trait.pass-without-trace",
   "name": "Pass Without Trace",
-  "kind": "origin-trait",
+  "kind": "trait",
   "originFamily": "biological",
   "trait": {
     "id": "pass-without-trace",

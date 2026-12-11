@@ -1,7 +1,7 @@
 {
   "id": "trait.trackless-passage",
   "name": "Trackless Passage",
-  "kind": "origin-trait",
+  "kind": "trait",
   "originFamily": "biological",
   "trait": {
     "id": "trackless-passage",

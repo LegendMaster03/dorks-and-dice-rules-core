@@ -75,19 +75,19 @@ public sealed class NativeOriginSynergyTests
                 synergies + "}");
             File.WriteAllText(Path.Combine(native, "traits", "results.json"), """
                 [
-                  {"id":"trait.fixture.stability","kind":"origin-trait","name":"Stability","trait":{"id":"stability","name":"Stability","systemTag":"stability"}},
-                  {"id":"trait.fixture.flight","kind":"origin-trait","name":"Flight","trait":{"id":"flight","name":"Flight","systemTag":"flight"}},
-                  {"id":"trait.fixture.guardian","kind":"origin-trait","name":"Guardian","trait":{"id":"guardian","name":"Guardian","systemTag":"guardian"}},
-                  {"id":"trait.fixture.response","kind":"origin-trait","name":"Response","trait":{"id":"response","name":"Response","systemTag":"response"}},
-                  {"id":"trait.fixture.aerial-stability","kind":"origin-trait","name":"Aerial Stability","trait":{"id":"aerial-stability","name":"Aerial Stability","systemTag":"aerial"}},
-                  {"id":"trait.fixture.duplicate","kind":"origin-trait","name":"Duplicate","trait":{"id":"duplicate","name":"Duplicate","systemTag":"duplicate"}},
-                  {"id":"trait.fixture.loop-a","kind":"origin-trait","name":"Loop A","trait":{"id":"loop-a","name":"Loop A","systemTag":"loop-a"}},
-                  {"id":"trait.fixture.loop-b","kind":"origin-trait","name":"Loop B","trait":{"id":"loop-b","name":"Loop B","systemTag":"loop-b"}},
-                  {"id":"trait.fixture.choice","kind":"origin-trait","name":"Choice","trait":{"id":"choice","choices":[{"id":"mode","options":["a","b"]}]}},
-                  {"id":"trait.fixture.resource","kind":"origin-trait","name":"Resource","trait":{"id":"resource","uses":3}},
-                  {"id":"trait.fixture.select","kind":"origin-trait","name":"Select","trait":{"id":"select","chooseFrom":"feat:all","choiceCount":1}},
-                  {"id":"trait.fixture.feat","kind":"origin-trait","name":"Feat","trait":{"id":"feat","grantType":"feat-choice"}},
-                  {"id":"trait.fixture.text-only","kind":"origin-trait","name":"Text Only","trait":{"id":"text-only","name":"Flavor Only","description":"No normalized mechanics."}}
+                  {"id":"trait.fixture.stability","kind":"trait","originFamily":"biological","name":"Stability","trait":{"id":"stability","name":"Stability","systemTag":"stability"}},
+                  {"id":"trait.fixture.flight","kind":"trait","originFamily":"biological","name":"Flight","trait":{"id":"flight","name":"Flight","systemTag":"flight"}},
+                  {"id":"trait.fixture.guardian","kind":"trait","originFamily":"biological","name":"Guardian","trait":{"id":"guardian","name":"Guardian","systemTag":"guardian"}},
+                  {"id":"trait.fixture.response","kind":"trait","originFamily":"biological","name":"Response","trait":{"id":"response","name":"Response","systemTag":"response"}},
+                  {"id":"trait.fixture.aerial-stability","kind":"trait","originFamily":"biological","name":"Aerial Stability","trait":{"id":"aerial-stability","name":"Aerial Stability","systemTag":"aerial"}},
+                  {"id":"trait.fixture.duplicate","kind":"trait","originFamily":"biological","name":"Duplicate","trait":{"id":"duplicate","name":"Duplicate","systemTag":"duplicate"}},
+                  {"id":"trait.fixture.loop-a","kind":"trait","originFamily":"biological","name":"Loop A","trait":{"id":"loop-a","name":"Loop A","systemTag":"loop-a"}},
+                  {"id":"trait.fixture.loop-b","kind":"trait","originFamily":"biological","name":"Loop B","trait":{"id":"loop-b","name":"Loop B","systemTag":"loop-b"}},
+                  {"id":"trait.fixture.choice","kind":"trait","originFamily":"biological","name":"Choice","trait":{"id":"choice","choices":[{"id":"mode","options":["a","b"]}]}},
+                  {"id":"trait.fixture.resource","kind":"trait","originFamily":"biological","name":"Resource","trait":{"id":"resource","uses":3}},
+                  {"id":"trait.fixture.select","kind":"trait","originFamily":"biological","name":"Select","trait":{"id":"select","chooseFrom":"feat:all","choiceCount":1}},
+                  {"id":"trait.fixture.feat","kind":"trait","originFamily":"biological","name":"Feat","trait":{"id":"feat","grantType":"feat-choice"}},
+                  {"id":"trait.fixture.text-only","kind":"trait","originFamily":"biological","name":"Text Only","trait":{"id":"text-only","name":"Flavor Only","description":"No normalized mechanics."}}
                 ]
                 """);
             Catalog = NativeCatalogLoader.Load(

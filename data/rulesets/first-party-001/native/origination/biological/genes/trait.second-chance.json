@@ -1,7 +1,7 @@
 {
   "id": "trait.second-chance",
   "name": "Second Chance",
-  "kind": "origin-trait",
+  "kind": "trait",
   "originFamily": "biological",
   "trait": {
     "id": "second-chance",

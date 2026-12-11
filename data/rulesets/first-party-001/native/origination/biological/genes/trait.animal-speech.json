@@ -1,7 +1,7 @@
 {
   "id": "trait.animal-speech",
   "name": "Animal Speech",
-  "kind": "origin-trait",
+  "kind": "trait",
   "originFamily": "biological",
   "trait": {
     "id": "animal-speech",

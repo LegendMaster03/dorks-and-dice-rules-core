@@ -1,7 +1,7 @@
 {
   "id": "trait.druidcraft",
   "name": "Druidcraft",
-  "kind": "origin-trait",
+  "kind": "trait",
   "originFamily": "biological",
   "trait": {
     "id": "druidcraft",

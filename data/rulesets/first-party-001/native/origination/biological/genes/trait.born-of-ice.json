@@ -1,7 +1,7 @@
 {
   "id": "trait.born-of-ice",
   "name": "Born of Ice",
-  "kind": "origin-trait",
+  "kind": "trait",
   "originFamily": "biological",
   "trait": {
     "id": "born-of-ice",

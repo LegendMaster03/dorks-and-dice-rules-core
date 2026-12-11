@@ -1,7 +1,7 @@
 {
   "id": "trait.forest-illusion",
   "name": "Forest Illusion",
-  "kind": "origin-trait",
+  "kind": "trait",
   "originFamily": "biological",
   "trait": {
     "id": "forest-illusion",

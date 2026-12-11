@@ -1,7 +1,7 @@
 {
   "id": "trait.low-light-vision",
   "name": "Low-Light Vision",
-  "kind": "origin-trait",
+  "kind": "trait",
   "originFamily": "biological",
   "trait": {
     "id": "low-light-vision",

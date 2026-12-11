@@ -1,7 +1,7 @@
 {
   "id": "trait.luck-reroll",
   "name": "Luck Reroll",
-  "kind": "origin-trait",
+  "kind": "trait",
   "originFamily": "biological",
   "trait": {
     "id": "luck-reroll",

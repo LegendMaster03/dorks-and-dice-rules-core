@@ -1,7 +1,7 @@
 {
   "id": "trait.skillful",
   "name": "Skillful",
-  "kind": "origin-trait",
+  "kind": "trait",
   "originFamily": "biological",
   "trait": {
     "id": "skillful",

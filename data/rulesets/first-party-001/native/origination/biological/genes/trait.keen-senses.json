@@ -1,7 +1,7 @@
 {
   "id": "trait.keen-senses",
   "name": "Keen Senses",
-  "kind": "origin-trait",
+  "kind": "trait",
   "originFamily": "biological",
   "trait": {
     "id": "keen-senses",

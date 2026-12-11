@@ -1,7 +1,7 @@
 {
   "id": "trait.fey-ancestry",
   "name": "Fey Ancestry",
-  "kind": "origin-trait",
+  "kind": "trait",
   "originFamily": "biological",
   "trait": {
     "id": "fey-ancestry",

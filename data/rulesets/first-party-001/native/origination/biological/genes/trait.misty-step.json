@@ -1,7 +1,7 @@
 {
   "id": "trait.misty-step",
   "name": "Misty Step",
-  "kind": "origin-trait",
+  "kind": "trait",
   "originFamily": "biological",
   "trait": {
     "id": "misty-step",

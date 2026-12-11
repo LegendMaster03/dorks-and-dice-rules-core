@@ -1,7 +1,7 @@
 {
   "id": "trait.naturally-stealthy",
   "name": "Naturally Stealthy",
-  "kind": "origin-trait",
+  "kind": "trait",
   "originFamily": "biological",
   "trait": {
     "id": "naturally-stealthy",

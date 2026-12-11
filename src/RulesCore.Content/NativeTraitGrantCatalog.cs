@@ -66,6 +66,8 @@ public static class NativeTraitGrantCatalog
         {
             if (!TryReadGrants(entity.Definition, out var grants))
                 throw Invalid(entity.Id, "Malformed trait grants.");
+            if (NativeTraitDefinitionCatalog.IsOriginTrait(entity) && grants.Count != 0)
+                throw Invalid(entity.Id, "Origin traits do not participate in the direct-grant graph.");
             if (grants.Any(g => !traits.ContainsKey(g.TraitId)))
                 throw Invalid(entity.Id, "Trait grants must reference canonical trait entities.");
             if (NativeTraitDefinitionCatalog.SupportsDirectGrants(entity))

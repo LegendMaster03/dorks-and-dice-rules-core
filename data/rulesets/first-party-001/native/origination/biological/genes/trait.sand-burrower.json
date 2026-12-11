@@ -1,7 +1,7 @@
 {
   "id": "trait.sand-burrower",
   "name": "Sand Burrower",
-  "kind": "origin-trait",
+  "kind": "trait",
   "originFamily": "biological",
   "trait": {
     "id": "sand-burrower",

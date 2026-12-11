@@ -1,7 +1,7 @@
 {
   "id": "trait.large-form",
   "name": "Large Form",
-  "kind": "origin-trait",
+  "kind": "trait",
   "originFamily": "biological",
   "trait": {
     "id": "large-form",

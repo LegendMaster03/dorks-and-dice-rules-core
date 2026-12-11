@@ -85,13 +85,14 @@ internal static class NativeOriginReferenceEndpoints
             "biological" => ["species", "ancestry"],
             "upbringing" => ["upbringing"],
             "construct-components" => ["construct-component"],
-            "characteristics" => ["origin-trait"],
+            "characteristics" => ["trait"],
             "backgrounds" => ["background"],
             "construct-options" => ["construct-design", "construct-enhancement", "construct-power-source", "construct-material", "crafting-recipe"],
             _ => []
         };
         if (categories.Length == 0) return Error(404, "origin_family_not_found");
-        if (!TryFamily(catalog, categories, out var members))
+        if (!TryFamily(catalog, categories, out var members,
+            family == "characteristics" ? NativeTraitDefinitionCatalog.IsOriginTrait : null))
             return Error(422, "origin_reference_family_limit");
         var rows = members.Select(e => new
         {
@@ -331,14 +332,19 @@ internal static class NativeOriginReferenceEndpoints
 
     // Complete-family semantics: never return a silently truncated tree or reverse lookup.
     // Only named Origin categories are scanned, not the entire catalog.
-    private static bool TryFamily(NativeCatalogSnapshot catalog, string[] categories, out NativeRuleEntity[] members)
+    private static bool TryFamily(NativeCatalogSnapshot catalog, string[] categories, out NativeRuleEntity[] members,
+        Func<NativeRuleEntity, bool>? include = null)
     {
         members = [];
-        if (categories.Sum(catalog.CountByCategory) > FamilyLimit) return false;
+        if (include is null && categories.Sum(catalog.CountByCategory) > FamilyLimit) return false;
         var result = new List<NativeRuleEntity>();
         foreach (var category in categories)
             for (var offset = 0; offset < catalog.CountByCategory(category); offset += 100)
-                result.AddRange(catalog.Search(category: category, offset: offset, limit: 100).Items);
+            {
+                var page = catalog.Search(category: category, offset: offset, limit: 100).Items;
+                result.AddRange(include is null ? page.AsEnumerable() : page.Where(include));
+                if (result.Count > FamilyLimit) return false;
+            }
         members = result.OrderBy(e => e.Id, StringComparer.Ordinal).ToArray();
         return true;
     }

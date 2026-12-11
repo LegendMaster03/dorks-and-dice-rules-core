@@ -1,7 +1,7 @@
 {
   "id": "trait.otherworldly-presence",
   "name": "Otherworldly Presence",
-  "kind": "origin-trait",
+  "kind": "trait",
   "originFamily": "biological",
   "trait": {
     "id": "otherworldly-presence",

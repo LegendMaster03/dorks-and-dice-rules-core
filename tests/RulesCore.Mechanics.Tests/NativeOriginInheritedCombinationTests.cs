@@ -287,7 +287,7 @@ public sealed class NativeOriginInheritedCombinationTests
             using var payload = JsonDocument.Parse(trait);
             var catalog = CatalogWithAdditionalDefinition(temporary, JsonSerializer.Serialize(new
             {
-                id = resultId, kind = "origin-trait", name = "Unfamiliar Effect",
+                id = resultId, kind = "trait", originFamily = "biological", name = "Unfamiliar Effect",
                 trait = payload.RootElement
             }));
             var (proposal, _) = Choose(catalog, tableRules: [Rule(result: resultId)]);

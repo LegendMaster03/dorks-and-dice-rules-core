@@ -1,7 +1,7 @@
 {
   "id": "trait.flames-of-phlegethos",
   "name": "Flames of Phlegethos",
-  "kind": "origin-trait",
+  "kind": "trait",
   "originFamily": "biological",
   "trait": {
     "id": "flames-of-phlegethos",

@@ -1,7 +1,7 @@
 {
   "id": "trait.clouds-jaunt",
   "name": "Cloud's Jaunt",
-  "kind": "origin-trait",
+  "kind": "trait",
   "originFamily": "biological",
   "trait": {
     "id": "clouds-jaunt",

@@ -1,7 +1,7 @@
 {
   "id": "trait.darkness",
   "name": "Darkness",
-  "kind": "origin-trait",
+  "kind": "trait",
   "originFamily": "biological",
   "trait": {
     "id": "darkness",
