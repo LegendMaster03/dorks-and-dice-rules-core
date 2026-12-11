@@ -260,8 +260,35 @@ public sealed class NativeOriginResistanceOverlapTests
     }
 
     private sealed class ConfiguredDamageOwner(NativePersonalTraitDamageEvidence evidence)
-        : INativePersonalTraitDamageAuthority, INativeCharacterOriginBaselineAuthority
+        : INativePersonalTimedDamageDefenseAuthority, INativeTemporaryImmunityActivationAuthority
     {
+        public NativeTemporaryImmunityBasis? ImmunityBasis { get; set; }
+        public NativeTimedDamageImmunity? CommittedImmunity { get; set; }
+        public NativeTimedDamageDefenseRead? TimedRead { get; set; }
+        public bool RequireTimedRead { get; set; }
+        public bool AllowCommit { get; set; } = true;
+        public HashSet<string> Claimed { get; } = [];
+        public bool Authorizes(NativeCombatActivityState actor, NativeCombatActivityCommand command) => true;
+        public bool Authorizes(NativeCombatEventState events, NativeCombatEventCommand command) => true;
+        public bool Authorizes(NativeEffectTimingOccurrence occurrence, NativeEffectTimingObservation observation) =>
+            occurrence == CommittedImmunity?.Timing;
+        public NativeTemporaryImmunityBasis? LoadTemporaryImmunity(NativeCatalogSnapshot catalog,
+            NativeCombatActivityState actor, NativeCombatEventState events, NativeTemporaryImmunityActivationRequest request) =>
+            ImmunityBasis;
+        public bool AuthorizesTemporaryImmunityActivation(NativeCatalogSnapshot catalog, NativeCombatActivityState actor,
+            NativeCombatEventState events, NativeTemporaryImmunityActivationRequest request, NativeTemporaryImmunityBasis basis) =>
+            basis == ImmunityBasis;
+        public bool CanReceiveTemporaryImmunityAtomically(NativeCatalogSnapshot catalog, NativeCombatActivityState actor,
+            NativeCombatEventState events, NativeTemporaryImmunityActivationRequest request, NativeTemporaryImmunityActivationPlan candidate) =>
+            AllowCommit && candidate.Envelope!.NewReceiptIds.All(id => !Claimed.Contains(id));
+        public bool RequiresTimedDamageDefense(NativeCatalogSnapshot catalog, NativeHealthState health,
+            NativeVerifiedDamageRequest request) => RequireTimedRead;
+        public NativeTimedDamageDefenseRead? LoadTimedDamageDefense(NativeCatalogSnapshot catalog,
+            NativePersonalTraitDamageEvidence evidence) => TimedRead;
+        public bool AuthorizesTimedDamageDefense(NativeCatalogSnapshot catalog, NativePersonalTraitDamageEvidence evidence,
+            NativeTimedDamageDefenseRead read, NativeTimedDamageImmunityEvidence occurrence) =>
+            read == TimedRead && occurrence.Occurrence == CommittedImmunity &&
+            Claimed.Contains(occurrence.Occurrence.Timing.ActivationEventId);
         public NativeOriginProfile? VerifiedOrigin { get; set; }
         public string? VerifiedCharacterId { get; set; }
         public bool AuthorizesBaseline(string characterId, NativeOriginProfile profile) =>
@@ -506,4 +533,129 @@ public sealed class NativeOriginResistanceOverlapTests
             x.Code == "shared-definition-reconciliation-required" &&
             x.Path == "trait.damage-type-resistance");
     }
+
+    [Theory]
+    [InlineData("ancestry.dragonborn.red", "fire", "cold")]
+    [InlineData("ancestry.dragonborn.white", "cold", "fire")]
+    public void PaidChromaticImmunityReplacesResistanceOnlyDuringActualOwnedDuration(
+        string ancestry, string type, string otherType)
+    {
+        var catalog = Catalog();
+        var origin = new NativeOriginConstructionEngine(catalog).Evaluate(
+            new(new NativeOriginProposal("warding-" + ancestry, NativeOriginIntent.Direct,
+                new("rule.creature-origination", "biological"), [], [], [], SelectedAncestryId: ancestry),
+                AutoManifestDirectDefaults: true));
+        Assert.Equal(NativeOriginConstructionStatus.Authorized, origin.Status);
+        var grant = Assert.Single(origin.Profile!.Current.InherentGrants,
+            g => g.Identity.MechanicalDefinitionId == "trait.temporary-damage-immunity");
+        var resistance = Assert.Single(origin.Profile.Current.InherentGrants,
+            g => g.Identity.MechanicalDefinitionId == "trait.damage-type-resistance");
+        var character = Guid.NewGuid();
+        var id = character.ToString("D");
+        var projection = new NativeCharacterProjection(1, catalog.RulesetId, catalog.Fingerprint,
+            "partial", new Dictionary<string, NativeNumeric> { ["advancement.total-level"] = new("resolved", 5) },
+            [], [], [], []);
+        var health = new NativeHealthState(id, 3, 20, 20, new("temp", 2), false, false, []);
+        // Absolute immunity is the established +100 endpoint. It is not a
+        // second additive resistance or a vulnerability-cancellable bonus.
+        var damage = new NativeVerifiedDamageRequest("encounter", "damage-event", "attacker-source", "actor",
+            id, 3, catalog.RulesetId, catalog.Fingerprint, NativeDamageOriginKind.Other, 10,
+            DamageGroups: [new(type, [8], Vulnerabilities: [50]), new(otherType, [2])]);
+        var dependency = new NativeCombatExecutionRevision("character", id, 7, 7);
+        var configured = new NativePersonalConfiguredResistanceEvidence(origin, [resistance.Id]);
+        var evidence = new NativePersonalTraitDamageEvidence(damage, health, character, 7,
+            projection, [], [dependency], configured);
+        var resource = new NativeResource("owned-warding-use", 1, 1, "long-rest");
+        var basis = new NativeTemporaryImmunityBasis(character, 7, origin, projection,
+            "resources", 8, resource, "effects", 9, [dependency]);
+        var owner = new ConfiguredDamageOwner(evidence)
+        {
+            VerifiedCharacterId = id, VerifiedOrigin = origin.Profile, ImmunityBasis = basis,
+            RequireTimedRead = true, TimedRead = new("effects", 9, [],
+                [dependency, new("timed-effects", "effects", 9, 9)])
+        };
+        NativeVerifiedDamagePlan Receive() => NativeVerifiedCombatDamage.Plan(catalog, health, damage, owner);
+        Assert.Equal(10, Receive().Mitigation!.FinalDamage); // passive only
+        var actor = NativeCombatActivityResolution.Initialize("encounter", "actor",
+            NativeActionBudgetExperiment.Independent).State!;
+        actor = NativeCombatActivityResolution.Plan(actor, new("start", actor.Revision, "encounter", "actor",
+            "turn", "initiative", NativeCombatActivityKind.StartTurn), owner).State!;
+        var events = NativeCombatEventResolution.Initialize("encounter").State!;
+        events = NativeCombatEventResolution.Plan(events, new("open-ward", events.Revision, "encounter",
+            NativeCombatEventOperation.Open, "ward", Opening: new("ward", "actor", grant.Id,
+                NativeCombatEventKind.Activity, "ward-opening")), owner).State!;
+        var request = new NativeTemporaryImmunityActivationRequest(
+            new("ward", actor.Revision, "encounter", "actor", actor.TurnId, grant.Id,
+                NativeCombatActivityKind.Action, NativeCombatPayment.PrimaryAction),
+            new("resolve-ward", events.Revision, "encounter", NativeCombatEventOperation.Resolve,
+                "ward", EvidenceId: "ward-resolved", Outcome: NativeCombatEventOutcome.Completed),
+            "ward-occurrence", 100);
+        NativeTemporaryImmunityActivationPlan Activate() =>
+            NativeTemporaryDamageImmunity.PlanActivation(catalog, actor, events, request, owner);
+        owner.ImmunityBasis = basis with { Projection = projection with
+        {
+            Values = new Dictionary<string, NativeNumeric> { ["advancement.total-level"] = new("resolved", 4) }
+        }};
+        Assert.Null(Activate().Occurrence);
+        owner.ImmunityBasis = basis with { Resource = resource with { Current = 0 } };
+        Assert.Equal("insufficient-resource", Activate().Status);
+        owner.ImmunityBasis = basis;
+        owner.AllowCommit = false;
+        Assert.Null(Activate().Occurrence);
+        owner.AllowCommit = true;
+        var activated = Activate();
+        Assert.True(activated.Status == "ready-for-owner-commit", activated.Status + ": " + activated.Reason);
+        Assert.True(actor.PrimaryActionAvailable);
+        Assert.False(activated.Activity!.PrimaryActionAvailable);
+        Assert.Equal(NativeCombatEventPhase.After, activated.Events!.Stack[^1].Phase);
+        Assert.Equal(0, activated.Resource!.Current);
+        Assert.Equal(0, NativeResourceResolution.Recover(resource, 0, NativeRecoveryEvent.ShortRest).Current);
+        Assert.Equal(1, NativeResourceResolution.Recover(resource, 0, NativeRecoveryEvent.LongRest).Current);
+        var occurrence = activated.Occurrence!;
+        Assert.Equal(type, occurrence.DamageTypeId);
+        Assert.Equal(grant.Id, occurrence.GrantId);
+        Assert.Contains(new NativeCombatExecutionRevision("resource", "resources", 8, 9), activated.Envelope!.Revisions);
+        Assert.Contains(new NativeCombatExecutionRevision("timed-effects", "effects", 9, 10), activated.Envelope.Revisions);
+        Assert.Contains(occurrence.Timing.Id, activated.Envelope.NewReceiptIds);
+        // The staged occurrence is not active until received by its owner.
+        var item = new NativeTimedDamageImmunityEvidence(occurrence, origin,
+            new("encounter", damage.EventId, 159, []));
+        var read = new NativeTimedDamageDefenseRead("effects", 10, [item],
+            [dependency, new("timed-effects", "effects", 10, 10)]);
+        owner.TimedRead = read;
+        Assert.Equal("personal-trait-defense-required", Receive().Status);
+        owner.CommittedImmunity = occurrence;
+        owner.Claimed.UnionWith(activated.Envelope.NewReceiptIds);
+        Assert.Null(Activate().Occurrence);
+        var active = Receive();
+        Assert.Equal("resolved", active.Status);
+        Assert.Equal(2, active.Mitigation!.FinalDamage);
+        Assert.Equal(20, active.Health!.State!.CurrentHitPoints);
+        Assert.Equal(100, active.GroupedMitigation!.Groups!.Single(g => g.DamageTypeId == type).EffectivePercentage);
+        Assert.Contains(new NativeCombatExecutionRevision("timed-effects", "effects", 10, 10), active.DefenseReadRevisions!);
+        owner.TimedRead = read with { ApplicableOccurrences = [item with { Occurrence = occurrence with { DamageTypeId = otherType } }] };
+        Assert.Equal("personal-trait-defense-required", Receive().Status);
+        owner.TimedRead = read with { ReadRevisions = [dependency] };
+        Assert.Equal("personal-trait-defense-required", Receive().Status);
+        owner.TimedRead = read with { ReadRevisions = [dependency with { ExpectedRevision = 6, CandidateRevision = 6 },
+            new("timed-effects", "effects", 10, 10)] };
+        Assert.Equal("personal-trait-defense-required", Receive().Status);
+        owner.TimedRead = null;
+        Assert.Equal("personal-trait-defense-required", Receive().Status);
+        // At the exact one-minute boundary the same timing evaluator used by
+        // the existing scheduler terminates the occurrence. It no longer
+        // contributes to damage even before the effect owner removes it.
+        var expired = item with { Observation = item.Observation with { ElapsedWorldSeconds = 160 } };
+        Assert.Equal("terminate", NativeEffectTiming.Evaluate(occurrence.Timing, expired.Observation, owner).Status);
+        owner.TimedRead = read with { ApplicableOccurrences = [expired] };
+        Assert.Equal(10, Receive().Mitigation!.FinalDamage);
+        owner.TimedRead = read with { EffectRevision = 11, ApplicableOccurrences = [],
+            ReadRevisions = [dependency, new("timed-effects", "effects", 11, 11)] };
+        Assert.Equal(10, Receive().Mitigation!.FinalDamage);
+        // Ordinary inherited resistance remains possessed; expiration is
+        // neither loss of its grant nor replenishment of the spent use.
+        Assert.Equal(50, resistance.EffectiveValue!.Value.GetProperty("damageResistance").GetProperty("percent").GetInt32());
+        Assert.Equal(0, activated.Resource.Current);
+    }
+
 }

@@ -190,8 +190,24 @@ internal static class NativeCreatureDamageDefenses
                 return Fail("Exact current authorized lineage and configured resistance required.");
             defenses.AddRange(bound);
         }
+        var reads = evidence.ReadRevisions.ToList();
+        if (owner is INativePersonalTimedDamageDefenseAuthority timed &&
+            timed.RequiresTimedDamageDefense(catalog, health, request))
+        {
+            var active = NativeTemporaryDamageImmunity.Receive(catalog, evidence, timed);
+            if (active.Status != "resolved")
+                return Fail(active.Reason ?? "Exact current timed damage defense required.");
+            defenses.AddRange(active.Defenses!);
+            foreach (var read in active.Reads!)
+            {
+                var prior = reads.SingleOrDefault(r => r.Domain == read.Domain && r.OwnerId == read.OwnerId);
+                if (prior is null) reads.Add(read);
+                else if (prior.ExpectedRevision != read.ExpectedRevision)
+                    return Fail("Timed damage defense dependencies conflict with the current read set.");
+            }
+        }
         if (!Valid(defenses)) return Fail("Canonical applicable typed defense composition required.");
-        return Compose(groups, defenses, evidence.ReadRevisions.ToArray());
+        return Compose(groups, defenses, reads.ToArray());
     }
 
     private static NativeCreatureDamageDefenseReceivingResult Compose(
