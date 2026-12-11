@@ -918,8 +918,10 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         Assert.Equal("unauthorized", Resolve(request).Status);
     }
 
-    [Fact]
-    public void OwnerRestoredCompanionActivatedTraitRetainsSourcesAndNeverRefillsResource()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void OwnerRestoredCompanionActivatedTraitRetainsSourcesAndNeverRefillsResource(bool receiveTransitions)
     {
         var native = Path.Combine(root, "first-party-001", "native");
         var creatures = Path.Combine(native, "creatures.json");
@@ -931,7 +933,7 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         File.WriteAllText(creatures, original.Replace(pool, pool + """
             ,{"id":"fire-breath-use","maximum":1,"recovery":"short-or-long-rest"}
             """));
-        File.WriteAllText(Path.Combine(native, "activated-recipient-fixtures.json"), """
+        var authored = """
             [
               {"id":"trait.fixture-fire-breath","name":"Fixture Fire Breath","kind":"trait",
                "trait":{"id":"fixture-fire-breath","areaDamage":{"activation":"action",
@@ -945,9 +947,13 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
                "definition":{"authority":"independentCreature","authoritySourceId":"creature-advancement.fixture-breath",
                 "progression":[
                   {"milestone":1,"capabilityRules":[{"kind":"activatedTrait","targetId":"trait.fixture-fire-breath","available":false}]},
-                  {"milestone":2,"capabilityRules":[{"kind":"activatedTrait","targetId":"trait.fixture-fire-breath","available":true}]}]}}
+                  {"milestone":2,"capabilityRules":[{"kind":"activatedTrait","targetId":"trait.fixture-fire-breath","available":true}]},
+                  {"milestone":3,"capabilityRules":[{"kind":"activatedTrait","targetId":"trait.fixture-fire-breath","available":false}]},
+                  {"milestone":4,"capabilityRules":[{"kind":"activatedTrait","targetId":"trait.fixture-fire-breath","available":true}]}]}}
             ]
-            """);
+            """;
+        File.WriteAllText(Path.Combine(native, "activated-recipient-fixtures.json"), receiveTransitions
+            ? authored.Replace("\"independentCreature\"", "\"synchronizedProgression\"") : authored);
         var pinned = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(root, "first-party-001"));
         var character = Guid.NewGuid();
         var owner = Guid.NewGuid();
@@ -979,7 +985,8 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
             new(input, revision, health, balances, new(
                 new(owner, pinned.RulesetId, pinned.Fingerprint, input.DefinitionId, input.OccurrenceId, revision),
                 NativeCreatureFoundationEstablishment.Ordinary, input,
-                [new(progression, "development", Milestone: new(progression, input.OccurrenceId, revision, milestone))], []));
+                [new(progression, "development", Milestone: new(progression,
+                    receiveTransitions ? "party-development" : input.OccurrenceId, revision, milestone))], []));
         var rosterOwner = new RosterOwner(new(scope, state, [track], [], [Individual(1, 7)]));
         NativeCompanionOwnerRosterProjection Read() =>
             NativeCompanionRecipientBinding.ProjectOwnerLoaded(pinned, rosterOwner.Current.Scope, rosterOwner);
@@ -995,7 +1002,73 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
             x => x.Kind == NativeCreatureCapabilityKind.ActivatedTrait).Possession);
         Assert.Equal(NativeCreatureCapabilityAvailability.Unavailable, Assert.Single(withheld.CapabilityFacts.States,
             x => x.Kind == NativeCreatureCapabilityKind.ActivatedTrait).Availability);
-        rosterOwner.Current = rosterOwner.Current with { Individuals = [Individual(2, 8)] };
+        var lifecycleOwner = new LifecycleReceivingAuthority { AllowSync = true };
+        NativeCompanionLifecycleReceivingState LifecycleState() =>
+            new(character, rosterOwner.Current.Scope.CharacterRevision, rosterOwner.Current.Relationships,
+                rosterOwner.Current.ClassAcquisitions, [], Assert.Single(rosterOwner.Current.Individuals));
+        void Receive(NativeCompanionLifecycleReceivingPlan plan)
+        {
+            Assert.True(plan.Status == "ready-for-owner-commit", plan.Status + ": " + plan.Reason);
+            Assert.Null(plan.EntitlementHealth);
+            Assert.Null(plan.EntitlementResources);
+            var next = Assert.Single(plan.NextAdvancements!);
+            var old = Assert.Single(rosterOwner.Current.Individuals);
+            var rel = plan.Relationships!;
+            Assert.Equal(new NativeCombatExecutionRevision("creature-state", input.OccurrenceId,
+                old.StateRevision, next.Scope.StateRevision), Assert.Single(plan.Revisions!, r => r.Domain == "creature-state"));
+            Assert.Equal(new NativeCombatExecutionRevision("health", input.OccurrenceId, health.Revision, health.Revision),
+                Assert.Single(plan.Revisions!, r => r.Domain == "health"));
+            lifecycleOwner.Claims.UnionWith(plan.NewReceiptIds!);
+            rosterOwner.Current = rosterOwner.Current with {
+                Relationships = rel,
+                Scope = rosterOwner.Current.Scope with { RelationshipRevision = rel.Revision },
+                Individuals = [old with { Advancement = next, StateRevision = next.Scope.StateRevision }]
+            };
+            Assert.Same(health, Assert.Single(rosterOwner.Current.Individuals).Health);
+            Assert.Same(balances, Assert.Single(rosterOwner.Current.Individuals).Resources);
+        }
+        void AdvanceGate(int milestone)
+        {
+            var actual = LifecycleState();
+            var old = actual.Individual;
+            var next = old.Advancement! with {
+                Scope = old.Advancement.Scope with { StateRevision = old.StateRevision + 1 },
+                Sources = [old.Advancement.Sources[0] with { Milestone = old.Advancement.Sources[0].Milestone! with
+                    { Revision = old.Advancement.Sources[0].Milestone!.Revision + 1, Value = milestone } }]
+            };
+            var command = new NativeCompanionSynchronizationReceivingRequest(pinned.RulesetId, pinned.Fingerprint,
+                "gate-" + milestone, actual.CharacterRevision, actual.Relationships.Revision,
+                new(input.OccurrenceId, old.StateRevision, health.Revision), [next]);
+            var selector = new NativeCompanionOwnerScope(owner, character, pinned.RulesetId, pinned.Fingerprint,
+                actual.CharacterRevision, actual.Relationships.Revision, command.Individual, command.EventId,
+                NativeCompanionOwnerOperation.Synchronization);
+            NativeCompanionLifecycleReceivingPlan Plan(NativeCompanionSynchronizationReceivingRequest r)
+            {
+                lifecycleOwner.Loaded = new(selector, actual, Synchronization: r);
+                return NativeCompanionLifecycleReceiving.PlanOwnerLoaded(pinned, selector, lifecycleOwner);
+            }
+            lifecycleOwner.AllowSync = false;
+            Assert.Equal("unauthorized", Plan(command).Status);
+            lifecycleOwner.AllowSync = true;
+            lifecycleOwner.AllowReceive = false;
+            Assert.Equal("owner-transaction-unavailable", Plan(command).Status);
+            lifecycleOwner.AllowReceive = true;
+            var accepted = Plan(command);
+            Assert.True(accepted.Status == "ready-for-owner-commit", accepted.Status + ": " + accepted.Reason);
+            Assert.Equal(milestone % 2 == 0, accepted.EffectiveCreature!.ActivatedTraits!.Count == 1);
+            Assert.Equal(next.Sources[0].Milestone!.Revision,
+                Assert.Single(accepted.Revisions!, r => r.Domain == "creature-progression").ExpectedRevision);
+            Receive(accepted);
+            Assert.Equal("duplicate-event", Plan(command).Status);
+        }
+        if (receiveTransitions)
+        {
+            AdvanceGate(2);
+            AdvanceGate(3);
+            Assert.Empty(Effective(Read()).ActivatedTraits!);
+            AdvanceGate(4);
+        }
+        else rosterOwner.Current = rosterOwner.Current with { Individuals = [Individual(2, 8)] };
         var openRead = Read();
         var open = Effective(openRead);
         var profile = Assert.Single(open.ActivatedTraits!);
@@ -1005,7 +1078,8 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         Assert.Equal(withheld.Resources, open.Resources);
         var poolBalance = Assert.Single(balances, r => r.Id == profile.Terms.ResourceId);
         Assert.Equal(0, poolBalance.Current);
-        var basis = new NativeCreatureBreathBasis(input.OccurrenceId, input.DefinitionId, 8, profile.TraitId,
+        var basis = new NativeCreatureBreathBasis(input.OccurrenceId, input.DefinitionId,
+            Assert.Single(rosterOwner.Current.Individuals).StateRevision, profile.TraitId,
             "resources", 9, poolBalance, openRead.ReadRevisions!, open);
         Assert.Equal(profile.Terms, NativeCreatureBreathExecution.ReadTerms(pinned, basis));
         Assert.Null(NativeCreatureBreathExecution.ReadTerms(pinned, basis with
@@ -1018,6 +1092,39 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
             Acquisitions = [NativeRecipientFeatureGrants.Read(pinned, access)!] };
         rosterOwner.Current = rosterOwner.Current with {
             Scope = scope with { CharacterRevision = 8 }, ClassAcquisitions = [lower] };
+        if (receiveTransitions)
+        {
+            var actual = LifecycleState();
+            var old = actual.Individual;
+            var next = old.Advancement! with {
+                Scope = old.Advancement.Scope with { StateRevision = old.StateRevision + 1 }
+            };
+            var command = new NativeCompanionAdvancementReceivingRequest(pinned.RulesetId, pinned.Fingerprint,
+                "lose-breath", 7, 8, actual.Relationships.Revision,
+                new(input.OccurrenceId, old.StateRevision, health.Revision), [track], NextAdvancements: [next]);
+            var disposition = new NativeCompanionAcquisitionLoss([], new Dictionary<string, NativeCompanionEntitlementLoss>());
+            var selector = new NativeCompanionOwnerScope(owner, character, pinned.RulesetId, pinned.Fingerprint,
+                8, actual.Relationships.Revision, command.Individual, command.EventId,
+                NativeCompanionOwnerOperation.AcquisitionLoss);
+            NativeCompanionLifecycleReceivingPlan Plan()
+            {
+                lifecycleOwner.Loaded = new(selector, actual, Advancement: command, Loss: disposition);
+                return NativeCompanionLifecycleReceiving.PlanOwnerLoaded(pinned, selector, lifecycleOwner);
+            }
+            lifecycleOwner.AllowAcquisitionLoss = false;
+            Assert.Equal("unauthorized", Plan().Status);
+            lifecycleOwner.AllowAcquisitionLoss = true;
+            lifecycleOwner.AllowReceive = false;
+            Assert.Equal("owner-transaction-unavailable", Plan().Status);
+            lifecycleOwner.AllowReceive = true;
+            var accepted = Plan();
+            Assert.True(accepted.Status == "ready-for-owner-commit", accepted.Status + ": " + accepted.Reason);
+            Assert.Single(accepted.Relationships!.Maintained);
+            Assert.Empty(accepted.EffectiveCreature!.ActivatedTraits!);
+            Assert.Empty(accepted.EffectiveCreature.ActivatedTraitGrants!);
+            Receive(accepted);
+            Assert.Equal("duplicate-event", Plan().Status);
+        }
         var removed = Effective(Read());
         Assert.Empty(removed.ActivatedTraits!);
         Assert.Empty(removed.ActivatedTraitGrants!);

@@ -502,6 +502,8 @@ public static class NativeCompanionLifecycleReceiving
                 .SetEquals(later!.SubmittedContributionOccurrenceKeys ?? []) &&
             prior.Values.OrderBy(v => v.Key).SequenceEqual(later.Values.OrderBy(v => v.Key)) &&
             (prior.AdvancementAttackCapacity ?? []).ToHashSet().SetEquals(later.AdvancementAttackCapacity ?? []) &&
+            (prior.ActivatedTraits ?? []).ToHashSet().SetEquals(later.ActivatedTraits ?? []) &&
+            (prior.ActivatedTraitGrants ?? []).ToHashSet().SetEquals(later.ActivatedTraitGrants ?? []) &&
             (before.Grants?.Contributions.Where(g => g.RecipientOccurrenceId == occurrence)
                 .Select(g => g.OccurrenceKey) ?? []).ToHashSet(StringComparer.Ordinal)
                 .SetEquals(after.Grants?.Contributions.Where(g => g.RecipientOccurrenceId == occurrence)
