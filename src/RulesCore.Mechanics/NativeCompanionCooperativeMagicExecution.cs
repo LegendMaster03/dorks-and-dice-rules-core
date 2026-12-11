@@ -222,6 +222,9 @@ internal static class NativeCompanionCooperativeMagicExecution
             nextEvents = events.State;
             dependencies.Add(new("events", s.Command.Events.EncounterId, s.Command.Events.Revision, nextEvents.Revision));
         }
+        if (!NativeSpellTraitRerolls.Merge(effects.DamageRerollEvidence, dependencies, receipts,
+            references.Append(cp.EvidenceId)))
+            return Fail("invalid-input", "Spell trait roll claims or read dependencies conflict.");
         var combined = new NativeCombatExecutionEnvelope(catalog.RulesetId, catalog.Fingerprint, id.EncounterId!,
             id.CasterId, id.TargetRef, r.Definition.ActivitySourceId, id.EventId, r.EffectReceiptId, cp.CommandId,
             receipts.AsReadOnly(), dependencies.AsReadOnly());

@@ -285,4 +285,97 @@ public sealed class NativeMagicEffectResolutionTests
         Assert.Equal(2, NativeMagicEffectResolution.Scale(value, cast with { CasterLevel = 4 }, 1));
         Assert.Equal(5, NativeMagicEffectResolution.Scale(value, cast with { CasterLevel = 5 }, 1));
     }
+
+    private sealed class RerollAuthority(NativeSpellTraitRerollBasis basis)
+        : INativeSpellTraitRerollAuthority, INativeHealthAuthority
+    {
+        public NativeSpellTraitRerollBasis? Current { get; set; } = basis;
+        public NativeOriginProfile? Verified { get; set; } = basis.Origin.Profile;
+        public HashSet<string> Claimed { get; } = [];
+        public bool Require { get; set; } = true;
+        public bool Authorizes(NativeCatalogSnapshot catalog, NativeCompletedMagicCast cast,
+            NativeMagicDefinition definition, IReadOnlyList<NativeMagicTarget> targets) =>
+            targets.SelectMany(t => t.DamageRerolls ?? []).All(r => !Claimed.Contains(r.ReceiptId));
+        public bool Authorizes(NativeHealthState state, NativeHealthCommand command) => true;
+        public bool AuthorizesBaseline(string characterId, NativeOriginProfile profile) =>
+            characterId == basis.CharacterId.ToString("D") && Verified == profile;
+        public bool AuthorizesGrant(string characterId, NativeOriginProfile profile, NativeOriginEffectiveGrant grant) =>
+            AuthorizesBaseline(characterId, profile) && Verified!.Underlying.InherentGrants.Contains(grant);
+        public bool RequiresSpellTraitRerolls(NativeCatalogSnapshot catalog, NativeCompletedMagicCast cast,
+            NativeMagicDefinition definition, IReadOnlyList<NativeMagicTarget> targets) => Require;
+        public NativeSpellTraitRerollBasis? LoadSpellTraitRerolls(NativeCatalogSnapshot catalog, NativeCompletedMagicCast cast,
+            NativeMagicDefinition definition, IReadOnlyList<NativeMagicTarget> targets) => Current;
+    }
+
+    [Theory]
+    [InlineData(1, 6)]
+    [InlineData(10, 15)]
+    public void OwnedFlamesRerollsOnlyOriginalFireSpellOnesAndRetainsReplacement(int replacement, int expected)
+    {
+        var catalog = Snapshot.Value;
+        var origin = NativeOriginAbyssalPoisonPricingTests.Direct(catalog, "infernal");
+        Assert.Equal(NativeOriginConstructionStatus.Authorized, origin.Status);
+        var grant = Assert.Single(origin.Profile!.Underlying.InherentGrants,
+            g => g.Identity.MechanicalDefinitionId == "trait.flames-of-phlegethos");
+        var cast = Cast("fire-bolt", "effect.fire-bolt.srd52.creature.v1", level: 11);
+        var character = Guid.NewGuid();
+        var read = new NativeCombatExecutionRevision("character", character.ToString("D"), 7, 7);
+        var basis = new NativeSpellTraitRerollBasis(character, 7, cast.CasterId, cast.CastId,
+            origin, [grant.Id], [read]);
+        var owner = new RerollAuthority(basis);
+        var original = Target(roll: new(NativeRollMode.Normal, 15), dice: [1, 1, 4]);
+        var decision = new NativeSpellDamageReroll("damage", 0, replacement, "replacement-roll");
+        var target = original with { DamageRerolls = [decision] };
+        NativeMagicEffectResult Receive(NativeMagicTarget t, NativeCompletedMagicCast? c = null) =>
+            NativeMagicEffectResolution.Resolve(catalog, c ?? cast, [t], owner, owner);
+        var result = Receive(target);
+        Assert.True(result.Status == "resolved", result.Status + ": " + result.Reason);
+        Assert.Equal(expected, Assert.Single(Assert.Single(result.Targets!).Outcomes).Amount);
+        Assert.Equal(new[] { 1, 1, 4 }, original.ComponentRolls["damage"]);
+        Assert.Equal(grant.Id, result.DamageRerollEvidence!.GrantId);
+        Assert.Equal(read, Assert.Single(result.DamageRerollEvidence.ReadRevisions));
+        Assert.Equal(decision.ReceiptId, Assert.Single(result.DamageRerollEvidence.ReceiptIds));
+        Assert.Equal(6, Assert.Single(Assert.Single(Receive(original).Targets!).Outcomes).Amount);
+        Assert.Empty(Receive(original).DamageRerollEvidence!.ReceiptIds);
+        Assert.NotEqual("resolved", Receive(target with { DamageRerolls = [decision, decision with
+            { ReceiptId = "second-reroll" }] }).Status);
+        Assert.NotEqual("resolved", Receive(target with { DamageRerolls = [decision with { DieIndex = 2 }] }).Status);
+        Assert.NotEqual("resolved", Receive(target with { DamageRerolls = [decision with { ReplacementFace = 11 }] }).Status);
+        Assert.NotEqual("resolved", Receive(target with { DamageRerolls = [decision with { ComponentId = "not-damage" }] }).Status);
+        Assert.NotEqual("resolved", Receive(target with { DefenseRoll = new(NativeRollMode.Normal, 2),
+            ComponentRolls = new Dictionary<string, IReadOnlyList<int>>() }).Status);
+        owner.Current = basis with { ApplicableGrantIds = [] };
+        Assert.NotEqual("resolved", Receive(target).Status);
+        owner.Current = basis with { ReadRevisions = [] };
+        Assert.NotEqual("resolved", Receive(target).Status);
+        owner.Current = basis with { CasterId = "different-caster" };
+        Assert.NotEqual("resolved", Receive(target).Status);
+        owner.Current = null;
+        Assert.NotEqual("resolved", Receive(original).Status);
+        owner.Current = basis;
+        owner.Verified = null;
+        Assert.NotEqual("resolved", Receive(target).Status);
+        owner.Verified = origin.Profile;
+        owner.Require = false;
+        Assert.NotEqual("resolved", Receive(target).Status);
+        owner.Require = true;
+        owner.Claimed.Add(decision.ReceiptId);
+        Assert.NotEqual("resolved", Receive(target).Status);
+        owner.Claimed.Clear();
+        var sacred = Cast("sacred-flame", "effect.sacred-flame.srd52.v1", level: 11);
+        Assert.NotEqual("resolved", Receive(target with { DefenseRoll = new(NativeRollMode.Normal, 2) }, sacred).Status);
+
+        // The delivery merge receives source reads and replacement receipts,
+        // not just the resulting sum. No new receipt can alias prior claims.
+        var reads = new List<NativeCombatExecutionRevision> { new("health", "target", 5, 6) };
+        var receipts = new List<string> { "delivery" };
+        Assert.True(NativeSpellTraitRerolls.Merge(result.DamageRerollEvidence, reads, receipts, ["cast-1"]));
+        Assert.Contains(read, reads);
+        Assert.Contains(decision.ReceiptId, receipts);
+        Assert.False(NativeSpellTraitRerolls.Merge(result.DamageRerollEvidence, reads, receipts, []));
+        Assert.False(NativeSpellTraitRerolls.Merge(result.DamageRerollEvidence,
+            [read with { ExpectedRevision = 6, CandidateRevision = 6 }], [], []));
+        Assert.False(NativeSpellTraitRerolls.Merge(result.DamageRerollEvidence, [], [], [decision.ReceiptId]));
+    }
+
 }
