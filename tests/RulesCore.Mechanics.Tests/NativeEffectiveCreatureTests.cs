@@ -1815,8 +1815,10 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         Assert.Equal("advancement-transition-required", NativeCreatureAdvancementReceiving.PlanOwnerLoaded(catalog, command, owner).Status);
     }
 
-    [Fact]
-    public void SynchronizedRosterReceivesEverySharedDependencyAndPreservesDistinctIndividualBalances()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SynchronizedRosterReceivesEverySharedDependencyAndPreservesDistinctIndividualBalances(bool mixedRoster)
     {
         var owner = Guid.NewGuid();
         var character = Guid.NewGuid();
@@ -1844,11 +1846,25 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
             a.Projection.OccurrenceId, NativeCompanionPersistence.Bonded, NativeCompanionDeployment.Deployed, [invocation.OccurrenceId]);
         var second = first with { RelationshipId = "second", CreatureOccurrenceId = b.Projection.OccurrenceId,
             Deployment = NativeCompanionDeployment.Dismissed };
-        var roster = new NativeCompanionRelationshipState(character.ToString("D"), 2, [first, second]);
-        NativeCompanionCapacityGrant[] capacity = [new(character.ToString("D"), "verified-capacity", new(2, 1, 1))];
-        var state = new NativeCompanionLifecycleReceivingState(character, 4, roster, [track], capacity, a, OtherIndividuals: [b]);
+        // Same ordinary definition, but this individual has never acquired
+        // advancement. It has independent spent balances and no source read.
+        var ordinaryRequest = Request("runner-ordinary");
+        var ordinaryBasis = projector.ProjectEffective(ordinaryRequest);
+        var ordinary = new NativeCompanionIndividualEvidence(ordinaryRequest, 6,
+            new("runner-ordinary", 5, ordinaryBasis.Values["hit-points.maximum"].Value!.Value,
+                4, new("ordinary-temp", 1), false, false,
+                ordinaryBasis.HitDice.Select(p => new NativeHitDiePool(p, 0)).ToArray()),
+            ordinaryBasis.Resources.Select(p => p with { Current = 0 }).ToArray());
+        var third = second with { RelationshipId = "third", CreatureOccurrenceId = ordinaryRequest.OccurrenceId };
+        NativeCompanionRelationship[] relationships = mixedRoster ? [first, second, third] : [first, second];
+        var roster = new NativeCompanionRelationshipState(character.ToString("D"), 2, relationships);
+        NativeCompanionCapacityGrant[] capacity = [new(character.ToString("D"), "verified-capacity", new(mixedRoster ? 3 : 2, 1, 1))];
+        NativeCompanionIndividualEvidence[] Others() => mixedRoster ? [b, ordinary] : [b];
+        NativeCompanionIndividualRevision[] OtherRevisions() => Others().Select(i =>
+            new NativeCompanionIndividualRevision(i.Projection.OccurrenceId, i.StateRevision, i.Health.Revision)).ToArray();
+        var state = new NativeCompanionLifecycleReceivingState(character, 4, roster, [track], capacity, a, OtherIndividuals: Others());
         var readScope = new NativeCompanionRosterScope(owner, character, catalog.RulesetId, catalog.Fingerprint, 4, 2);
-        var rosterOwner = new RosterOwner(new(readScope, roster, [track], capacity, [a, b]));
+        var rosterOwner = new RosterOwner(new(readScope, roster, [track], capacity, Others().Prepend(a).ToArray()));
         var before = NativeCompanionRecipientBinding.ProjectOwnerLoaded(catalog, readScope, rosterOwner);
         Assert.Equal("partial", before.Status);
         var oldRead = Assert.Single(before.ReadRevisions!, r => r.Domain == "creature-progression");
@@ -1864,7 +1880,7 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         var aPool = Assert.Single(a.Health.HitDice, d => d.Entitlement.SourceId == id);
         var bPool = Assert.Single(b.Health.HitDice, d => d.Entitlement.SourceId == id);
         var command = new NativeCompanionSynchronizationReceivingRequest(catalog.RulesetId, catalog.Fingerprint, "sync-roster",
-            4, 2, new("runner-a", 7, 3), [nextA, nextB], OtherIndividualRevisions: [new("runner-b", 7, 3)],
+            4, 2, new("runner-a", 7, 3), [nextA, nextB], OtherIndividualRevisions: OtherRevisions(),
             IncreasedHitDice: new Dictionary<string, IReadOnlyDictionary<string, int>>
             {
                 ["runner-a"] = new Dictionary<string, int> { [aPool.Entitlement.OccurrenceId] = 1 },
@@ -1897,7 +1913,24 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         Assert.Equal(5, result.EntitlementHealth!.CurrentHitPoints);
         Assert.Equal(1, Assert.Single(result.EntitlementHealth.HitDice, d => d.Entitlement.SourceId == id).Remaining);
         Assert.Equal(1, Assert.Single(result.EntitlementResources!, r => r.Id == "resource.creature-advancement.sync").Current);
-        var other = Assert.Single(result.OtherEntitlements!);
+        var other = result.OtherEntitlements![0];
+        Assert.Equal(mixedRoster ? 2 : 1, result.OtherEntitlements.Count);
+        void AssertOrdinaryUnchanged(NativeCompanionLifecycleReceivingPlan candidate)
+        {
+            if (!mixedRoster) return;
+            var unchanged = candidate.OtherEntitlements![1];
+            Assert.Null(unchanged.Health);
+            Assert.Null(unchanged.Resources);
+            Assert.Equal(ordinaryBasis.Values["hit-points.maximum"].Value,
+                unchanged.EffectiveCreature.Values["hit-points.maximum"].Value);
+            Assert.True(ordinaryBasis.HitDice.ToHashSet().SetEquals(unchanged.EffectiveCreature.HitDice));
+            Assert.DoesNotContain(candidate.NextAdvancements!, e => e.Scope.OccurrenceId == ordinaryRequest.OccurrenceId);
+            Assert.Equal(new NativeCombatExecutionRevision("creature-state", ordinaryRequest.OccurrenceId, 6, 6),
+                Assert.Single(candidate.Revisions!, rev => rev.Domain == "creature-state" && rev.OwnerId == ordinaryRequest.OccurrenceId));
+            Assert.Equal(new NativeCombatExecutionRevision("health", ordinaryRequest.OccurrenceId, 5, 5),
+                Assert.Single(candidate.Revisions!, rev => rev.Domain == "health" && rev.OwnerId == ordinaryRequest.OccurrenceId));
+        }
+        AssertOrdinaryUnchanged(result);
         Assert.Equal(9, other.Health!.CurrentHitPoints);
         Assert.Equal(1, Assert.Single(other.Health.HitDice, d => d.Entitlement.SourceId == id).Remaining);
         Assert.Equal(0, Assert.Single(other.Resources!, r => r.Id == "resource.creature-advancement.sync").Current);
@@ -1912,14 +1945,14 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         // current dependency once after the existing owner commits.
         a = a with { StateRevision = 8, Advancement = nextA, Health = result.EntitlementHealth, Resources = result.EntitlementResources! };
         b = b with { StateRevision = 8, Advancement = nextB, Health = other.Health, Resources = other.Resources! };
-        rosterOwner.Current = rosterOwner.Current with { Individuals = [a, b] };
+        rosterOwner.Current = rosterOwner.Current with { Individuals = Others().Prepend(a).ToArray() };
         Assert.Contains(newRead, NativeCompanionRecipientBinding.ProjectOwnerLoaded(catalog, readScope, rosterOwner).ReadRevisions!);
-        state = state with { Individual = a, OtherIndividuals = [b] };
+        state = state with { Individual = a, OtherIndividuals = Others() };
         var dismissCommand = new NativeCompanionLifecycleCommand("dismiss-after-sync", 2, roster.CharacterId, first.RelationshipId,
             new("dismiss", invocation.OccurrenceId, NativeCompanionLifecycleOperation.Dismiss, NativeCompanionPersistence.Bonded));
         var dismiss = new NativeCompanionLifecycleReceivingRequest(catalog.RulesetId, catalog.Fingerprint, 4,
             new("runner-a", 8, a.Health.Revision), dismissCommand,
-            OtherIndividualRevisions: [new("runner-b", 8, b.Health.Revision)]);
+            OtherIndividualRevisions: OtherRevisions());
         var dismissScope = selector with { Operation = NativeCompanionOwnerOperation.Lifecycle,
             Individual = dismiss.Individual, EventId = dismissCommand.EventId };
         authority.Loaded = new(dismissScope, state, Lifecycle: dismiss);
@@ -1939,7 +1972,7 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         var bind = new NativeCreatureSynchronizedBindingChange(NativeCreatureSynchronizedBindingOperation.Bind, extra.OccurrenceId);
         var binding = new NativeCompanionSynchronizationReceivingRequest(catalog.RulesetId, catalog.Fingerprint, "bind-extra",
             4, 2, new("runner-a", 8, a.Health.Revision), [boundA],
-            OtherIndividualRevisions: [new("runner-b", 8, b.Health.Revision)], BindingChange: bind);
+            OtherIndividualRevisions: OtherRevisions(), BindingChange: bind);
         NativeCompanionLifecycleReceivingPlan PlanBinding(NativeCompanionSynchronizationReceivingRequest r)
         {
             var bindingScope = selector with { Individual = r.Individual, EventId = r.EventId };
@@ -1957,8 +1990,12 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         Assert.Equal(8, Assert.Single(bound.Revisions!, r => r.Domain == "creature-state" && r.OwnerId == "runner-b").CandidateRevision);
         Assert.Null(bound.EntitlementHealth);
         Assert.Null(bound.EntitlementResources);
-        Assert.Null(Assert.Single(bound.OtherEntitlements!).Health);
-        Assert.Null(Assert.Single(bound.OtherEntitlements!).Resources);
+        Assert.All(bound.OtherEntitlements!, change =>
+        {
+            Assert.Null(change.Health);
+            Assert.Null(change.Resources);
+        });
+        AssertOrdinaryUnchanged(bound);
         a = a with { StateRevision = 9, Advancement = Assert.Single(bound.NextAdvancements!) };
         state = state with { Individual = a };
         var removedA = nextA with { Scope = nextA.Scope with { StateRevision = 10 } };
@@ -1971,6 +2008,7 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         Assert.Null(removed.EntitlementHealth);
         Assert.Null(removed.EntitlementResources);
         Assert.Equal(8, Assert.Single(removed.Revisions!, r => r.Domain == "creature-state" && r.OwnerId == "runner-b").CandidateRevision);
+        AssertOrdinaryUnchanged(removed);
     }
 
     [Fact]
