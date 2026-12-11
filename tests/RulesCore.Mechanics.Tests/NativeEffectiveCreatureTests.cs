@@ -60,10 +60,25 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
                  "attackDamageRiders":[{"id":"venom-damage","attackProfileId":"bite","damageDice":[{"damageTypeId":"poison","count":1,"faces":4}]}],
                  "resources":[]
                }}},
+              {"id":"monster.native-test-condition-rider","name":"Native Test Condition Rider","kind":"monster",
+               "definition":{"nativeEffectiveProfile":{
+                 "abilityScores":{"strength":14,"dexterity":12,"constitution":12,"intelligence":3,"wisdom":10,"charisma":8},
+                 "sizeId":"size.medium","movementSpeeds":{"walk":40},
+                 "defenseContributions":{"natural-armor":2,"size":0},
+                 "hitDice":[{"poolId":"innate","sourceId":"monster.native-test-condition-rider","faces":8,"baseHitPointGains":[4,5]}],
+                 "baseAttackBonus":3,"proficiencyBonus":2,"naturalAttacks":[
+                   {"id":"bite","delivery":"melee","governingAbility":"strength","functionalAnatomyId":"jaw",
+                    "damageProfile":{"damageDice":[{"damageTypeId":"piercing","count":1,"faces":4}],"reachFeet":5,"governingAbilityDamageGroupIndex":0}}],
+                 "attackConditionRiders":[{"id":"venom-condition","attackProfileId":"bite","trigger":"damaging-hit",
+                    "saveId":"fortitude","saveDc":12,"conditionId":"condition.rider-fixture","durationRounds":2}],
+                 "resources":[]
+               }}},
               {"id":"monster.source-only","name":"Source Only","kind":"monster",
                "definition":{"str":10,"dex":12,"hp":{"average":6},"ac":[12],"action":[{"name":"Bite","entries":["Source prose"]}]}}
             ]}
             """);
+        File.WriteAllText(Path.Combine(native, "rider-condition.json"),
+            """{"id":"condition.rider-fixture","name":"Rider Fixture","kind":"condition","effects":[]}""");
         File.WriteAllText(Path.Combine(native, "skill.json"),
             """{"id":"skill.test","name":"Test Skill","kind":"skill","defaultAbility":"strength"}""");
         File.WriteAllText(Path.Combine(native, "training-skill.json"),
@@ -272,6 +287,10 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
                  "eligibility":[{"referencePoint":"effectiveProjection","predicate":{"capabilityPredicates":[
                    {"kind":"naturalAttack","targetId":"bite","requirement":"available"}]}}],
                  "progression":[{"milestone":1,"abilityMinimums":{"strength":14}}]}},
+              {"id":"creature-advancement.condition-rider-fixture","kind":"creature-advancement","name":"Condition rider fixture",
+               "definition":{"authority":"independentCreature","authoritySourceId":"creature-advancement.condition-rider-fixture",
+                 "progression":[{"milestone":1,"capabilityRules":[{"kind":"attackConditionRider","targetId":"venom-condition","available":false}]},
+                   {"milestone":2,"capabilityRules":[{"kind":"attackConditionRider","targetId":"venom-condition","available":true,"riderSaveDc":15}]}]}},
               {"id":"creature-advancement.rider-fixture","kind":"creature-advancement","name":"Originating damage rider fixture",
                "definition":{"authority":"independentCreature","authoritySourceId":"creature-advancement.rider-fixture",
                  "progression":[{"milestone":1,"capabilityRules":[{"kind":"attackDamageRider","targetId":"venom-damage","available":false}]},
@@ -1413,6 +1432,121 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         public bool Authorizes(NativeHealthState health, NativeHealthCommand command) => Allow;
         public bool AuthorizesGroupedDamage(NativeCatalogSnapshot catalog, NativeHealthState health,
             NativeVerifiedDamageRequest request, NativeGroupedCombatDamageResult mitigation, NativeTypedCriticalResult? critical) => Grouped;
+    }
+
+    private sealed class ConditionRiderOwner(NativeCreatureConditionRiderBasis basis, bool receive = true)
+        : NativeConditionOccurrenceResolutionTests.ExecutionAuthority(receive: receive),
+          INativeCreatureConditionRiderAuthority, INativeContextualAttackAuthority,
+          INativeProjectedCombatAttackAuthority, INativeGroupedCombatDamageAuthority
+    {
+        internal NativeCreatureConditionRiderBasis Basis = basis;
+        internal bool AllowRider = true;
+        public bool RequiresCreatureRiders(NativeCatalogSnapshot catalog, NativeCombatHealthExecutionState current,
+            NativeCombatHealthExecutionRequest request) => true;
+        public NativeCreatureConditionRiderBasis? LoadCreatureRiderBasis(NativeCatalogSnapshot catalog,
+            NativeCombatHealthExecutionState current, NativeCombatHealthExecutionRequest request) => Basis;
+        public bool AuthorizesRiderDecision(NativeCatalogSnapshot catalog, NativeCombatHealthExecutionState current,
+            NativeCombatHealthExecutionRequest request, NativeCreatureAttackConditionRider rider,
+            NativeCreatureConditionRiderDecision decision) => AllowRider;
+        public bool AuthorizesProfile(NativeCatalogSnapshot catalog, NativeVerifiedCombatAttackRequest attack,
+            NativeContextualAttackProfile profile) =>
+            Basis.Creature.NaturalAttackProfiles?.SingleOrDefault(p => p.ProfileId == profile.ProfileOccurrenceId)?.Matches(profile) == true;
+        public bool AuthorizesProjectedProgression(NativeCatalogSnapshot catalog, NativeVerifiedCombatAttackRequest request,
+            NativeProjectedAttackProgression progression) => progression.IndividualOccurrenceId == Basis.Creature.OccurrenceId;
+        public bool AuthorizesGroupedDamage(NativeCatalogSnapshot catalog, NativeHealthState health,
+            NativeVerifiedDamageRequest request, NativeGroupedCombatDamageResult mitigation, NativeTypedCriticalResult? critical) => true;
+    }
+
+    [Fact]
+    public void SaveDependentConditionRiderReceivesExactRootAndHealthInOneExistingTransaction()
+    {
+        var request = Request(definition: "monster.native-test-condition-rider") with { VerifiedFunctionalAnatomyIds = ["jaw"] };
+        var scope = FoundationScope(request);
+        const string id = "creature-advancement.condition-rider-fixture";
+        NativeCreatureAdvancementReadResult Read(int level) =>
+            Advance(scope, request, NativeCreatureFoundationEstablishment.Ordinary,
+                [new(id, "condition-development", Milestone: new(id, request.OccurrenceId, scope.StateRevision, level))]);
+        var early = Read(1).Creature!;
+        var late = Read(2).Creature!;
+        Assert.Empty(early.AttackConditionRiders!);
+        Assert.Equal(NativeCreatureCapabilityPossession.Possessed, Assert.Single(early.CapabilityStates!).Possession);
+        Assert.Equal(NativeCreatureCapabilityAvailability.Unavailable, Assert.Single(early.CapabilityStates!).Availability);
+        Assert.Equal(15, Assert.Single(late.AttackConditionRiders!).SaveDc);
+        var resolved = Assert.Single(late.NaturalAttackProfiles!);
+        var profile = new NativeContextualAttackProfile("encounter", "attack", request.OccurrenceId, "target",
+            "bite-source", "bite", NativeContextualAttackKind.Natural, "strength", 5,
+            resolved.DamageDice, ReachFeet: 5, FunctionalAnatomyOccurrenceIds: ["jaw-instance"]);
+        var attack = new NativeVerifiedCombatAttackRequest("encounter", "attack", request.OccurrenceId, "target",
+            "bite-source", catalog.RulesetId, catalog.Fingerprint, "melee", "size.medium", "size.medium",
+            new("owner-projected", null, NativeCombatAttackSourceKind.Natural, 2, 0,
+                ProjectedProgression: new(request.OccurrenceId, 3, 2)), 15, null,
+            NativeDefenseProfile.Normal, new Dictionary<string, int>(), ContextualProfile: profile);
+        var health = new NativeHealthState("target", 3, 30, 20, new("temp", 2), false, false, []);
+        var magic = new NativeMagicLifecycleSnapshot(catalog.RulesetId, catalog.Fingerprint, "magic", 0, 0, [], [], []);
+        var conditions = new NativeConditionOccurrenceSnapshot("encounter", catalog.RulesetId, catalog.Fingerprint, 0, []);
+        var grapples = new NativeGrappleState("encounter", 0, []);
+        var events = new NativeCombatEventState("encounter", 4,
+            [new(new("attack", request.OccurrenceId, "bite-source", NativeCombatEventKind.Activity, "opening"),
+                NativeCombatEventPhase.During, ProvisionalEvidenceId: "hit")]);
+        var activities = new[] { request.OccurrenceId, "target" }.Select(actor =>
+            NativeCombatActivityResolution.Initialize("encounter", actor, NativeActionBudgetExperiment.Independent).State!).ToArray();
+        var current = new NativeCombatHealthExecutionState(health, magic, conditions, grapples, events, activities);
+        var damage = new NativeVerifiedDamageRequest("encounter", "damage", "bite-source", "target", "target",
+            3, catalog.RulesetId, catalog.Fingerprint, NativeDamageOriginKind.Attack, 5,
+            Attack: attack, AttackDisposition: NativeDamageAttackDisposition.OrdinaryHit,
+            DamageGroups: [new("piercing", [5])], ContextualProfileRolls: [[3]]);
+        var save = new NativeVerifiedSavingThrowRequest("encounter", "rider-save", "target", "rider-event",
+            catalog.RulesetId, catalog.Fingerprint, "fortitude", 15,
+            new("constitution", 1, 0, ExtendedSaveModifier: 0), 9, null, false, []);
+        var decision = new NativeCreatureConditionRiderDecision("venom-condition", "rider-event", save);
+        var root = new NativeConditionOccurrence("target", "condition.rider-fixture", decision.EventId);
+        var consequence = new NativeConditionRelationshipRequest(
+            new(new("condition-event", "encounter", 0, [new(root, true)]), "magic", 0, []), 0, []);
+        var command = new NativeCombatHealthExecutionRequest(
+            new("checkpoint", 4, "encounter", NativeCombatEventOperation.Resolve, "attack",
+                EvidenceId: "settled", Outcome: NativeCombatEventOutcome.Completed),
+            "magic", 0, 0, 0, Damage: new(damage, "magic", 0, []), Consequences: consequence,
+            CreatureRiders: new("attack", [decision]));
+        var basis = new NativeCreatureConditionRiderBasis("attack", late,
+            [new("creature-state", request.OccurrenceId, scope.StateRevision, scope.StateRevision)]);
+        var owner = new ConditionRiderOwner(basis);
+        NativeCombatHealthExecutionPlan Plan(NativeCombatHealthExecutionRequest r, ConditionRiderOwner? verifier = null) =>
+            NativeCombatHealthExecution.Plan(catalog, current, r, verifier ?? owner);
+        var plan = Plan(command);
+        Assert.True(plan.Status == "ready-for-owner-commit", plan.Status + ": " + plan.Reason);
+        Assert.Equal(17, plan.Health!.CurrentHitPoints);
+        Assert.Contains(root, plan.Conditions!.Snapshot!.Roots);
+        var outcome = Assert.Single(plan.CreatureRiderOutcomes!);
+        Assert.Equal("applied", outcome.Status);
+        Assert.Equal(2, outcome.DurationRounds);
+        Assert.Equal(false, outcome.Save!.Succeeded);
+        Assert.Contains(decision.EventId, plan.Envelope!.NewReceiptIds);
+        Assert.Contains(save.EventId, plan.Envelope.NewReceiptIds);
+        Assert.Contains(Assert.Single(basis.ReadRevisions), plan.Envelope.Revisions);
+        Assert.Equal("creature-rider-evidence-required", Plan(command with { CreatureRiders = null }).Status);
+        Assert.Equal("adjudication-required", Plan(command with { Consequences = null }).Status);
+        Assert.Equal("creature-rider-evidence-required", Plan(command with
+        { CreatureRiders = new("attack", [decision with { Save = save with { Dc = 12 } }]) }).Status);
+        var saved = Plan(command with { Consequences = null,
+            CreatureRiders = new("attack", [decision with { Save = save with { FirstDie = 16 } }]) });
+        Assert.Equal("ready-for-owner-commit", saved.Status);
+        Assert.Equal("saved", Assert.Single(saved.CreatureRiderOutcomes!).Status);
+        Assert.Null(saved.Conditions);
+        var suppressed = Plan(command with { Consequences = null,
+            CreatureRiders = new("attack", [decision with { Save = null, Suppressed = true }]) });
+        Assert.Equal("ready-for-owner-commit", suppressed.Status);
+        Assert.Equal("suppressed", Assert.Single(suppressed.CreatureRiderOutcomes!).Status);
+        owner.AllowRider = false;
+        Assert.Equal("unauthorized", Plan(command).Status);
+        owner.AllowRider = true;
+        owner.Basis = basis with { Creature = early };
+        Assert.Equal("creature-rider-evidence-required", Plan(command).Status);
+        var withheld = Plan(command with { Consequences = null, CreatureRiders = new("attack", []) });
+        Assert.Equal("ready-for-owner-commit", withheld.Status);
+        Assert.Empty(withheld.CreatureRiderOutcomes!);
+        Assert.Equal("owner-transaction-unavailable", Plan(command, new ConditionRiderOwner(basis, receive: false)).Status);
+        Assert.Equal(20, health.CurrentHitPoints);
+        Assert.Empty(conditions.Roots);
     }
 
     private sealed class OriginatingRiderDamageOwner(NativeEffectiveCreatureProjection effective) :

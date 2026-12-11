@@ -146,7 +146,8 @@ public sealed record NativeCreatureInnateProfile(
     string? CreatureTypeId = null, decimal? ChallengeRating = null,
     IReadOnlyList<NativeCreatureDamageDefense>? DamageDefenses = null,
     IReadOnlyList<NativeCreatureInnateSpell>? InnateSpells = null,
-    IReadOnlyList<NativeCreatureAttackDamageRider>? AttackDamageRiders = null);
+    IReadOnlyList<NativeCreatureAttackDamageRider>? AttackDamageRiders = null,
+    IReadOnlyList<NativeCreatureAttackConditionRider>? AttackConditionRiders = null);
 
 /// <summary>Arithmetic inputs after the owning mechanical systems have resolved
 /// applicable contributions. Not a feature-grant or acquisition contract.
@@ -228,7 +229,9 @@ public sealed record NativeEffectiveCreatureProjection(string RulesetId, string 
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     IReadOnlyList<NativeCreatureDamageDefense>? DamageDefenses = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    IReadOnlyList<NativeCreatureAttackDamageRider>? AttackDamageRiders = null);
+    IReadOnlyList<NativeCreatureAttackDamageRider>? AttackDamageRiders = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<NativeCreatureAttackConditionRider>? AttackConditionRiders = null);
 
 internal static class NativeEffectiveCreature
 {
@@ -784,9 +787,15 @@ internal static class NativeEffectiveCreature
             Issue("creature-attack-rider-unresolved", request.DefinitionId, "Malformed or conflicting native originating attack rider.");
             return Result("invalid");
         }
-        return withRiders with
+        var withConditions = NativeCreatureConditionRiders.Compose(catalog, innate, withRiders, complete, capabilityRules ?? []);
+        if (withConditions is null)
         {
-            CapabilityFacts = NativeCreatureCapabilities.Facts(innate, withRiders, complete)
+            Issue("creature-condition-rider-unresolved", request.DefinitionId, "Malformed or conflicting native condition rider.");
+            return Result("invalid");
+        }
+        return withConditions with
+        {
+            CapabilityFacts = NativeCreatureCapabilities.Facts(innate, withConditions, complete)
         };
     }
 }

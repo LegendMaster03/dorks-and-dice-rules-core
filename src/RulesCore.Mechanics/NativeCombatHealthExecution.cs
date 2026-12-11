@@ -32,7 +32,8 @@ public sealed record NativeCombatHealthExecutionRequest(
     long ExpectedConditionRevision, long ExpectedGrappleRevision,
     NativeCombatHealthSettlementRequest? Damage = null, NativeCombatRecoveryRequest? Recovery = null,
     NativeConditionRelationshipRequest? Consequences = null,
-    NativeCoupDeGraceRequest? CoupDeGrace = null);
+    NativeCoupDeGraceRequest? CoupDeGrace = null,
+    NativeCreatureConditionRiderRequest? CreatureRiders = null);
 
 // Exact health owner snapshots and ordinary roll evidence for a single
 // resolved spell delivery, shared by the held and cooperative receivers.
@@ -47,7 +48,8 @@ public sealed record NativeCombatHealthExecutionPlan(string Status,
     NativeHealthConditionChange? HealthCondition = null, string? Reason = null,
     NativeCoupDeGracePlan? CoupDeGrace = null,
     NativeCombatDefeatEvidence? Defeat = null, NativeCombatDamageTriggers? DamageTriggers = null,
-    NativeGroupedCombatDamageResult? GroupedMitigation = null, NativeCombatSurvivalSpend? SurvivalSpend = null);
+    NativeGroupedCombatDamageResult? GroupedMitigation = null, NativeCombatSurvivalSpend? SurvivalSpend = null,
+    IReadOnlyList<NativeCreatureConditionRiderOutcome>? CreatureRiderOutcomes = null);
 
 public interface INativeCombatHealthExecutionAuthority : INativeCombatHealthSettlementAuthority,
     INativeCombatRecoveryAuthority, INativeConditionRelationshipAuthority, INativeCombatEventAuthority
@@ -385,24 +387,36 @@ public static class NativeCombatHealthExecution
             survivalSpend = staged.SurvivalSpend;
         }
 
+        var riders = NativeCreatureConditionRiderReceiving.Receive(catalog, current, r, triggers, authority);
+        if (riders.Status != "resolved") return Fail(riders.Status, riders.Reason ?? "Condition rider receiving rejected.");
+        receipts.AddRange(riders.ReceiptIds ?? []);
+        if (receipts.Any(x => !Id(x)) || receipts.Distinct(StringComparer.Ordinal).Count() != receipts.Count ||
+            references.Any(x => receipts.Contains(x, StringComparer.Ordinal)))
+            return Fail("invalid-input", "Rider receipts must be distinct from all existing operation receipts and references.");
+        if (magic.Receipts.Any(x => receipts.Contains(x.EventId, StringComparer.Ordinal)))
+            return Fail("duplicate-event", "A claimed rider receipt already exists in the magical scope.");
+
         NativeConditionOccurrencePlan? nextConditions = null;
         var nextGrapples = grapples;
-        if ((change is null) != (r.Consequences is null))
-            return Fail("adjudication-required", "Receive the exact health-derived condition and all linked consequences, or none.");
-        if (change is not null && r.Consequences is { } consequences)
+        var rootChanges = new HashSet<NativeConditionOccurrenceChange>(riders.Changes ?? []);
+        if (change is not null && !rootChanges.Add(NativeConditionOccurrenceChange.From(change)))
+            return Fail("invalid-input", "Rider and health roots cannot overlap.");
+        if ((rootChanges.Count == 0) != (r.Consequences is null))
+            return Fail("adjudication-required", "Receive exact health and rider conditions and all linked consequences, or none.");
+        if (r.Consequences is { } consequences)
         {
             var cm = consequences.ConditionMagic;
-            var expected = new HashSet<NativeConditionOccurrenceChange> { NativeConditionOccurrenceChange.From(change) };
+            var expected = new HashSet<NativeConditionOccurrenceChange>(rootChanges);
             foreach (var br in consequences.Breaks)
             {
                 var hold = grapples.Holds.SingleOrDefault(x => x.Id == br.HoldId);
-                if (hold is null || !change.Add || hold.HolderId != change.TargetId)
-                    return Fail("invalid-input", "Only an exact health-derived automatic hold break is eligible.");
+                if (hold is null || !rootChanges.Any(c => c.Add && c.Occurrence.TargetId == hold.HolderId))
+                    return Fail("invalid-input", "Only an exact health- or rider-derived automatic hold break is eligible.");
                 expected.Add(new(new(hold.HeldId, "condition.grappled", hold.Id), false));
                 if (hold.Pinned) expected.Add(new(new(hold.HeldId, "condition.pinned", hold.Id), false));
             }
             if (cm.Conditions.Changes is not { } changes || changes.Count != expected.Count || !expected.SetEquals(changes))
-                return Fail("invalid-input", "Receive only the exact HP-derived condition and linked hold roots.");
+                return Fail("invalid-input", "Receive only the exact HP- and rider-derived conditions and linked hold roots.");
             // Evaluate condition-driven termination against the result of
             // damage-driven maintenance, never the original magic twice.
             var settled = NativeConditionRelationshipSettlement.Plan(catalog, conditions, nextMagic, grapples,
@@ -432,7 +446,7 @@ public static class NativeCombatHealthExecution
                 spend.Before.ExpectedRevision, spend.Before.ExpectedRevision + 1));
         revisions.AddRange(activities.Select(a => new NativeCombatExecutionRevision("activity", a.ActorId,
             a.Revision, a.Revision)));
-        foreach (var dependency in defenseReads ?? [])
+        foreach (var dependency in (defenseReads ?? []).Concat(riders.Revisions ?? []))
         {
             var existing = revisions.SingleOrDefault(v => v.Domain == dependency.Domain && v.OwnerId == dependency.OwnerId);
             if (existing is null) revisions.Add(dependency);
@@ -445,7 +459,8 @@ public static class NativeCombatHealthExecution
             Array.AsReadOnly(receipts.ToArray()), Array.AsReadOnly(revisions.ToArray()));
         var candidate = new NativeCombatHealthExecutionPlan("ready-for-owner-commit", envelope, nextHealth, nextMagic,
             nextConditions, nextGrapples, advanced.State, mitigation, change, CoupDeGrace: coup,
-            Defeat: defeatEvidence, DamageTriggers: triggers, GroupedMitigation: groupedMitigation, SurvivalSpend: survivalSpend);
+            Defeat: defeatEvidence, DamageTriggers: triggers, GroupedMitigation: groupedMitigation, SurvivalSpend: survivalSpend,
+            CreatureRiderOutcomes: riders.Outcomes);
         return authority.CanReceiveAtomically(catalog, current, r, candidate) ? candidate :
             Fail("owner-transaction-unavailable", "Complete owner authorization and atomic receiving are required.");
     }
