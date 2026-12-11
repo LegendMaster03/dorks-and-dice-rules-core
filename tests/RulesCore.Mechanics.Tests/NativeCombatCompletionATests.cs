@@ -14,8 +14,20 @@ public sealed class NativeCombatCompletionATests
         INativeCombatDefeatAuthority, INativeCombatRecoveryAuthority, INativeDirectZeroAuthority, INativeDmDefeatAuthority,
         INativeCoupDeGraceHealthExecutionAuthority, INativeBreathWeaponActivationAuthority,
         INativeBreathWeaponDeliveryAuthority, INativeBreathWeaponCompletionAuthority,
-        INativeCreatureBreathActivationAuthority
+        INativeCreatureBreathActivationAuthority, INativeLifeSiphonAuthority
     {
+        public NativeLifeSiphonBasis? SiphonBasis { get; set; }
+        public NativeTriggeredDamageHistory? CommittedTrigger { get; set; }
+        public bool ReceiveSiphon { get; set; } = true;
+        public NativeLifeSiphonBasis? LoadLifeSiphon(NativeCatalogSnapshot catalog,
+            NativeCombatHealthExecutionState current, NativeLifeSiphonRequest request) => SiphonBasis;
+        public bool AuthorizesLifeSiphon(NativeCatalogSnapshot catalog, NativeCombatHealthExecutionState current,
+            NativeLifeSiphonRequest request, NativeLifeSiphonBasis basis) =>
+            basis == SiphonBasis && basis.Damage == CommittedTrigger &&
+            Claimed.Contains(request.DamageEventId);
+        public bool CanReceiveLifeSiphonAtomically(NativeCatalogSnapshot catalog, NativeCombatHealthExecutionState current,
+            NativeLifeSiphonRequest request, NativeLifeSiphonPlan candidate) =>
+            AllowCommit && ReceiveSiphon && candidate.Recovery!.Envelope!.NewReceiptIds.All(id => !Claimed.Contains(id));
         public NativeCreatureBreathBasis? CreatureBreath { get; set; }
         public NativeCreatureBreathBasis? LoadCreatureBreath(NativeCatalogSnapshot catalog, NativeCombatActivityState actor,
             NativeCombatEventState events, NativeBreathWeaponActivationRequest request) => CreatureBreath;
@@ -44,7 +56,8 @@ public sealed class NativeCombatCompletionATests
             NativeBreathWeaponCompletionRequest request, NativeCombatParentCompletionPlan candidate) =>
             AllowCommit && candidate.ReceiptIds!.All(id => !Claimed.Contains(id));
         public bool AuthorizesBaseline(string characterId, NativeOriginProfile profile) =>
-            characterId == BreathBasis?.CharacterId.ToString("D") && VerifiedOrigin is { } expected &&
+            (characterId == BreathBasis?.CharacterId.ToString("D") ||
+                characterId == SiphonBasis?.CharacterId.ToString("D")) && VerifiedOrigin is { } expected &&
             System.Text.Json.JsonElement.DeepEquals(System.Text.Json.JsonSerializer.SerializeToElement(expected),
                 System.Text.Json.JsonSerializer.SerializeToElement(profile));
         public bool AuthorizesGrant(string characterId, NativeOriginProfile profile, NativeOriginEffectiveGrant grant) =>
@@ -1318,6 +1331,128 @@ public sealed class NativeCombatCompletionATests
         var complete = NativeBreathWeaponExecution.PlanCompletion(c, e, completion, owner);
         Assert.True(complete.Status == "ready-for-owner-commit", complete.Status + ": " + complete.Reason);
         Assert.Equal(NativeCombatEventPhase.After, complete.Events!.Stack[^1].Phase);
+    }
+
+
+    [Theory]
+    [InlineData(8, 0, 0, 3, "ready-for-owner-commit")]
+    [InlineData(4, 50, 0, 2, "ready-for-owner-commit")]
+    [InlineData(8, 100, 0, 0, "ineligible")]
+    [InlineData(8, 0, 1, 3, "adjudication-required")]
+    public void ActualOffTurnChthonicSiphonConsumesOneUseAndExistingRecovery(
+        int necrotic, int resistance, int general, int healing, string expectedStatus)
+    {
+        var c = NativeCatalog();
+        var origin = NativeOriginAbyssalPoisonPricingTests.Direct(c, "chthonic");
+        Assert.Equal(NativeOriginConstructionStatus.Authorized, origin.Status);
+        var grant = Assert.Single(origin.Profile!.Underlying.InherentGrants,
+            g => g.Identity.MechanicalDefinitionId == "trait.chthonic-life-siphon");
+        var character = Guid.NewGuid();
+        var projection = new NativeCharacterProjection(1, c.RulesetId, c.Fingerprint, "partial",
+            new Dictionary<string, NativeNumeric> { ["proficiency.bonus"] = new("resolved", 3) }, [], [], [], []);
+        var owner = new Authority { VerifiedOrigin = origin.Profile };
+        var a = NativeCombatActivityResolution.Initialize("encounter", "attacker", NativeActionBudgetExperiment.Independent).State!;
+        var t = NativeCombatActivityResolution.Initialize("encounter", "target", NativeActionBudgetExperiment.Independent).State!;
+        t = NativeCombatActivityResolution.Plan(t, new("target-turn-start", t.Revision, "encounter", "target",
+            "actual-target-turn", "initiative", NativeCombatActivityKind.StartTurn), owner).State!;
+        Assert.False(a.Budget.OnTurn);
+        Assert.True(t.Budget.OnTurn);
+        var e = NativeCombatEventResolution.Initialize("encounter").State!;
+        e = NativeCombatEventResolution.Plan(e, new("open-damage", e.Revision, "encounter",
+            NativeCombatEventOperation.Open, "damage", Opening: new("damage", a.ActorId,
+                "actual-necrotic-source", NativeCombatEventKind.Activity, "damage-opening")), owner).State!;
+        var targetHp = new NativeHealthState("target-health", 5, 30, 30, null, false, false, []);
+        var magic = new NativeMagicLifecycleSnapshot(c.RulesetId, c.Fingerprint, "magic", 2, 1, [], [], []);
+        var conditions = new NativeConditionOccurrenceSnapshot("encounter", c.RulesetId, c.Fingerprint, 0, []);
+        var grapples = NativeGrappleResolution.Initialize("encounter");
+        var targetState = new NativeCombatHealthExecutionState(targetHp, magic, conditions, grapples, e, [a, t]);
+        var mapping = new NativeCombatTargetContext(c.RulesetId, c.Fingerprint, "encounter", "roster", 4,
+            new("attacker", "combatant-model.complex", "size.medium"),
+            new("target", "combatant-model.standard", "size.medium"),
+            new("target", "target", NativeCombatTargetKind.Creature, NativeCombatDamageReceiverKind.OrdinaryHealth,
+                targetHp.OwnerId, targetHp.Revision));
+        var damage = new NativeVerifiedDamageRequest("encounter", "damage", "actual-necrotic-source", "target",
+            targetHp.OwnerId, targetHp.Revision, c.RulesetId, c.Fingerprint, NativeDamageOriginKind.Other,
+            necrotic + 2, ApplicableDamageReduction: [general],
+            DamageGroups: [new("necrotic", [necrotic], Resistances: [resistance], Immune: resistance == 100),
+                new("fire", [2])]);
+        var damageRequest = new NativeCombatHealthExecutionRequest(
+            new("resolve-damage", e.Revision, "encounter", NativeCombatEventOperation.Resolve, "damage",
+                EvidenceId: "actual-damage-resolution", Outcome: NativeCombatEventOutcome.Completed),
+            magic.ScopeId, magic.Revision, conditions.Revision, grapples.Revision,
+            Damage: new(damage, magic.ScopeId, magic.Revision, []));
+        var settled = NativeCombatTargetExecution.PlanOrdinary(c, mapping, 4, targetState, damageRequest, owner);
+        Assert.True(settled.Status == "ready-for-owner-commit", settled.Status + ": " + settled.Reason);
+        var history = new NativeTriggeredDamageHistory(mapping, settled.Ordinary!);
+        // Trigger opens in the actual completed damage's After window.
+        e = NativeCombatEventResolution.Plan(settled.Ordinary!.Events!,
+            new("open-siphon", settled.Ordinary.Events!.Revision, "encounter", NativeCombatEventOperation.Open,
+                "siphon", Opening: new("siphon", a.ActorId, grant.Id, NativeCombatEventKind.TriggeredEffect,
+                    "siphon-opening", NativeCombatTriggerKind.Event, "damage", NativeCombatEventPhase.After,
+                    "damage")), owner).State!;
+        var sourceHp = new NativeHealthState(character.ToString("D"), 7, 20, 19,
+            new("existing-temp", 2), false, false, []);
+        var sourceState = targetState with { Health = sourceHp, Events = e, Magic = settled.Ordinary.Magic! };
+        var recovery = new NativeCombatHealthExecutionRequest(
+            new("resolve-siphon", e.Revision, "encounter", NativeCombatEventOperation.Resolve, "siphon",
+                EvidenceId: "siphon-recovery-evidence", Outcome: NativeCombatEventOutcome.Completed),
+            magic.ScopeId, sourceState.Magic.Revision, conditions.Revision, grapples.Revision,
+            Recovery: new("encounter", a.ActorId, sourceHp.OwnerId, grant.Id, c.RulesetId, c.Fingerprint,
+                new("siphon", sourceHp.Revision, NativeHealthOperation.Heal, healing)));
+        var resource = new NativeResource("owned-siphon-use", 3, 3, "long-rest");
+        var characterRead = new NativeCombatExecutionRevision("character", character.ToString("D"), 8, 8);
+        var scheduleRead = new NativeCombatExecutionRevision("schedule", "initiative", 10, 10);
+        var basis = new NativeLifeSiphonBasis(character, 8, origin, projection, history, t.TurnId,
+            "initiative", 10, null, "siphon-resources", 9, resource,
+            [characterRead, scheduleRead, new("target-mapping", "roster", 4, 4)]);
+        owner.SiphonBasis = basis;
+        var request = new NativeLifeSiphonRequest("damage", t.TurnId, recovery);
+        NativeLifeSiphonPlan Receive(NativeLifeSiphonRequest? r = null) =>
+            NativeLifeSiphonExecution.Plan(c, sourceState, r ?? request, owner);
+        Assert.Null(Receive().Recovery); // Candidate damage is not a historical receipt.
+        owner.CommittedTrigger = history;
+        owner.Claimed.UnionWith(settled.Ordinary.Envelope!.NewReceiptIds);
+        var result = Receive();
+        Assert.True(result.Status == expectedStatus, result.Status + ": " + result.Reason);
+        if (expectedStatus != "ready-for-owner-commit")
+        {
+            Assert.Null(result.Recovery);
+            Assert.Null(result.Resource);
+            return;
+        }
+
+        Assert.Equal(20, result.Recovery!.Health!.CurrentHitPoints); // ordinary maximum applies
+        Assert.Equal(sourceHp.TemporaryHitPoints, result.Recovery.Health.TemporaryHitPoints);
+        Assert.Equal(2, result.Resource!.Current);
+        Assert.Equal(2, NativeResourceResolution.Recover(resource, 2, NativeRecoveryEvent.ShortRest).Current);
+        Assert.Equal(3, NativeResourceResolution.Recover(resource, 2, NativeRecoveryEvent.LongRest).Current);
+        Assert.Equal(t.TurnId, result.TurnOccurrenceId);
+        Assert.Equal(grant.Id, result.GrantId);
+        Assert.Contains(scheduleRead, result.Recovery.Envelope!.Revisions);
+        Assert.Contains(characterRead, result.Recovery.Envelope.Revisions);
+        Assert.Contains(new NativeCombatExecutionRevision("resource", "siphon-resources", 9, 10),
+            result.Recovery.Envelope.Revisions);
+        Assert.All(result.Recovery.Envelope.Revisions.Where(r => r.Domain == "activity"),
+            r => Assert.Equal(r.ExpectedRevision, r.CandidateRevision));
+        Assert.Equal(NativeCombatEventPhase.After, result.Recovery.Events!.Stack[^1].Phase);
+        Assert.Equal(19, sourceHp.CurrentHitPoints);
+        Assert.Equal(3, resource.Current);
+        Assert.Null(Receive(request with { TurnOccurrenceId = "different-turn" }).Recovery);
+        Assert.Null(Receive(request with { Recovery = recovery with { Recovery = recovery.Recovery! with
+            { Health = recovery.Recovery.Health with { Amount = healing + 1 } } } }).Recovery);
+        owner.SiphonBasis = basis with { PriorTurnUseEventId = "previous-siphon-on-this-turn" };
+        Assert.Equal("turn-use-unavailable", Receive().Status);
+        owner.SiphonBasis = basis with { Resource = resource with { Current = 0 } };
+        Assert.Equal("insufficient-resource", Receive().Status);
+        owner.SiphonBasis = basis with { ReadRevisions = [characterRead] };
+        Assert.Null(Receive().Recovery);
+        owner.SiphonBasis = basis;
+        owner.ReceiveSiphon = false;
+        Assert.Equal("owner-transaction-unavailable", Receive().Status);
+        Assert.Null(Receive().Resource);
+        owner.ReceiveSiphon = true;
+        owner.Claimed.UnionWith(result.Recovery.Envelope.NewReceiptIds);
+        Assert.Null(Receive().Recovery);
     }
 
 }
