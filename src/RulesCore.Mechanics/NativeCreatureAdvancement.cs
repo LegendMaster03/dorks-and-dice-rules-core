@@ -6,6 +6,10 @@ using RulesCore.Content;
 
 namespace RulesCore.Mechanics;
 
+/// <summary>Progression authority for any supported individual creature, including
+/// standalone DM-developed NPCs, Sidekicks, and companions. Companion bonds are
+/// optional applications, not a prerequisite. The authority identifies the
+/// development source, not an in-world owner or a playable class selection.</summary>
 public enum NativeCreatureAdvancementAuthorityKind
 {
     CharacterClass, CharacterFeature, IndependentCreature, SynchronizedProgression
@@ -100,6 +104,13 @@ internal sealed record NativeCreatureAdvancementRow(int Milestone,
 public enum NativeCreatureAdvancementReferencePoint { Definition, EstablishedFoundation, EffectiveProjection }
 internal sealed record NativeCreatureAdvancementEligibility(
     NativeCreatureAdvancementReferencePoint? ReferencePoint, NativeCompanionEligibility Predicate);
+/// <summary>Internal reusable creature-development definition. Class-like NPC
+/// progressions use this foundation, not the playable character class catalog.
+/// General DM/Sidekick use and restricted feature-granted use are distinguished
+/// by authorized acquisition and applicability; catalog presence grants neither.
+/// A specialized progression such as Warlock Familiar is intended to be applied
+/// only through its granting Pact, not offered as an independent class choice.
+/// This describes the design boundary, not an additional access check.</summary>
 internal sealed record NativeCreatureAdvancementDefinition(
     NativeCreatureAdvancementAuthorityKind Authority, string AuthoritySourceId,
     IReadOnlyList<NativeCreatureAdvancementRow> Progression,
