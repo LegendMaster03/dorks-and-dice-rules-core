@@ -134,8 +134,19 @@ public static class NativeCompanionInitiativeReceiving
             new("companion-relationship", relationship.CharacterId, current.Relationships.Revision, relationships.Revision),
             new("activity", other.ActorId, other.Revision, other.Revision)
         };
+        // Regeneration and the enclosing roster both depend on the mapped
+        // individual and may include the same external progression reads.
+        // The combined owner receives one exact revision per dependency.
+        var revisions = envelope.Revisions.ToList();
+        foreach (var read in dependencies.Concat(reads))
+        {
+            var existing = revisions.SingleOrDefault(v => v.Domain == read.Domain && v.OwnerId == read.OwnerId);
+            if (existing is null) revisions.Add(read);
+            else if (existing != read)
+                return Fail("stale-revision", "Boundary and companion receiving dependencies disagree.");
+        }
         var candidate = new NativeCompanionBoundaryPlan("ready-for-owner-commit", envelope with {
-            Revisions = Array.AsReadOnly(envelope.Revisions.Concat(dependencies).Concat(reads).ToArray())
+            Revisions = revisions.AsReadOnly()
         }, boundary, relationships, Array.AsReadOnly(permissions));
         return authority.CanReceiveCompanionBoundaryAtomically(catalog, current, actor, request, candidate)
             ? candidate : Fail("owner-transaction-unavailable", "Existing scheduler, boundary, effects and permissions require atomic receiving.");

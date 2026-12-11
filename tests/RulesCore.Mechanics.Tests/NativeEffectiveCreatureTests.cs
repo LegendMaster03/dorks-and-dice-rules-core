@@ -2432,7 +2432,7 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         standaloneOwner.Current = standalone;
         var developed = AdvanceIndependent();
         Assert.Equal("ready-for-owner-commit", developed.Status);
-        Assert.Empty(developed.Revisions!.Where(r => r.Domain == "character"));
+        Assert.DoesNotContain(developed.Revisions!, r => r.Domain == "character");
         Assert.Equal(0, developed.Creature!.Values["movement.walk"].Value);
         Assert.Equal(foundation, Assert.Single(developed.Creature.HitDice));
         var newChoice = developed.Creature.ElectiveOpportunities!.Single(o =>
@@ -2992,8 +2992,14 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
             NativeVerifiedDamageRequest request, NativeGroupedCombatDamageResult mitigation, NativeTypedCriticalResult? critical) => Grouped;
     }
 
-    private sealed class RegenerationOwner(NativeCreatureRegenerationBasis basis) : INativeCreatureRegenerationAuthority
+    private sealed class RegenerationOwner(NativeCreatureRegenerationBasis basis) : INativeCreatureRegenerationAuthority,
+        INativeCompanionBoundaryAuthority
     {
+        public bool AuthorizesCompanionBoundary(NativeCatalogSnapshot c, NativeCompanionCommandExecutionState s,
+            NativeCombatBoundaryExecutionState actor, NativeCompanionBoundaryRequest r) => Allow;
+        public bool CanReceiveCompanionBoundaryAtomically(NativeCatalogSnapshot c, NativeCompanionCommandExecutionState s,
+            NativeCombatBoundaryExecutionState actor, NativeCompanionBoundaryRequest r, NativeCompanionBoundaryPlan p) =>
+            Atomic && p.Envelope!.NewReceiptIds.All(id => !Claimed.Contains(id));
         internal NativeCreatureRegenerationBasis Basis = basis;
         internal bool Allow = true, Atomic = true, Suppressed = false;
         internal HashSet<string> Claimed = [];
@@ -3184,6 +3190,87 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         Assert.Equal(0, Assert.Single(owner.Basis.Individual.Health.HitDice).Remaining);
         Assert.Equal(0, Assert.Single(owner.Basis.Individual.Resources).Current);
         Assert.DoesNotContain("regen-duplicate", owner.Claimed);
+    }
+
+    private sealed class RegenerationEncounterOwner(NativeCompanionEncounterEvidence<NativeCompanionOwnerBoundaryInput> evidence)
+        : INativeCompanionEncounterOwner<NativeCompanionOwnerBoundaryInput>
+    {
+        public NativeCompanionEncounterEvidence<NativeCompanionOwnerBoundaryInput>? Load(NativeCompanionEncounterScope scope) =>
+            scope == evidence.Scope ? evidence : null;
+    }
+
+    [Fact]
+    public void MaintainedRegenerationComposesCanonicalRosterAndBoundaryDependenciesOnce()
+    {
+        var input = Request(definition: "monster.native-test-regeneration");
+        var scope = FoundationScope(input);
+        const string id = "creature-advancement.regeneration-fixture";
+        var advancement = new NativeCreatureAdvancementEvidence(scope, NativeCreatureFoundationEstablishment.Ordinary,
+            input, [new(id, "development", Milestone: new(id, input.OccurrenceId, scope.StateRevision, 2))], []);
+        var character = Guid.NewGuid();
+        var characterId = character.ToString("D");
+        var identity = new NativeFeatureAcquisitionIdentity("class-feature.f.access", "class.f", "track-f", 1);
+        var acquisition = Assert.IsType<NativeRecipientFeatureAcquisition>(NativeRecipientFeatureGrants.Read(catalog, identity));
+        NativeVerifiedRecipientAcquisitionProjection[] tracks = [
+            new(character, 4, catalog.RulesetId, catalog.Fingerprint, identity.SourceId, identity.ClassOccurrenceId, 1, [acquisition]) ];
+        var invocation = Assert.Single(NativeCompanionRecipientBinding.Entitlements(character, [acquisition]));
+        var relationship = new NativeCompanionRelationship(characterId, "bond", input.DefinitionId, input.OccurrenceId,
+            NativeCompanionPersistence.Bonded, NativeCompanionDeployment.Deployed, [invocation.OccurrenceId]);
+        var roster = new NativeCompanionRelationshipState(characterId, 1, [relationship]);
+        var projected = NativeCompanionRecipientBinding.ProjectRoster(catalog, character, 4, roster, [input], tracks, [],
+            advancements: [advancement]);
+        Assert.Equal("partial", projected.Status);
+        var creature = projected.Creatures![input.OccurrenceId];
+        var health = new NativeHealthState(input.OccurrenceId, 3, 11, 2, new("temp", 2), false, false,
+            creature.HitDice.Select(p => new NativeHitDiePool(p, 0)).ToArray());
+        var individual = new NativeCompanionIndividualEvidence(input, scope.StateRevision, health,
+            creature.Resources.Select(p => p with { Current = 0 }).ToArray(), advancement);
+        const string actor = "companion-actor";
+        var companion = NativeCombatActivityResolution.Initialize("encounter", actor, NativeActionBudgetExperiment.Independent).State!;
+        var controller = NativeCombatActivityResolution.Initialize("encounter", "owner-actor", NativeActionBudgetExperiment.Independent).State!;
+        var ready = NativeReadyResolution.Initialize("encounter", actor).State!;
+        var delay = NativeDelayResolution.Initialize("encounter", actor).State!;
+        var events = NativeCombatEventResolution.Initialize("encounter").State!;
+        var magic = new NativeMagicLifecycleSnapshot(catalog.RulesetId, catalog.Fingerprint, "magic", 0, 0, [], [], []);
+        var actorState = new NativeCombatBoundaryExecutionState(companion, ready, delay, events, magic);
+        var command = new NativeCompanionCommandExecutionState(roster, [], controller, companion, events, "schedule", 2,
+            NativeDelayInitiativeMode.Standard, NativeCompanionRecipientBinding.Facts(creature), [invocation], [],
+            new("encounter", "schedule", 2, NativeDelayInitiativeMode.Standard, "block", [actor],
+                controller.ActorId, actor, controller.ActorId, 12, 12, null, null, "bond", input.OccurrenceId));
+        var current = new NativeCompanionCooperativeSkillState(command, character, 4, tracks, input,
+            scope.StateRevision, 3, Advancement: advancement);
+        var read = new NativeCombatExecutionRevision("creature-state", input.OccurrenceId, scope.StateRevision, scope.StateRevision);
+        var characterRead = new NativeCombatExecutionRevision("character", characterId, 4, 4);
+        var basis = new NativeCreatureRegenerationBasis(actor, individual, creature, [read, characterRead]);
+        var authority = new RegenerationOwner(basis);
+        var start = new NativeTurnBoundaryCommand("start", "encounter", "initiative",
+            new(actor, "turn", NativeEffectBoundaryPhase.Start), 6, companion.Revision, ready.Revision, delay.Revision, []);
+        var request = new NativeCompanionBoundaryRequest("bond", 1, controller.Revision,
+            new(catalog.RulesetId, catalog.Fingerprint, NativeDelayInitiativeMode.Standard, "schedule", 2, events.Revision,
+                "effects", 3, magic.Revision, start, Regeneration: new("turn", health.Revision, [new("renewal", "regen")])));
+        var commandScope = new NativeCompanionCommandExecutionScope(catalog.RulesetId, catalog.Fingerprint, "bond", 1,
+            controller.Revision, companion.Revision, 2, NativeDelayInitiativeMode.Standard);
+        var selector = new NativeCompanionEncounterScope(scope.OwnerId, character, commandScope, "encounter", input.OccurrenceId,
+            4, scope.StateRevision, 3, events.Revision, start.EventId, NativeCompanionEncounterOperation.Boundary);
+        var owner = new RegenerationEncounterOwner(new(selector, current, new(actorState, request)));
+        NativeCompanionBoundaryPlan Plan() => NativeCompanionEncounterReceiving.Boundary(catalog, selector, owner, authority);
+        authority.Basis = basis with { ReadRevisions = [read, characterRead with { ExpectedRevision = 3, CandidateRevision = 3 }] };
+        Assert.Equal("stale-revision", Plan().Status);
+        authority.Basis = basis;
+        authority.Atomic = false;
+        Assert.Equal("owner-transaction-unavailable", Plan().Status);
+        authority.Atomic = true;
+        var result = Plan();
+        Assert.True(result.Status == "ready-for-owner-commit", result.Status + ": " + result.Reason);
+        Assert.Equal(7, result.Boundary!.RegeneratedHealth!.CurrentHitPoints);
+        Assert.Equal(read, Assert.Single(result.Envelope!.Revisions, r => r.Domain == "creature-state"));
+        Assert.Equal(characterRead, Assert.Single(result.Envelope.Revisions, r => r.Domain == "character"));
+        Assert.Equal(result.Envelope.Revisions.Count,
+            result.Envelope.Revisions.Select(r => (r.Domain, r.OwnerId)).Distinct().Count());
+        Assert.Contains("regen", result.Envelope.NewReceiptIds);
+        Assert.Equal(health.TemporaryHitPoints, result.Boundary.RegeneratedHealth.TemporaryHitPoints);
+        Assert.Equal(2, individual.Health.CurrentHitPoints);
+        Assert.Equal(0, Assert.Single(individual.Resources).Current);
     }
 
     private sealed class ConditionRiderOwner(NativeCreatureConditionRiderBasis basis, bool receive = true)

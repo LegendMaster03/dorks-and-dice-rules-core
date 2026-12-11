@@ -12,3 +12,7 @@ Regression fixture covers a closed and an open gate, milestone amount, ordinary 
 ## Delay acceptance
 
 The ordinary boundary receiver now has a complete original-start/original-end/destination-start/destination-end regression for both Standard and Block initiative. The active regeneration profile heals on original start even though no turn budget opens, withholds duplicate recurrence at destination start, and preserves health/resource/dice state across the two destination boundaries. The test simulates receiving complete candidates through the existing scheduler envelope and verifies receipt uniqueness and atomic refusal. Validation pending.
+
+### Maintained boundary dependency reconciliation
+
+The complete companion boundary envelope now deduplicates matching revisions supplied by regeneration and the canonical roster and rejects conflicting revisions before the enclosing atomic gate. Regression composes a maintained advanced creature through the actual owner-loaded encounter boundary and ordinary recovery planner, verifies stale character evidence and atomic refusal, and requires unique individual and character dependency reads. Validation pending.
