@@ -58,21 +58,57 @@ public static class NativeTraitDefinitionCatalog
         family.GetString() is "biological" or "construct"
             ? family.GetString() : null;
 
-    internal static void ValidateOriginFamilies(IEnumerable<NativeRuleEntity> entities)
+    internal static void ValidateOriginUsages(IReadOnlyList<NativeRuleEntity> entities)
     {
+        var byId = entities.ToDictionary(entity => entity.Id, StringComparer.Ordinal);
         foreach (var entity in entities)
         {
-            if (entity.Category == "origin-trait")
-                throw new NativeCatalogLoadException("invalid_trait_origin_family",
-                    entity.Id + ": Use kind trait with an explicit Origin family.");
-            if (!entity.Definition.TryGetProperty("originFamily", out _))
-                continue;
-            if (entity.Definition.EnumerateObject().Count(p => p.Name == "originFamily") != 1 ||
-                !TryReadOriginPayload(entity, out _))
-                throw new NativeCatalogLoadException("invalid_trait_origin_family",
-                    entity.Id + ": Origin family requires an applicable canonical trait payload.");
+            if (entity.Category == "origin-trait" ||
+                IsTrait(entity) && entity.Definition.EnumerateObject().Any(p =>
+                    p.Name is "trait" or "originFamily" or "originBindings" or
+                        "originComposition" or "requiresOperationalComponent"))
+                throw InvalidUsage(entity.Id, "Canonical traits must use flat, source-neutral authoring.");
+        }
+
+        if (!byId.TryGetValue("rule.creature-origination", out var rule)) return;
+        if (!IsOriginRule(rule))
+            throw InvalidUsage(rule.Id, "Expected the canonical Origination rule.");
+        if (rule.Definition.TryGetProperty("biologicalTransmission", out var policy) &&
+            policy.ValueKind == JsonValueKind.Object &&
+            policy.TryGetProperty("genes", out var genes))
+            ValidateMap(genes, false);
+
+        if (rule.Definition.TryGetProperty("methodDefinitions", out var methods) &&
+            methods.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var method in methods.EnumerateArray())
+                if (method.ValueKind == JsonValueKind.Object &&
+                    method.TryGetProperty("id", out var id) &&
+                    id.ValueKind == JsonValueKind.String && id.GetString() == "construct-assembly" &&
+                    method.TryGetProperty("traitUsages", out var usages))
+                    ValidateMap(usages, true);
+        }
+
+        void ValidateMap(JsonElement usages, bool construct)
+        {
+            if (usages.ValueKind != JsonValueKind.Object ||
+                usages.EnumerateObject().Select(p => p.Name).Distinct(StringComparer.Ordinal).Count() !=
+                    usages.EnumerateObject().Count())
+                throw InvalidUsage(rule.Id, "Origin usage metadata must be a uniquely keyed object.");
+
+            foreach (var entry in usages.EnumerateObject())
+            {
+                if (!byId.TryGetValue(entry.Name, out var trait) ||
+                    !(construct
+                        ? TryReadConstructPayload(rule, trait, false, out _)
+                        : TryReadBiologicalPayload(rule, trait, out _)))
+                    throw InvalidUsage(entry.Name, "Origin usage must reference a canonical trait and valid contextual metadata.");
+            }
         }
     }
+
+    private static NativeCatalogLoadException InvalidUsage(string id, string message) =>
+        new("invalid_trait_origin_usage", id + ": " + message);
 
     // A usage entry describes the Origin owner's local characteristic, not a
     // separate definition or evidence that an individual acquired the trait.

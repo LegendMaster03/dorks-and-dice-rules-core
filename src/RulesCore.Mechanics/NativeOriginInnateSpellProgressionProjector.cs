@@ -70,10 +70,10 @@ public static class NativeOriginInnateSpellProgressionProjector
             NativeRuleEntity? definition = null;
             if (id is not null)
                 catalog.TryGetById(id, out definition);
-            var hasCanonical = NativeTraitDefinitionCatalog.TryReadOriginPayload(definition, out var canonical) &&
-                (canonical.TryGetProperty("spell", out _) ||
-                 canonical.TryGetProperty("spellList", out _) ||
-                 canonical.TryGetProperty("spellChoices", out _));
+            var hasCanonical = NativeTraitDefinitionCatalog.TryReadBiologicalPayload(catalog, definition, out var authored) &&
+                (authored.TryGetProperty("spell", out _) ||
+                 authored.TryGetProperty("spellList", out _) ||
+                 authored.TryGetProperty("spellChoices", out _));
             var hasEffective = grant.EffectiveValue is { ValueKind: JsonValueKind.Object } value &&
                 (value.TryGetProperty("spell", out _) ||
                  value.TryGetProperty("spellList", out _) ||
@@ -83,8 +83,6 @@ public static class NativeOriginInnateSpellProgressionProjector
                 grant.Identity.Occurrence.Source.Kind != NativeOriginSourceKind.Native ||
                 !catalog.TryGetById(grant.Identity.Occurrence.Source.Id, out var source) ||
                 source is null || source.Category is not ("species" or "ancestry") ||
-                definition is null ||
-                !definition.Definition.TryGetProperty("trait", out var authored) ||
                 grant.EffectiveValue is not { ValueKind: JsonValueKind.Object } current ||
                 !JsonElement.DeepEquals(authored, current) ||
                 !VerifiedSelectedGrant(origin, grant, mixed))

@@ -55,10 +55,10 @@ public static class NativeOriginTremorsenseProjector
             NativeRuleEntity? definition = null;
             if (id is not null)
                 catalog.TryGetById(id, out definition);
-            var hasDefinition = NativeTraitDefinitionCatalog.TryReadOriginPayload(definition, out var trait);
+            var hasDefinition = NativeTraitDefinitionCatalog.TryReadBiologicalPayload(catalog, definition, out var canonical);
             var hasEffectiveSense = IsTremorsense(grant.EffectiveValue);
             var hasCanonicalSense = hasDefinition &&
-                IsTremorsense(definition!.Definition.GetProperty("trait"));
+                IsTremorsense(canonical);
             if (!hasEffectiveSense && !hasCanonicalSense)
                 continue;
 
@@ -67,15 +67,13 @@ public static class NativeOriginTremorsenseProjector
             if (!hasDefinition || !hasCanonicalSense || !hasEffectiveSense ||
                 id is null || !seen.Add(id) ||
                 grant.EffectiveValue is not { ValueKind: JsonValueKind.Object } actual ||
-                !JsonElement.DeepEquals(
-                    definition!.Definition.GetProperty("trait"), actual) ||
+                !JsonElement.DeepEquals(canonical, actual) ||
                 grant.Identity.Occurrence.Source.Kind != NativeOriginSourceKind.Native ||
                 !catalog.TryGetById(grant.Identity.Occurrence.Source.Id, out var source) ||
                 source is null || source.Category is not ("species" or "ancestry") ||
                 !VerifiedGrant(grant))
                 return Unresolved("tremorsense-grant-not-verified:" + (id ?? grant.Id));
 
-            var canonical = definition!.Definition.GetProperty("trait");
             // The selected source supplies the entire range/material configuration.
             // Do not substitute an arbitrary saved parameter or infer a use pool.
             if (grant.ResourceOwners is { Count: > 0 })

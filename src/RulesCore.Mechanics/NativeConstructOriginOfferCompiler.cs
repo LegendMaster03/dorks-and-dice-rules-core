@@ -197,11 +197,12 @@ internal static class NativeConstructOriginOfferCompiler
                         "." + field + "." + ordinal;
                     if (string.IsNullOrWhiteSpace(id) || !seen.Add(id) ||
                         !catalog.TryGetById(id, out var nativeTrait) ||
-                        !NativeTraitDefinitionCatalog.TryReadOriginPayload(nativeTrait, out var canonical))
+                        !NativeTraitDefinitionCatalog.TryReadConstructPayload(catalog, nativeTrait,
+                            field == "operationalOriginTraitIds", out var canonical))
                     {
                         Issue("construct-origin-trait-reference-invalid", referencePath,
                             NativeOriginIssueSeverity.Invalid,
-                            "An installed characteristic must reference a distinct canonical origin-trait.");
+                            "An installed characteristic must reference a distinct canonical trait with Construct usage.");
                         continue;
                     }
 
