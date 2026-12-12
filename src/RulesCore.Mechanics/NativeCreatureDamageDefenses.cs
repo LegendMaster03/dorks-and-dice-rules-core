@@ -29,24 +29,19 @@ public interface INativeCreatureDamageAuthority : INativeGroupedCombatDamageAuth
     NativeCreatureDamageTargetEvidence? LoadCreatureDefenseTarget(NativeCreatureDamageTargetScope scope);
 }
 
-/// <summary>Current personal acquisition and applicability evidence restored by the
-/// existing damage owner. Other defenses (Origin, equipment, form and effects)
-/// remain in the ordinary owner-filtered groups, excluding these acquired terms.
-/// Read revisions include the character and all applicability dependencies.</summary>
-public sealed record NativePersonalTraitDamageEvidence(NativeVerifiedDamageRequest Request,
+/// <summary>Exact current configured Origin resistance evidence restored by the
+/// existing grouped damage owner. Ordinary groups exclude the configured
+/// resistance terms. Read revisions include character and applicability dependencies.</summary>
+public sealed record NativeConfiguredResistanceDamageEvidence(NativeVerifiedDamageRequest Request,
     NativeHealthState Health, Guid CharacterId, long CharacterRevision,
-    NativeCharacterProjection Projection, IReadOnlyList<string> ApplicableGrantIds,
     IReadOnlyList<NativeCombatExecutionRevision> ReadRevisions,
-    NativePersonalConfiguredResistanceEvidence? ConfiguredResistance = null);
+    NativePersonalConfiguredResistanceEvidence ConfiguredResistance);
 
-/// <summary>Opt-in extension of the ordinary grouped damage owner, not another
-/// health or acquisition authority. The owner verifies the target mapping,
-/// complete applicability and dependencies, and revalidates them at settlement.</summary>
-public interface INativePersonalTraitDamageAuthority : INativeGroupedCombatDamageAuthority
+public interface INativeConfiguredResistanceDamageAuthority : INativeGroupedCombatDamageAuthority
 {
-    bool RequiresPersonalTraitDamage(NativeCatalogSnapshot catalog, NativeHealthState health,
+    bool RequiresConfiguredResistanceDamage(NativeCatalogSnapshot catalog, NativeHealthState health,
         NativeVerifiedDamageRequest request);
-    NativePersonalTraitDamageEvidence? LoadPersonalTraitDamage(NativeCatalogSnapshot catalog,
+    NativeConfiguredResistanceDamageEvidence? LoadConfiguredResistanceDamage(NativeCatalogSnapshot catalog,
         NativeHealthState health, NativeVerifiedDamageRequest request);
 }
 
@@ -80,12 +75,12 @@ internal static class NativeCreatureDamageDefenses
         var scope = request.CreatureDefenseTarget;
         var owner = authority as INativeCreatureDamageAuthority;
         bool required = owner?.RequiresCreatureDefenseTarget(catalog, health, request) == true;
-        if (authority is INativePersonalTraitDamageAuthority personal &&
-            personal.RequiresPersonalTraitDamage(catalog, health, request))
+        if (authority is INativeConfiguredResistanceDamageAuthority personal &&
+            personal.RequiresConfiguredResistanceDamage(catalog, health, request))
         {
             if (required || scope is not null)
                 return Fail("invalid-input", "A damage target cannot use both personal and creature defense bases.");
-            return ReceivePersonal(catalog, health, request, personal);
+            return ReceiveConfiguredResistance(catalog, health, request, personal);
         }
         if (scope is null)
             return required ? Fail("creature-defense-target-required", "Actual typed creature defense target required.") : new("resolved");
@@ -147,36 +142,21 @@ internal static class NativeCreatureDamageDefenses
         return Compose(groups, defenses, revisions);
     }
 
-    private static NativeCreatureDamageDefenseReceivingResult ReceivePersonal(NativeCatalogSnapshot catalog,
-        NativeHealthState health, NativeVerifiedDamageRequest request, INativePersonalTraitDamageAuthority owner)
+    private static NativeCreatureDamageDefenseReceivingResult ReceiveConfiguredResistance(NativeCatalogSnapshot catalog,
+        NativeHealthState health, NativeVerifiedDamageRequest request, INativeConfiguredResistanceDamageAuthority owner)
     {
         NativeCreatureDamageDefenseReceivingResult Fail(string reason) =>
-            new("personal-trait-defense-required", Reason: reason);
+            new("configured-resistance-defense-required", Reason: reason);
         if (request.DamageGroups is not { } groups ||
-            owner.LoadPersonalTraitDamage(catalog, health, request) is not { } evidence ||
+            owner.LoadConfiguredResistanceDamage(catalog, health, request) is not { } evidence ||
             evidence.Request != request || evidence.Health != health ||
-            !NativeAcquiredPassiveTraits.TryReadPersonalDefenses(catalog, evidence.CharacterId,
-                evidence.CharacterRevision, evidence.Projection, out var possessed) ||
-            evidence.ApplicableGrantIds is not { Count: <= 100 } applicable ||
-            applicable.Distinct(StringComparer.Ordinal).Count() != applicable.Count ||
-            applicable.Any(id => !possessed.Any(g => g.GrantId == id)) ||
+            evidence.CharacterId == Guid.Empty || evidence.CharacterRevision < 0 ||
             !NativeAcquiredPassiveTraits.ValidPersonalReadRevisions(evidence.CharacterId,
-                evidence.CharacterRevision, evidence.ReadRevisions))
-            return Fail("Exact current personal damage, applicable grants and read dependencies required.");
-        var defenses = possessed.Where(g => applicable.Contains(g.GrantId, StringComparer.Ordinal))
-            .GroupBy(g => g.TraitId, StringComparer.Ordinal)
-            .Select(g => new NativeCreatureDamageDefense(g.Key, g.First().Resistance!.DamageTypeId,
-                "resistance", g.First().Resistance!.Percent)).ToList();
-        // For opted-in configured Origin receiving the ordinary groups
-        // exclude these terms, just as they exclude acquired passive terms.
-        if (evidence.ConfiguredResistance is { } configured)
-        {
-            if (!NativeConfiguredResistanceTrait.TryRead(catalog, configured, evidence.CharacterId.ToString("D"),
-                    owner as INativeCharacterOriginBaselineAuthority, out var bound))
-                return Fail("Exact current authorized lineage and configured resistance required.");
-            defenses.AddRange(bound);
-        }
-        if (!Valid(defenses)) return Fail("Canonical applicable typed defense composition required.");
+                evidence.CharacterRevision, evidence.ReadRevisions) ||
+            evidence.ConfiguredResistance is not { } configured ||
+            !NativeConfiguredResistanceTrait.TryRead(catalog, configured, evidence.CharacterId.ToString("D"),
+                owner as INativeCharacterOriginBaselineAuthority, out var defenses) || !Valid(defenses))
+            return Fail("Exact current authorized lineage, configured resistance and read dependencies required.");
         return Compose(groups, defenses, evidence.ReadRevisions.ToArray());
     }
 

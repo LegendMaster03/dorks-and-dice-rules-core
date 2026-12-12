@@ -259,8 +259,8 @@ public sealed class NativeOriginResistanceOverlapTests
             .GetProperty("damageType").GetProperty("lookup").GetString());
     }
 
-    private sealed class ConfiguredDamageOwner(NativePersonalTraitDamageEvidence evidence)
-        : INativePersonalTraitDamageAuthority, INativeCharacterOriginBaselineAuthority
+    private sealed class ConfiguredDamageOwner(NativeConfiguredResistanceDamageEvidence evidence)
+        : INativeConfiguredResistanceDamageAuthority, INativeCharacterOriginBaselineAuthority
     {
         public NativeOriginProfile? VerifiedOrigin { get; set; }
         public string? VerifiedCharacterId { get; set; }
@@ -273,10 +273,10 @@ public sealed class NativeOriginResistanceOverlapTests
             VerifiedOrigin!.Underlying.InherentGrants.Any(g =>
                 JsonElement.DeepEquals(JsonSerializer.SerializeToElement(g),
                     JsonSerializer.SerializeToElement(grant)));
-        public NativePersonalTraitDamageEvidence Current { get; set; } = evidence;
-        public bool RequiresPersonalTraitDamage(NativeCatalogSnapshot catalog, NativeHealthState health,
+        public NativeConfiguredResistanceDamageEvidence Current { get; set; } = evidence;
+        public bool RequiresConfiguredResistanceDamage(NativeCatalogSnapshot catalog, NativeHealthState health,
             NativeVerifiedDamageRequest request) => true;
-        public NativePersonalTraitDamageEvidence? LoadPersonalTraitDamage(NativeCatalogSnapshot catalog,
+        public NativeConfiguredResistanceDamageEvidence? LoadConfiguredResistanceDamage(NativeCatalogSnapshot catalog,
             NativeHealthState health, NativeVerifiedDamageRequest request) => Current;
         public bool Authorizes(NativeCatalogSnapshot catalog, NativeHealthState health,
             NativeVerifiedDamageRequest request) => true;
@@ -307,15 +307,13 @@ public sealed class NativeOriginResistanceOverlapTests
 
         var character = Guid.NewGuid();
         var id = character.ToString("D");
-        var projection = new NativeCharacterProjection(1, catalog.RulesetId, catalog.Fingerprint,
-            "partial", new Dictionary<string, NativeNumeric>(), [], [], [], []);
         var health = new NativeHealthState(id, 3, 11, 10, new("temp", 2), false, false, []);
         var request = new NativeVerifiedDamageRequest("encounter", "configured-damage", "source", "actor",
             id, 3, catalog.RulesetId, catalog.Fingerprint, NativeDamageOriginKind.Other, 10,
             DamageGroups: [new(type, [8]), new(otherType, [2])]);
         var dependency = new NativeCombatExecutionRevision("character", id, 7, 7);
-        var evidence = new NativePersonalTraitDamageEvidence(request, health, character, 7,
-            projection, [], [dependency], configured);
+        var evidence = new NativeConfiguredResistanceDamageEvidence(request, health, character, 7,
+            [dependency], configured);
         var owner = new ConfiguredDamageOwner(evidence);
         NativeVerifiedDamagePlan Receive() => NativeVerifiedCombatDamage.Plan(catalog, health, request, owner);
         var plan = Receive();
@@ -326,7 +324,7 @@ public sealed class NativeOriginResistanceOverlapTests
         owner.Current = evidence with { ConfiguredResistance = configured with { ApplicableGrantIds = [] } };
         Assert.Equal(10, Receive().Mitigation!.FinalDamage);
         owner.Current = evidence with { ConfiguredResistance = configured with { ApplicableGrantIds = ["unknown"] } };
-        Assert.Equal("personal-trait-defense-required", Receive().Status);
+        Assert.Equal("configured-resistance-defense-required", Receive().Status);
 
         // Alter both the stored grant and the saved offer. Fresh native
         // deconstruction must still reject the substituted damage type.
@@ -343,9 +341,9 @@ public sealed class NativeOriginResistanceOverlapTests
             }
         };
         owner.Current = evidence with { ConfiguredResistance = configured with { Origin = altered } };
-        Assert.Equal("personal-trait-defense-required", Receive().Status);
+        Assert.Equal("configured-resistance-defense-required", Receive().Status);
         owner.Current = evidence with { ReadRevisions = [] };
-        Assert.Equal("personal-trait-defense-required", Receive().Status);
+        Assert.Equal("configured-resistance-defense-required", Receive().Status);
     }
 
     [Fact]
@@ -437,16 +435,14 @@ public sealed class NativeOriginResistanceOverlapTests
             g => g.Identity.MechanicalDefinitionId == "trait.damage-type-resistance");
         var character = Guid.NewGuid();
         var id = character.ToString("D");
-        var projection = new NativeCharacterProjection(1, catalog.RulesetId, catalog.Fingerprint,
-            "partial", new Dictionary<string, NativeNumeric>(), [], [], [], []);
         var health = new NativeHealthState(id, 3, 11, 10, new("temp", 2), false, false, []);
         var request = new NativeVerifiedDamageRequest("encounter", "committed-damage", "source", "actor",
             id, 3, catalog.RulesetId, catalog.Fingerprint, NativeDamageOriginKind.Other, 10,
             DamageGroups: [new(type, [8]), new(otherType, [2])]);
         var dependency = new NativeCombatExecutionRevision("character", id, 7, 7);
         var configured = new NativePersonalConfiguredResistanceEvidence(origin, [grant.Id]);
-        var evidence = new NativePersonalTraitDamageEvidence(request, health, character, 7,
-            projection, [], [dependency], configured);
+        var evidence = new NativeConfiguredResistanceDamageEvidence(request, health, character, 7,
+            [dependency], configured);
         var owner = new ConfiguredDamageOwner(evidence)
         {
             VerifiedCharacterId = id,
@@ -461,7 +457,7 @@ public sealed class NativeOriginResistanceOverlapTests
         owner.Current = evidence with { ConfiguredResistance = configured with { ApplicableGrantIds = [] } };
         Assert.Equal(10, Receive().Mitigation!.FinalDamage);
         owner.Current = evidence with { ConfiguredResistance = configured with { ApplicableGrantIds = ["unknown"] } };
-        Assert.Equal("personal-trait-defense-required", Receive().Status);
+        Assert.Equal("configured-resistance-defense-required", Receive().Status);
 
         // The exact committed grant is authority, not a caller's copied offer
         // or mutable reconstruction of an ancestor's past configuration.
@@ -478,17 +474,17 @@ public sealed class NativeOriginResistanceOverlapTests
             }
         };
         owner.Current = evidence with { ConfiguredResistance = configured with { Origin = altered } };
-        Assert.Equal("personal-trait-defense-required", Receive().Status);
+        Assert.Equal("configured-resistance-defense-required", Receive().Status);
         // An authentic grant with an altered saved offer also fails.
         owner.Current = evidence with { ConfiguredResistance = configured with {
             Origin = origin with { EvaluatedProposal = altered.EvaluatedProposal } } };
-        Assert.Equal("personal-trait-defense-required", Receive().Status);
+        Assert.Equal("configured-resistance-defense-required", Receive().Status);
         owner.Current = evidence;
         owner.VerifiedOrigin = null;
-        Assert.Equal("personal-trait-defense-required", Receive().Status);
+        Assert.Equal("configured-resistance-defense-required", Receive().Status);
         owner.VerifiedOrigin = origin.Profile;
         owner.Current = evidence with { ReadRevisions = [] };
-        Assert.Equal("personal-trait-defense-required", Receive().Status);
+        Assert.Equal("configured-resistance-defense-required", Receive().Status);
     }
 
     [Fact]

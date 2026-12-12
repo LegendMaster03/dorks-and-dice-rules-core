@@ -1060,37 +1060,7 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         saveOwner.Evidence = evidence with { ApplicableGrantIds = ["unknown"] };
         Assert.Equal("trait-save-evidence-required", NativeVerifiedSavingThrow.Resolve(pinned, save, saveOwner).Status);
 
-        var health = new NativeHealthState(characterId, 3, 11, 10, new("temp", 2), false, false, []);
-        var damage = new NativeVerifiedDamageRequest("encounter", "personal-damage", "source", "mapped-actor",
-            characterId, 3, pinned.RulesetId, pinned.Fingerprint, NativeDamageOriginKind.Other, 10,
-            DamageGroups: [new("poison", [8]), new("fire", [2])]);
         var dependency = new NativeCombatExecutionRevision("character", characterId, 7, 7);
-        var damageEvidence = new NativePersonalTraitDamageEvidence(damage, health, character, 7, projection,
-            applicable, [dependency]);
-        var damageOwner = new PersonalTraitDamageOwner(damageEvidence);
-        NativeVerifiedDamagePlan Receive() => NativeVerifiedCombatDamage.Plan(pinned, health, damage, damageOwner);
-        var received = Receive();
-        Assert.Equal("resolved", received.Status);
-        Assert.Equal(6, received.Mitigation!.FinalDamage);
-        Assert.Equal(6, received.Health!.State!.CurrentHitPoints);
-        Assert.Null(received.Health.State.TemporaryHitPoints);
-        Assert.Equal(dependency, Assert.Single(received.DefenseReadRevisions!));
-        Assert.Equal(10, health.CurrentHitPoints);
-        damageOwner.Current = damageEvidence with { ApplicableGrantIds = [applicable[0]] };
-        Assert.Equal(6, Receive().Mitigation!.FinalDamage);
-        damageOwner.Current = damageEvidence with { ApplicableGrantIds = [] };
-        Assert.Equal(10, Receive().Mitigation!.FinalDamage);
-        damageOwner.Current = damageEvidence with { CharacterRevision = 8 };
-        Assert.Equal("personal-trait-defense-required", Receive().Status);
-        damageOwner.Current = damageEvidence with { ApplicableGrantIds = ["unknown"] };
-        Assert.Equal("personal-trait-defense-required", Receive().Status);
-        damageOwner.Current = damageEvidence with { Request = damage with { EventId = "wrong-event" } };
-        Assert.Equal("personal-trait-defense-required", Receive().Status);
-        damageOwner.Current = null;
-        Assert.Equal("personal-trait-defense-required", Receive().Status);
-        damageOwner.Current = damageEvidence;
-        damageOwner.Grouped = false;
-        Assert.Equal("unauthorized", Receive().Status);
 
         var actor = NativeCombatActivityResolution.Initialize("encounter", "mapped-actor",
             NativeActionBudgetExperiment.Independent).State!;
@@ -3817,21 +3787,6 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
             NativeCombatEventState e, NativeMountedState mounted, NativeGrappleState g,
             NativeConditionOccurrenceSnapshot conditions, IReadOnlyList<NativeCombatActivityState> activities,
             long pos, long effects, NativeMovementSpatialRequest r, NativeMovementSpatialPlan candidate) => AllowSpatialReceive;
-    }
-
-    private sealed class PersonalTraitDamageOwner(NativePersonalTraitDamageEvidence evidence) : INativePersonalTraitDamageAuthority
-    {
-        internal NativePersonalTraitDamageEvidence? Current = evidence;
-        internal bool Allow = true, Grouped = true;
-        public bool RequiresPersonalTraitDamage(NativeCatalogSnapshot catalog, NativeHealthState health,
-            NativeVerifiedDamageRequest request) => true;
-        public NativePersonalTraitDamageEvidence? LoadPersonalTraitDamage(NativeCatalogSnapshot catalog,
-            NativeHealthState health, NativeVerifiedDamageRequest request) => Current;
-        public bool Authorizes(NativeCatalogSnapshot catalog, NativeHealthState health, NativeVerifiedDamageRequest request) => Allow;
-        public bool Authorizes(NativeCatalogSnapshot catalog, NativeVerifiedCombatAttackRequest request) => Allow;
-        public bool Authorizes(NativeHealthState health, NativeHealthCommand command) => Allow;
-        public bool AuthorizesGroupedDamage(NativeCatalogSnapshot catalog, NativeHealthState health,
-            NativeVerifiedDamageRequest request, NativeGroupedCombatDamageResult mitigation, NativeTypedCriticalResult? critical) => Grouped;
     }
 
     private sealed class CreatureDamageOwner(NativeCreatureDamageTargetEvidence evidence) : INativeCreatureDamageAuthority
