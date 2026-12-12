@@ -1,0 +1,21 @@
+name: Mastery consumer isolated validation
+on:
+  push:
+    branches: [validation/generalized-trait-consumers]
+permissions:
+  contents: read
+jobs:
+  mastery-regressions:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: '5a95e2efa46500e668362f2319b3aba1c08e08ce'
+          persist-credentials: false
+      - name: Verify exact workstream checkout
+        run: test "$(git rev-parse HEAD)" = "5a95e2efa46500e668362f2319b3aba1c08e08ce"
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build and run focused regression tests
+        run: dotnet test tests/RulesCore.Mechanics.Tests/RulesCore.Mechanics.Tests.csproj -c Release --filter 'FullyQualifiedName~NativeEquipment|FullyQualifiedName~NativeTraitInheritanceTests|FullyQualifiedName~NativeRecipientFeatureGrantsTests|FullyQualifiedName~NativeMovementSpeedResolutionTests|FullyQualifiedName~NativeVerifiedCombatAttackTests|FullyQualifiedName~NativeVerifiedCombatDamageTests'
