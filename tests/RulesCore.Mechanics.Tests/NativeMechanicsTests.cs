@@ -189,7 +189,6 @@ public sealed class NativeMechanicsTests
         var grants = new NativeCompetencyTrainingGrant[]
         {
             new("upbringing.dwarf.general", "dwarf-craft", "competency.smithing", Ranks: 1),
-            new("background.smith", "background-craft", "competency.smithing", Proficient: true),
             new("feat.training", "feat-one", "competency.smithing", Ranks: 1),
             new("feat.training", "feat-two", "competency.smithing", Ranks: 1),
             new("upbringing.goliath.general", "clan-craft", "competency.cooking", Ranks: 2)
@@ -208,14 +207,12 @@ public sealed class NativeMechanicsTests
     }
 
     [Fact]
-    public void RetiredProficiencyDoesNotAddLevelsOrDuplicateRewards()
+    public void CompetencyGrantsRequirePositiveLevelsAndDistinctOccurrences()
     {
         using var fixture = new NativeFixture();
         var grants = new NativeCompetencyTrainingGrant[]
         {
-            new("upbringing", "c", "competency.alchemy", Proficient: true),
-            new("background", "a", "competency.alchemy", Proficient: true),
-            new("feature", "b", "competency.alchemy", Ranks: 2, Proficient: true),
+            new("feature", "b", "competency.alchemy", Ranks: 2),
             new("feature", "rank", "competency.alchemy", Ranks: 1)
         };
         var result = NativeCompetencyTraining.CombineValidated(fixture.Catalog, grants);
@@ -229,9 +226,11 @@ public sealed class NativeMechanicsTests
 
         var single = NativeCompetencyTraining.CombineValidated(fixture.Catalog,
         [
-            new("background", "only", "competency.alchemy", Proficient: true)
+            new("background", "only", "competency.alchemy", Ranks: 0)
         ]);
-        Assert.Equal(new NativeCompetencyTrainingState(0), single.Training["competency.alchemy"]);
+        Assert.Equal("invalid", single.Status);
+        Assert.Empty(single.Training);
+        Assert.Contains(single.Issues, issue => issue.Code == "invalid-competency-grant-effect");
         var repeatedOccurrence = NativeCompetencyTraining.CombineValidated(
             fixture.Catalog,
         [
@@ -495,8 +494,7 @@ public sealed class NativeMechanicsTests
         var earnedAtCap = projector.Project(input with
         {
             EarnedCompetencyTraining = [
-                new("origin", "one", "competency.smithing", Ranks: 6, Proficient: true),
-                new("background", "two", "competency.smithing", Proficient: true)]
+                new("origin", "one", "competency.smithing", Ranks: 6)]
         });
         Assert.Equal(6, earnedAtCap.Values["competency.smithing.level"].Value);
         Assert.Equal(6, earnedAtCap.Values["competency.smithing.earned-ranks"].Value);
@@ -519,7 +517,7 @@ public sealed class NativeMechanicsTests
         var isolated = projector.Project(input with
         {
             EarnedCompetencyTraining = [input.EarnedCompetencyTraining![0],
-                input.EarnedCompetencyTraining[0], new("background", "cooking", "competency.cooking", Ranks: 2, Proficient: true)]
+                input.EarnedCompetencyTraining[0], new("background", "cooking", "competency.cooking", Ranks: 2)]
         });
         Assert.Null(isolated.Values["competency.smithing.level"].Value);
         Assert.Equal(2, isolated.Values["competency.cooking.level"].Value);

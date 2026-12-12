@@ -55,7 +55,7 @@ public sealed class NativeBardArtisticAdvancementTests
         var grant = Assert.Single(training.CompetencyGrants);
         Assert.Equal("bard:artistic-training:4", grant.OccurrenceId);
         Assert.Equal("competency.cooking", grant.CompetencyId);
-        Assert.False(grant.Proficient);
+        Assert.Equal(1, grant.Ranks);
         var existing = new NativeCompetencyTrainingGrant("background.example", "background:training", "competency.cooking", Ranks: 1);
         var combined = NativeCompetencyTraining.CombineValidated(catalog, [existing, grant]);
         Assert.Equal("resolved", combined.Status);

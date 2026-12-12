@@ -2982,7 +2982,7 @@ public sealed class NativeMechanicsApiTests
         Assert.Equal(HttpStatusCode.UnprocessableEntity, missing.StatusCode);
         provider.Stored = new(SupernaturalCharacter, 1, 2, primary, proposal, life!.Authorization,
             [new("class.fixture-training", "class-skill-1", "skill.survival")],
-            [new("class.fixture-training", "class-competency-1", "competency.disguise", Proficient: true)],
+            [],
             new Dictionary<string, string>());
         using var stale = await Send(1);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, stale.StatusCode);

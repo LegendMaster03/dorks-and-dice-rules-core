@@ -9,7 +9,7 @@ namespace RulesCore.Mechanics;
 /// </summary>
 public sealed record NativeCompetencyTrainingGrant(
     string SourceId, string OccurrenceId, string CompetencyId,
-    int Ranks = 0, bool Proficient = false);
+    int Ranks);
 
 /// <summary>Native Competency level after authorized grant aggregation.</summary>
 public sealed record NativeCompetencyTrainingState(int Ranks);
@@ -36,9 +36,8 @@ public static class NativeCompetencyTraining
     private const int TransportRankLimit = 1_000_000;
 
     /// <summary>
-    /// Aggregate already authorized explicit level grants. Retired proficiency
-    /// fields are accepted for source compatibility but never confer level,
-    /// qualification or an alternate grant. The caller still verifies ownership.
+    /// Aggregate already authorized positive level increments.
+    /// The caller still verifies ownership and applicability.
     /// </summary>
     public static NativeCompetencyGrantResult CombineValidated(
         NativeCatalogSnapshot catalog, IReadOnlyList<NativeCompetencyTrainingGrant> grants)
@@ -81,11 +80,10 @@ public static class NativeCompetencyTraining
                     "The grant target must be a native Competency."));
                 continue;
             }
-            if (grant.Ranks is < 0 or > TransportRankLimit ||
-                (grant.Ranks == 0 && !grant.Proficient))
+            if (grant.Ranks is <= 0 or > TransportRankLimit)
             {
                 issues.Add(new("invalid-competency-grant-effect", grant.OccurrenceId,
-                    "Each grant must provide a nonnegative rank increment, proficiency, or both."));
+                    "Each grant must provide a positive rank increment."));
                 continue;
             }
             validated.Add(grant);
@@ -105,8 +103,6 @@ public static class NativeCompetencyTraining
                     "Accumulated ranks exceed the transport safety limit."));
                 continue;
             }
-            // Preserve explicitly authored level increases, not retired
-            // proficiency or any duplicate-proficiency conversions.
             training[grant.CompetencyId] = new(current.Ranks + grant.Ranks);
         }
 

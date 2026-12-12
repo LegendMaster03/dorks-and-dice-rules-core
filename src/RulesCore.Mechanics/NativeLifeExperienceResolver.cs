@@ -153,7 +153,7 @@ public sealed class NativeLifeExperienceResolver(NativeCatalogSnapshot catalog)
                 ? new NativeLifeExperienceEarnedProjection(grants.ToArray(),
                     grants.Where(grant => grant.Kind == "competency-training")
                         .Select(grant => new NativeCompetencyTrainingGrant(grant.SourceId,
-                            CompetencyOccurrence(grant), grant.TargetId, grant.Ranks, grant.Proficient)).ToArray(),
+                            CompetencyOccurrence(grant), grant.TargetId, grant.Ranks)).ToArray(),
                     equipment, equipmentReplacements.ToArray(), items.ToArray(), currency.ToArray()) : null;
             var localTraining = resolveIndependentTraining && sourcesValidated && authorization is not null
                 ? grants.Where((grant, index) => !pendingDuplicateSkills.Contains(index) &&
@@ -165,7 +165,7 @@ public sealed class NativeLifeExperienceResolver(NativeCatalogSnapshot catalog)
                 NativeCompetencyTraining.CombineValidated(catalog, localTraining
                     .Where(grant => grant.Kind == "competency-training")
                     .Select(grant => new NativeCompetencyTrainingGrant(grant.SourceId,
-                        CompetencyOccurrence(grant), grant.TargetId, grant.Ranks, grant.Proficient)).ToArray());
+                        CompetencyOccurrence(grant), grant.TargetId, grant.Ranks)).ToArray());
             if (localCompetencies is { Status: not "resolved" } && localTraining is not null)
             {
                 var affected = localTraining.Where(grant => grant.Kind == "competency-training")
