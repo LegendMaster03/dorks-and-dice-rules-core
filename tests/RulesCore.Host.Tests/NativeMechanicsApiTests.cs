@@ -2942,6 +2942,7 @@ public sealed class NativeMechanicsApiTests
         using var progressedJson = JsonDocument.Parse(raw);
         var progression = progressedJson.RootElement.GetProperty("originProgression");
         Assert.Equal(5, progression.GetProperty("characterLevel").GetInt32());
+        Assert.False(progression.TryGetProperty("skillRanks", out _));
         var hp = progression.GetProperty("hitPoints");
         Assert.Equal("resolved", hp.GetProperty("status").GetString());
         Assert.Equal(5, hp.GetProperty("maximumHitPointBonus").GetInt32());

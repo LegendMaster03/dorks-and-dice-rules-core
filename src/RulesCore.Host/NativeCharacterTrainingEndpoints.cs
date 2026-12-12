@@ -248,7 +248,6 @@ public static class NativeCharacterTrainingEndpoints
             status = "partial",
             characterLevel = level,
             hitPoints = NativeOriginHitPointProgressionProjector.Combine(catalog, origin, character),
-            skillRanks = NativeOriginSkillRankEntitlementProjector.ForCharacter(catalog, origin, character),
             innateSpells = NativeOriginInnateSpellProgressionProjector.ForCharacter(catalog, origin, character),
             darkvision = mixed
                 ? NativeOriginDarkvisionProjector.ProjectApprovedMixed(catalog, origin, level)
