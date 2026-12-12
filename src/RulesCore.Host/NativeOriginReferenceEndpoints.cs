@@ -116,7 +116,7 @@ internal static class NativeOriginReferenceEndpoints
 
     // Usage membership is contextual metadata, not a property of the
     // canonical mechanic. The same identity may appear in both families.
-    private static string[] OriginUsageFamilies(NativeCatalogSnapshot catalog, NativeRuleEntity? entity)
+    internal static string[] OriginUsageFamilies(NativeCatalogSnapshot catalog, NativeRuleEntity? entity)
     {
         if (!NativeTraitDefinitionCatalog.IsTrait(entity)) return [];
         var families = new List<string>(2);
