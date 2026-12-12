@@ -140,7 +140,7 @@ public sealed partial class NativeEquipmentQualifications
         if (NativeTraitAttackEffects.FlatBypassLimit(catalog, trait) is not int limit)
             return Fail("mastery-effect-unresolved", "Current canonical flat bypass limit required.");
         if (bypass > limit)
-            return Fail("invalid-input", "Weak Spot ignores at most three total points of flat reduction.");
+            return Fail("invalid-input", $"Weak Spot ignores at most {limit} total points of flat reduction.");
         var adjusted = r.Damage with { Damage = damage with {
             ApplicableDamageReduction = remainingFlat,
             DamageGroups = adjustedGroups,

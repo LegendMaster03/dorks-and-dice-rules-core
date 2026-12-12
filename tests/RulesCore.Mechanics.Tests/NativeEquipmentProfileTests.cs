@@ -2152,7 +2152,8 @@ public sealed class NativeEquipmentProfileTests
     {
         private readonly string root = Path.Combine(Path.GetTempPath(), "equipment-profile-" + Guid.NewGuid().ToString("N"));
         public NativeCatalogSnapshot Catalog { get; }
-        public Fixture(bool thrownFlurry = false, bool lightFixture = false)
+        public Fixture(bool thrownFlurry = false, bool lightFixture = false,
+            Func<string, string>? rewriteTraits = null)
         {
             var package = Path.Combine(root, "first-party-001");
             var native = Path.Combine(package, "native");
@@ -2297,6 +2298,11 @@ public sealed class NativeEquipmentProfileTests
                       {"traitId":"trait.low-light-vision","requiredTrainingLevel":2,
                        "requiredFactIds":["equipment.handling.two-handed-grip"]}]}
                     """);
+            }
+            if (rewriteTraits is not null)
+            {
+                var path = Path.Combine(native, "traits.json");
+                File.WriteAllText(path, rewriteTraits(File.ReadAllText(path)));
             }
             Catalog = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(root, "first-party-001"));
         }
@@ -5197,6 +5203,59 @@ public sealed class NativeEquipmentProfileTests
         Assert.Equal(5, NativeTraitSpatialEffects.Feet(catalog, "trait.equipment.redirect-strike", "reposition"));
         Assert.Null(NativeTraitSpatialEffects.Feet(catalog, "trait.equipment.pull", "push"));
         Assert.Null(NativeTraitSpatialEffects.Feet(null, "trait.equipment.push", "push"));
+    }
+
+    [Fact]
+    public void ExistingMasteryStagesUseAuthoredAttackAndSpatialMagnitudes()
+    {
+        // Alter only existing typed values in a disposable test catalog. The
+        // production definitions and source eligibility remain unchanged.
+        using var f = new Fixture(rewriteTraits: json => json
+            .Replace("\"maximum\":3", "\"maximum\":4", StringComparison.Ordinal)
+            .Replace("\"minimumFace\":19", "\"minimumFace\":18", StringComparison.Ordinal)
+            .Replace("\"kind\":\"push\",\"feet\":5", "\"kind\":\"push\",\"feet\":10", StringComparison.Ordinal)
+            .Replace("\"kind\":\"reach-extension\",\"feet\":5", "\"kind\":\"reach-extension\",\"feet\":10", StringComparison.Ordinal));
+        var engine = new NativeEquipmentQualifications(f.Catalog);
+        var trained = engine.Resolve(f.Request(new NativeEquipmentQualificationSource("feature.training", "one")));
+        var item = new NativeVerifiedEquipmentItem("sword", 3,
+            new NativeCraftingReference("item.sword", f.Catalog.RulesetId, f.Catalog.Fingerprint),
+            0, 3m, true);
+        var attack = new NativeStandardEquipmentAttackRequest("equipment.weapon.sword", 0, 10, 1,
+            NaturalReachFeet: 5, DistanceFeet: 5);
+        var evidence = new NativeEquipmentMasteryContext("actor", "turn", Guid.NewGuid(), "event",
+            "attack", "target", NativeEquipmentMasteryPhase.SettledDamagingHit, true, []);
+        NativeEquipmentMasteryCandidate Stage(string name, NativeEquipmentMasteryContext context,
+            NativeStandardEquipmentAttackRequest? source = null) =>
+            engine.StageMastery(trained, item, source ?? attack, "trait.equipment." + name, context);
+
+        Assert.Equal(10, Stage("push", evidence).Magnitude);
+        Assert.Equal(10, NativeTraitSpatialEffects.Feet(f.Catalog, "trait.equipment.battery-strike", "push"));
+        Assert.Equal(5, NativeTraitSpatialEffects.Feet(f.Catalog, "trait.equipment.pull", "pull"));
+        Assert.Equal(4, Stage("weak-spot", evidence with
+            { Phase = NativeEquipmentMasteryPhase.HitBeforeMitigation }).Magnitude);
+        Assert.Equal(18, Stage("deadeye", evidence with
+            { Phase = NativeEquipmentMasteryPhase.BeforeAttackRoll, ExistingCriticalThreshold = 20 }).Magnitude);
+        Assert.Equal(10, Stage("long-tether", evidence with
+            { Phase = NativeEquipmentMasteryPhase.BeforeAttackEligibility }, attack with { DistanceFeet = 15 }).Magnitude);
+        Assert.False(NativeTraitSpatialEffects.WithinExtendedReach(f.Catalog, 5, 16));
+        Assert.Equal("mastery-trait-unavailable", engine.StageMastery(engine.Resolve(f.Request()), item, attack,
+            "trait.equipment.push", evidence).Status);
+    }
+
+    [Fact]
+    public void InvalidAuthoredAttackAndSpatialMagnitudesRemainUnresolved()
+    {
+        using var f = new Fixture(rewriteTraits: json => json
+            .Replace("\"maximum\":3", "\"maximum\":-1", StringComparison.Ordinal)
+            .Replace("\"minimumFace\":19", "\"minimumFace\":1", StringComparison.Ordinal)
+            .Replace("\"kind\":\"push\",\"feet\":5", "\"kind\":\"push\",\"feet\":0", StringComparison.Ordinal)
+            .Replace("\"kind\":\"reach-extension\",\"feet\":5", "\"kind\":\"reach-extension\",\"feet\":1.5", StringComparison.Ordinal));
+        Assert.Null(NativeTraitAttackEffects.FlatBypassLimit(f.Catalog, "trait.equipment.weak-spot"));
+        Assert.Null(NativeTraitAttackEffects.CriticalThreshold(f.Catalog, "trait.equipment.deadeye", 20));
+        Assert.Null(NativeTraitSpatialEffects.Feet(f.Catalog, "trait.equipment.push", "push"));
+        Assert.Null(NativeTraitSpatialEffects.Feet(f.Catalog, "trait.equipment.battery-strike", "push"));
+        Assert.Null(NativeTraitSpatialEffects.ReachExtension(f.Catalog));
+        Assert.Null(NativeTraitSpatialEffects.Feet(f.Catalog, "trait.equipment.pull", "push"));
     }
 
     [Fact]

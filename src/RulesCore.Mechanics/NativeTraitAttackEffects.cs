@@ -25,14 +25,14 @@ internal static class NativeTraitAttackEffects
 
     private static bool Text(JsonElement effect, string field, string value) =>
         effect.TryGetProperty(field, out var p) && p.ValueKind == JsonValueKind.String && p.GetString() == value;
-    private static bool Integer(JsonElement effect, string field, int value) =>
+    private static int? Integer(JsonElement effect, string field) =>
         effect.TryGetProperty(field, out var p) && p.ValueKind == JsonValueKind.Number &&
-        p.TryGetInt32(out var n) && n == value;
+        p.TryGetInt32(out var n) ? n : null;
 
     internal static int? FlatBypassLimit(NativeCatalogSnapshot catalog, string traitId) =>
         traitId == "trait.equipment.weak-spot" &&
         Read(catalog, traitId, "flat-reduction-bypass", 2, out var effect) &&
-        Integer(effect, "maximum", 3) ? 3 : null;
+        Integer(effect, "maximum") is int maximum && maximum > 0 ? maximum : null;
 
     // Allocate against actual applicable flat reductions only. The owning
     // receiver must independently verify eligibility and enforce the one
@@ -51,7 +51,8 @@ internal static class NativeTraitAttackEffects
     internal static int? CriticalThreshold(NativeCatalogSnapshot catalog, string traitId, int current) =>
         traitId == "trait.equipment.deadeye" && current is >= 2 and <= 20 &&
         Read(catalog, traitId, "critical-threshold", 2, out var effect) &&
-        Integer(effect, "minimumFace", 19) ? Math.Min(current, 19) : null;
+        Integer(effect, "minimumFace") is int minimum && minimum is >= 2 and <= 20
+            ? Math.Min(current, minimum) : null;
 
     internal static int? OrdinaryMissDamage(NativeCatalogSnapshot catalog, string traitId, int abilityModifier) =>
         traitId == "trait.equipment.graze" && abilityModifier > 0 &&
@@ -61,7 +62,8 @@ internal static class NativeTraitAttackEffects
     internal static int? SupplementalDieSides(NativeCatalogSnapshot catalog, string traitId, int baseDieSides) =>
         traitId == "trait.equipment.vicious-strike" && baseDieSides >= 2 &&
         Read(catalog, traitId, "supplemental-critical-die", 4, out var effect) &&
-        Integer(effect, "count", 1) && Text(effect, "basis", "base-die-size") &&
+        // The existing receiver accepts one supplemental die, not a dice pool.
+        Integer(effect, "count") == 1 && Text(effect, "basis", "base-die-size") &&
         Text(effect, "escalation", "none") ? baseDieSides : null;
 
     internal static int? AddSupplementalDie(int verifiedSubtotal, int sides, int face)
