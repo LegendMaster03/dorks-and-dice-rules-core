@@ -1,7 +1,7 @@
 # Generalized Trait System — design and acceptance
 
 Baseline: `89bf1a29a845716083851c45c2c72401cc76c557`. Development branch: `feature/generalized-trait-system`.
-Status: increments 1A–9B implemented; 9B exact-head regression accepted. 9C receiving correction pending validation. The original design and historical increment notes below retain their original scope; historical CI-pending statements are superseded by subsequent exact-head evidence. No final architectural or production consumer acceptance is claimed. This remains the single living workstream document.
+Status: increments 1A–9B implemented; 9B exact-head regression accepted. 9C receiving correction accepted by exact-head CI; 9D held delivery pending validation. The original design and historical increment notes below retain their original scope; historical CI-pending statements are superseded by subsequent exact-head evidence. No final architectural or production consumer acceptance is claimed. This remains the single living workstream document.
 
 ## Purpose and non-goals
 
@@ -292,3 +292,9 @@ Review of 9B found a receiving inconsistency: a verified fixed temporary defense
 5. Consumers and final acceptance: audit catalog/Origin contracts and actual Host, Site, Character Sheet and Wiki adoption; distinguish core candidate integration from production persistence. Review accumulated changes against original criteria and obtain exact-head CI. Creature-specific numerical authoring, full Bestiary/spell/class conversion and unrelated owner changes remain excluded.
 
 9C CI pending; final acceptance remains open.
+
+9C exact-head Core CI 48907162133, structure 48907162155 and SRD review 48907162587 passed at `7f00679036155db97f4c27f15deea61f1fb65a87`; Wiki Origin capture skipped. Existing C# and Python suites and Docker checks passed.
+
+## Implementation increment 9D — held fixed temporary trait delivery
+
+The existing paid Ready preparation/release path now resolves the explicitly opted-in native fixed self-defense spell definition using the same catalog lookup as local casting. The pending held occurrence retains the frozen C definition identity. Only its actual paid release, through the existing target mapping, verified history, consumed Reaction, terminal event and atomic receiver, may establish the active canonical trait identity in the existing D scope. It retains the exact C binding; no second casting payment, permanent acquisition or new lifecycle. The existing same-owner restriction, fixed duration and concentration checks, unsupported-component rejection and previous additive modifier receiving remain intact. The isolated paid held-casting fixture exercises both action-budget experiments and both casting profiles, abandonment/expiration, rejected definition identity, denied receiving, canonical active defense decoding and unrelated roll receiving. Other-recipient and cooperative persistent delivery remain open. 9D CI pending.

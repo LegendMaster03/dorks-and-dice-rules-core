@@ -62,8 +62,8 @@ internal static class NativeHeldReadyPayloadExecution
 
     // Single-target ordinary spell delivery. Damage and healing from zero
     // use the shared health/condition/magic/relationship owner contract.
-    // Bounded self-recipient persistent modifiers use the existing lifecycle
-    // and immutable modifier binding; other persistent effects remain gated.
+    // Bounded self-recipient persistent modifiers and fixed defense traits
+    // use the existing lifecycle and immutable binding; other effects remain gated.
     internal static NativeHeldReadyPayloadPlan Plan(NativeCatalogSnapshot catalog,
         NativeReadyExecutionState current, NativeCombatActivityState target, long mappingRevision,
         NativeHeldReadyPayloadRequest request, INativeHeldReadyPayloadAuthority authority)
@@ -132,7 +132,7 @@ internal static class NativeHeldReadyPayloadExecution
             !magic.Receipts.Any(x => x.EventId == cast.CastId) ||
             !magic.Receipts.Any(x => x.EventId == trigger.EventId && x.ConsumedActionId == cp.ActivityId))
             return Fail("invalid-input", "Original cast and consumed pending payload receipt required.");
-        var definition = NativeMagicEffectCandidates.Find(cast.DefinitionId);
+        var definition = NativeMagicEffectCandidates.Find(catalog, cast.SpellId, cast.DefinitionId);
         if (definition is null || definition.SpellId != cast.SpellId)
             return Fail("receiver-required", "Exact approved spell definition required.");
         // The historical roll is a read dependency. Do not claim its receipt
@@ -171,27 +171,37 @@ internal static class NativeHeldReadyPayloadExecution
         NativeMagicPersistentBinding? persistentBinding = null;
         if (effect.Persistent.Count != 0)
         {
-            // The existing ongoing modifier consumer supports a single
-            // recipient in its own scope, also the original caster. Do not
-            // create unusable cross-owner or multi-target active effects.
+            // The existing persistent receivers support a single recipient
+            // in its own scope, also the original caster. Do not create
+            // unusable cross-owner or multi-target active effects.
             if (effect.Persistent.Count != 1 || outcome.DeliveryOutcome != "full" ||
                 outcome.Outcomes.Count != 0 || definition.Delivery != NativeMagicDelivery.Automatic ||
                 delivery.TargetId != actor.ActorId || magic.ScopeId != actor.ActorId ||
                 target != actor || r.HealthReceiving is not null ||
                 r.PersistentReceiving is not { Establish: { } establish } persistent ||
                 persistent.TicksPerSecond <= 0)
-                return Fail("receiver-required", "Exact supported same-owner persistent modifier receiver required.");
+                return Fail("receiver-required", "Exact supported same-owner persistent effect receiver required.");
             var plan = effect.Persistent[0];
+            // A fixed trait uses the canonical trait ID as its active D
+            // identity; the frozen pending cast still identifies the C
+            // definition. Do not reinterpret an arbitrary persistent component.
+            var traitId = definition.TargetKind == NativeMagicTargetKind.Self &&
+                plan.Components is { Count: 1 } &&
+                plan.Components[0] is { Kind: NativeMagicOutcomeKind.GrantTrait,
+                    Timing: NativeMagicTiming.Persistent, Trigger: NativeMagicTrigger.Full,
+                    PropertyId: { } property } &&
+                NativeMagicTraitDamageReceiving.ReadDefense(catalog, cast.SpellId, property) is not null
+                ? property : null;
             if (plan.CastId != cast.CastId || plan.CasterId != cast.CasterId ||
                 plan.TargetId != delivery.TargetId || plan.DefinitionId != cast.DefinitionId ||
                 plan.SpellId != cast.SpellId || plan.SourceOccurrenceId != cast.SourceOccurrenceId ||
                 plan.ActualTier != cast.ActualTier || plan.EffectiveTier != cast.EffectiveTier ||
                 plan.DurationSeconds <= 0 || plan.Components is not { Count: > 0 } ||
-                plan.Components.Any(c => c.Kind != NativeMagicOutcomeKind.Modifier ||
+                (traitId is null && plan.Components.Any(c => c.Kind != NativeMagicOutcomeKind.Modifier ||
                     c.Timing != NativeMagicTiming.Persistent ||
                     c.ModifierOperation != NativeMagicModifierOperation.Add ||
-                    c.PropertyId is not ("attack-roll" or "saving-throw" or "ability-check")))
-                return Fail("receiver-required", "Exact supported persistent modifier components required.");
+                    c.PropertyId is not ("attack-roll" or "saving-throw" or "ability-check"))))
+                return Fail("receiver-required", "Exact supported persistent components required.");
             long duration = (long)plan.DurationSeconds * persistent.TicksPerSecond;
             if (duration <= 0 || magic.Tick > long.MaxValue - duration)
                 return Fail("invalid-input", "Verified scope duration exceeds the supported clock range.");
@@ -202,7 +212,7 @@ internal static class NativeHeldReadyPayloadExecution
                 establish.Establishment is not { Phase: NativeMagicEffectPhase.Active } active ||
                 !Id(establish.EventId) || !Id(active.Id) || active.CreationEventId != establish.EventId ||
                 active.CasterId != cast.CasterId || active.SourceId != cast.SpellId ||
-                active.SourceOccurrenceId != cast.SourceOccurrenceId || active.EffectId != cast.DefinitionId ||
+                active.SourceOccurrenceId != cast.SourceOccurrenceId || active.EffectId != (traitId ?? cast.DefinitionId) ||
                 active.PaidTier != activation.PaidTier || active.EffectiveMagicalLevel != cast.EffectiveTier ||
                 active.RecipientIds is not { Count: 1 } || active.RecipientIds[0] != delivery.TargetId ||
                 active.CreatedAt != magic.Tick || active.ExpiresAt != magic.Tick + duration ||

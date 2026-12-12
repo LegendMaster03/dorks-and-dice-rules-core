@@ -389,7 +389,7 @@ internal static class NativeReadyExecutionReceiving
             !maintenance.Any(m => m is not null && m.Id == held.ConcentrationRequirementId &&
                 m.Kind == NativeMagicMaintenanceKind.Concentration && m.ResponsibleActorId == actor.ActorId))
             return Reject("invalid-input", "Exact holding concentration is required.");
-        var definition = NativeMagicEffectCandidates.Find(frozen.DefinitionId);
+        var definition = NativeMagicEffectCandidates.Find(catalog, cast.SpellId, frozen.DefinitionId);
         if (definition is null || definition.SpellId != cast.SpellId ||
             cast.ActualTier < definition.MinimumActualTier || cast.ActualTier > definition.MaximumActualTier ||
             !NativeMagicEffectResolution.MatchesSource(catalog, definition))
