@@ -2,7 +2,7 @@
   "id": "trait.stone-strike",
   "name": "Stone Strike",
   "kind": "trait",
-  "description": "Once per turn, when you hit with a melee or thrown-weapon attack, you can spend one use of Stone's Endurance to deal 1d6 additional Force damage. If the target is a creature, it makes a Strength saving throw or is pushed 10 feet directly away from you. This is a different activation of the existing linked use pool.",
+  "description": "Once per turn, when you hit with a melee or thrown-weapon attack, you can spend one use of Stone's Endurance to deal {extraDamage.dice} additional {extraDamage.damageType} damage. If the target is a creature, it makes a Strength saving throw or is pushed {onFailedSave.forcedMovementFeet} feet directly away from you. This is a different activation of the existing linked use pool.",
   "requiredCharacterLevel": 1,
   "trigger": "melee-weapon-or-thrown-weapon-attack-hit",
   "oncePerTurn": true,

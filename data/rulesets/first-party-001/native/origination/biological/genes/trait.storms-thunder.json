@@ -2,7 +2,7 @@
   "id": "trait.storms-thunder",
   "name": "Storm's Thunder",
   "kind": "trait",
-  "description": "When a creature within 60 feet of you deals damage to you, you can use your Reaction to deal 1d8 Thunder damage to that creature. You can do so a number of times equal to your Proficiency Bonus per Long Rest.",
+  "description": "When a creature within {rangeFeet} feet of you deals damage to you, you can use your Reaction to deal {retaliation.dice} {retaliation.damageType} damage to that creature. You can do so a number of times equal to your Proficiency Bonus per Long Rest.",
   "activation": {
     "action": "reaction",
     "trigger": "when-a-creature-within-range-deals-damage-to-you"

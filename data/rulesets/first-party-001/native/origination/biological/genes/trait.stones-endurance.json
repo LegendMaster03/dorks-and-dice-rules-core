@@ -2,7 +2,7 @@
   "id": "trait.stones-endurance",
   "name": "Stone's Endurance",
   "kind": "trait",
-  "description": "When you take damage, you can use your Reaction to reduce that damage by 1d12 plus your Constitution modifier. You can do so a number of times equal to your Proficiency Bonus per Long Rest.",
+  "description": "When you take damage, you can use your Reaction to reduce that damage by {damageReduction.dice} plus your Constitution modifier. You can do so a number of times equal to your Proficiency Bonus per Long Rest.",
   "activation": {
     "action": "reaction",
     "trigger": "when-you-take-damage"

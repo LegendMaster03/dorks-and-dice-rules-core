@@ -736,7 +736,7 @@
             "scope": "contributor"
           }
         },
-        "description": "Once per turn, when you hit with a melee or thrown-weapon attack, you can spend one use of Stone's Endurance to deal 1d6 additional Force damage. If the target is a creature, it makes a Strength saving throw or is pushed 10 feet directly away from you. This is a different activation of the existing ancestry use pool."
+        "description": "Once per turn, when you hit with a melee or thrown-weapon attack, you can spend one use of Stone's Endurance to deal {extraDamage.dice} additional {extraDamage.damageType} damage. If the target is a creature, it makes a Strength saving throw or is pushed {onFailedSave.forcedMovementFeet} feet directly away from you. This is a different activation of the existing ancestry use pool."
       },
       "trait.stone-throw": {
         "id": "stone-throw",
@@ -748,7 +748,7 @@
             "scope": "contributor"
           }
         },
-        "description": "As a Bonus Action, you magically hurl a rock at a target within 60 feet using a ranged spell attack based on your chosen Goliath ancestry ability. On a hit, the rock deals 1d10 Force damage, and the target makes a Strength saving throw or becomes Prone. You can use this ability Proficiency Bonus times per Long Rest."
+        "description": "As a Bonus Action, you magically hurl a rock at a target within {attack.rangeFeet} feet using a ranged spell attack based on your chosen Goliath ancestry ability. On a hit, the rock deals {damage.dice} {damage.damageType} damage, and the target makes a Strength saving throw or becomes Prone. You can use this ability Proficiency Bonus times per Long Rest."
       },
       "trait.stonebound-tremorsense": {
         "id": "stonebound-tremorsense",

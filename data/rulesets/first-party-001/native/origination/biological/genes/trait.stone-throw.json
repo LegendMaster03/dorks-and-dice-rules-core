@@ -2,7 +2,7 @@
   "id": "trait.stone-throw",
   "name": "Stone Throw",
   "kind": "trait",
-  "description": "As a Bonus Action, you magically hurl a rock at a target within 60 feet using a ranged spell attack based on the configured ability. On a hit, the rock deals 1d10 Force damage, and the target makes a Strength saving throw or becomes Prone. You can use this ability Proficiency Bonus times per Long Rest.",
+  "description": "As a Bonus Action, you magically hurl a rock at a target within {attack.rangeFeet} feet using a ranged spell attack based on the configured ability. On a hit, the rock deals {damage.dice} {damage.damageType} damage, and the target makes a Strength saving throw or becomes Prone. You can use this ability Proficiency Bonus times per Long Rest.",
   "requiredCharacterLevel": 4,
   "activation": {
     "action": "bonus-action"
