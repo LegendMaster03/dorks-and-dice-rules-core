@@ -96,6 +96,7 @@ public static class NativeOriginVerifiedUnderlyingEndpoints
                 effectiveMechanicsReady = false,
                 underlying = request.Profile.Underlying,
                 current = request.Profile.Current,
+                traitPresentation = NativeOriginTraitPresentation.Project(request.Profile),
                 issues = review.Issues
             });
         });

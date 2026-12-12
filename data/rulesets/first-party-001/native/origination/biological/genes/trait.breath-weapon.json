@@ -2,7 +2,7 @@
   "id": "trait.breath-weapon",
   "name": "Breath Weapon",
   "kind": "trait",
-  "description": "On your turn when you take the Attack action, you can replace one of the attacks with your Breath Weapon. Targets in the configured area make a Dexterity saving throw against DC 8 + your Proficiency Bonus + your Constitution modifier. A failed save deals damage of the configured type; a successful save takes half damage. Uses equal Proficiency Bonus and all expended uses return after a Long Rest.",
+  "description": "On your turn when you take the Attack action, you can replace one of the attacks with your Breath Weapon. Targets in the configured {area.shape} ({area.lengthFeet} feet in length) make a Dexterity saving throw against DC 8 + your Proficiency Bonus + your Constitution modifier. A failed save deals {damage.type} damage; a successful save takes half damage. Uses equal Proficiency Bonus and all expended uses return after a Long Rest.",
   "activation": {
     "action": "attack",
     "replaces": "one-attack",

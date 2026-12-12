@@ -213,6 +213,9 @@ internal static class NativeOriginReferenceEndpoints
             descriptionPresentation = candidate.Identity.Kind == NativeOriginCharacteristicKind.Trait &&
                 candidate.OfferedValue is { } offered
                 ? NativeTraitPresentation.Describe(offered, candidate.OfferedParameters) : null,
+            alternateStrikeModeDescriptionPresentation = candidate.Identity.Kind == NativeOriginCharacteristicKind.Trait &&
+                candidate.OfferedValue is { } alternateOffer
+                ? NativeTraitPresentation.DescribeAlternateStrikeMode(alternateOffer, candidate.OfferedParameters) : null,
             requiredChoices = candidate.RequiredChoices,
             unresolvedEvidence = candidate.UnresolvedEvidence,
             sourceRestriction = candidate.SelectionBasis.Eligibility == NativeOriginEligibility.Restricted
@@ -237,7 +240,8 @@ internal static class NativeOriginReferenceEndpoints
 
     private sealed record TraitOccurrence(string SourceId, string Path, int Index,
         string? CanonicalTraitId, string? LocalId, JsonElement Trait,
-        NativeTraitDescription.Result? DescriptionPresentation = null);
+        NativeTraitDescription.Result? DescriptionPresentation = null,
+        NativeTraitDescription.Result? AlternateStrikeModeDescriptionPresentation = null);
 
     private static TraitOccurrence[] Occurrences(NativeCatalogSnapshot catalog, NativeRuleEntity entity)
     {
@@ -247,7 +251,8 @@ internal static class NativeOriginReferenceEndpoints
         return traits.EnumerateArray().Select((trait, index) =>
             new TraitOccurrence(entity.Id, "/traits/" + index, index,
                 catalog.OriginTraitDefinitionId(entity.Id, index), Text(trait, "id"), trait,
-                NativeTraitPresentation.Describe(trait))).ToArray();
+                NativeTraitPresentation.Describe(trait),
+                NativeTraitPresentation.DescribeAlternateStrikeMode(trait))).ToArray();
     }
 
     private sealed record SourceLink(string SourceId, string Name, string Kind, string Path, string Relation);

@@ -300,7 +300,6 @@
       },
       "trait.breath-weapon": {
         "id": "breath-weapon",
-        "description": "On your turn when you take the Attack action, you can replace one of the attacks with your Breath Weapon. Targets in the area defined by your dragon ancestry make a Dexterity saving throw against DC 8 + your Proficiency Bonus + your Constitution modifier. A failed save deals damage of your dragon ancestry's type; a successful save takes half damage. Uses equal Proficiency Bonus and all expended uses return after a Long Rest.",
         "originBindings": {
           "damageType": {
             "lookup": "leaf",
