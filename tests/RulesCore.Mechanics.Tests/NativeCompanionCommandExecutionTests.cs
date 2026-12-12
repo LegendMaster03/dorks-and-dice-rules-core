@@ -1152,7 +1152,10 @@ public sealed class NativeCompanionCommandExecutionTests : IDisposable
             authority.RetainedTraitMagic = magic;
             Assert.Equal("receiver-required", Plan().Status);
             var basis = new NativeCooperativeMagicTraitDeliveryBasis(magic, establish, 2, targetActor, 1,
-                [new("magic", "target", 2, 2)]);
+                [new("magic", "target", 2, 2),
+                 new("creature-state", "individual.fixture", 3, 3),
+                 new("events", s.Events.EncounterId, s.Events.Revision, s.Events.Revision),
+                 new("activity", targetActor.ActorId, targetActor.Revision, targetActor.Revision)]);
             authority.TraitBasis = basis with { Establishment = establish with { Establishment = active with
                 { CasterId = "target" } } };
             Assert.Equal("receiver-required", Plan().Status);
@@ -1166,6 +1169,12 @@ public sealed class NativeCompanionCommandExecutionTests : IDisposable
             Assert.Equal("stale-revision", Plan().Status);
             authority.TraitBasis = basis with { ReadRevisions = [new("magic", "target", 2, 2),
                 new("character", ownerId, 3, 3)] };
+            Assert.Equal("stale-revision", Plan().Status);
+            authority.TraitBasis = basis with { ReadRevisions = [new("magic", "target", 2, 2),
+                new("events", s.Events.EncounterId, s.Events.Revision - 1, s.Events.Revision - 1)] };
+            Assert.Equal("stale-revision", Plan().Status);
+            authority.TraitBasis = basis with { ReadRevisions = [new("magic", "target", 2, 2),
+                new("creature-state", "individual.fixture", 2, 2)] };
             Assert.Equal("stale-revision", Plan().Status);
             authority.TraitBasis = basis;
         }
@@ -1198,6 +1207,16 @@ public sealed class NativeCompanionCommandExecutionTests : IDisposable
             Assert.Contains(result.Envelope.Revisions, x => x.Domain == "health" &&
                 x.OwnerId == hp.OwnerId && x.ExpectedRevision == hp.Revision && x.CandidateRevision == hp.Revision);
             Assert.Contains("establish-ward", result.Envelope.NewReceiptIds);
+            var creatureRevision = Assert.Single(result.Envelope.Revisions, x =>
+                x.Domain == "creature-state" && x.OwnerId == "individual.fixture");
+            Assert.Equal(3, creatureRevision.ExpectedRevision);
+            Assert.Equal(4, creatureRevision.CandidateRevision);
+            var eventRevision = Assert.Single(result.Envelope.Revisions, x =>
+                x.Domain == "events" && x.OwnerId == s.Events.EncounterId);
+            Assert.Equal(s.Events.Revision, eventRevision.ExpectedRevision);
+            Assert.Equal(result.Events!.Revision, eventRevision.CandidateRevision);
+            Assert.Equal(result.Envelope.Revisions.Count,
+                result.Envelope.Revisions.Select(x => (x.Domain, x.OwnerId)).Distinct().Count());
             Assert.Empty(authority.RetainedTraitMagic!.Occurrences);
             // Apply the exact fixture candidate, not a second acquisition.
             authority.RetainedTraitMagic = result.Magic;

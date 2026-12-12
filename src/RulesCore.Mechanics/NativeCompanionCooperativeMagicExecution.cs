@@ -230,16 +230,24 @@ internal static class NativeCompanionCooperativeMagicExecution
                     ? revision with { CandidateRevision = afterMagic.Revision } : revision;
                 var existing = dependencies.SingleOrDefault(x => x.Domain == next.Domain && x.OwnerId == next.OwnerId);
                 if (existing is null) dependencies.Add(next);
-                else if (existing != next)
+                else if (existing.ExpectedRevision != next.ExpectedRevision ||
+                    (next.CandidateRevision != next.ExpectedRevision && existing != next))
                     return Fail("stale-revision", "Trait receiving conflicts with a cooperative dependency.");
+                // A matching read of an already advancing owner retains
+                // the original mutation, rather than replacing or rejecting it.
             }
             var events = NativeCombatEventResolution.Plan(s.Command.Events, cp, authority);
             if (events.Status != "resolved" || events.State is null)
                 return Fail(events.Status, events.Reason ?? "Effect checkpoint rejected.");
             nextEvents = events.State;
-            if (dependencies.Any(x => x.Domain == "events" && x.OwnerId == s.Command.Events.EncounterId))
-                return Fail("stale-revision", "Effect receiving must not supply an independent event mutation or read.");
-            dependencies.Add(new("events", s.Command.Events.EncounterId, s.Command.Events.Revision, nextEvents.Revision));
+            var eventIndex = dependencies.FindIndex(x => x.Domain == "events" && x.OwnerId == s.Command.Events.EncounterId);
+            var eventRevision = new NativeCombatExecutionRevision("events", s.Command.Events.EncounterId,
+                s.Command.Events.Revision, nextEvents.Revision);
+            if (eventIndex < 0) dependencies.Add(eventRevision);
+            else if (dependencies[eventIndex].ExpectedRevision != eventRevision.ExpectedRevision ||
+                dependencies[eventIndex].CandidateRevision != eventRevision.ExpectedRevision)
+                return Fail("stale-revision", "Effect receiving conflicts with the actual event checkpoint.");
+            else dependencies[eventIndex] = eventRevision;
             receipts.Add(basis.Establishment.EventId);
             nextMagic = afterMagic;
             persistentBinding = new(active.Id, cast.GrantId, cast.SpellId, definition.SourceRelease,
