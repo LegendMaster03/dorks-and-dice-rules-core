@@ -10,7 +10,7 @@ public sealed class NativeTraitDescriptionTests
         JsonSerializer.Deserialize<JsonElement>(value);
 
     private const string Resistance =
-        "You have {mechanics.damageResistance.percent}% resistance to {parameters.damageType} damage.";
+        "You have {damageResistance.percent}% resistance to {damageResistance.damageType} damage.";
 
     [Theory]
     [InlineData(50, "fire")]
@@ -20,13 +20,9 @@ public sealed class NativeTraitDescriptionTests
     {
         var mechanics = JsonSerializer.SerializeToElement(new
         {
-            damageResistance = new { percent }
+            damageResistance = new { percent, damageType = type }
         });
-        var parameters = new Dictionary<string, JsonElement>
-        {
-            ["damageType"] = JsonSerializer.SerializeToElement(type)
-        };
-        var result = NativeTraitDescription.Render(Resistance, mechanics, parameters);
+        var result = NativeTraitDescription.Render(Resistance, mechanics);
         Assert.True(result.IsResolved);
         Assert.Equal($"You have {percent}% resistance to {type} damage.", result.Text);
         Assert.Empty(result.UnresolvedPaths);
@@ -37,7 +33,7 @@ public sealed class NativeTraitDescriptionTests
     {
         var mechanics = Json("""{"spatialEffect":{"kind":"push","feet":10}}""");
         var result = NativeTraitDescription.Render(
-            "Move the target up to {mechanics.spatialEffect.feet} ft away.", mechanics);
+            "Move the target up to {spatialEffect.feet} ft away.", mechanics);
         Assert.True(result.IsResolved);
         Assert.Equal("Move the target up to 10 ft away.", result.Text);
     }
@@ -49,17 +45,17 @@ public sealed class NativeTraitDescriptionTests
         Assert.True(result.ValidTemplate);
         Assert.False(result.IsResolved);
         Assert.Null(result.Text);
-        Assert.Equal(new[] { "parameters.damageType" }, result.UnresolvedPaths);
-        var objectValue = NativeTraitDescription.Render("{mechanics.damageResistance}",
+        Assert.Equal(new[] { "damageResistance.damageType" }, result.UnresolvedPaths);
+        var objectValue = NativeTraitDescription.Render("{damageResistance}",
             Json("""{"damageResistance":{"percent":50}}"""));
         Assert.False(objectValue.IsResolved);
     }
 
     [Theory]
-    [InlineData("{mechanics.damageResistance.percent + 5}")]
-    [InlineData("{damageType}")]
-    [InlineData("{mechanics..percent}")]
-    [InlineData("{parameters.damageType")]
+    [InlineData("{damageResistance.percent + 5}")]
+    [InlineData("{}")]
+    [InlineData("{damageResistance..percent}")]
+    [InlineData("{damageResistance.damageType")]
     [InlineData("unmatched }")]
     public void InvalidTemplateDoesNotExecute(string template)
     {
@@ -71,10 +67,9 @@ public sealed class NativeTraitDescriptionTests
     [Fact]
     public void SubstitutionsAreNotEvaluatedRecursively()
     {
-        var result = NativeTraitDescription.Render("{parameters.name}", Json("{}"),
-            new Dictionary<string, JsonElement> { ["name"] = Json("\"{mechanics.secret}\"") });
+        var result = NativeTraitDescription.Render("{name}", Json("""{"name":"{secret}"}"""));
         Assert.True(result.IsResolved);
-        Assert.Equal("{mechanics.secret}", result.Text);
+        Assert.Equal("{secret}", result.Text);
     }
 
     [Fact]

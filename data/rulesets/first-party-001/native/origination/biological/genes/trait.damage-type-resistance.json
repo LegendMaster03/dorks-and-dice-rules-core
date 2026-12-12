@@ -2,7 +2,7 @@
   "id": "trait.damage-type-resistance",
   "name": "Damage Type Resistance",
   "kind": "trait",
-  "description": "You have {mechanics.damageResistance.percent}% resistance to {parameters.damageType} damage.",
+  "description": "You have {damageResistance.percent}% resistance to {damageResistance.damageType} damage.",
   "damageResistance": {
     "percent": 50,
     "damageTypeFrom": "damageType"
