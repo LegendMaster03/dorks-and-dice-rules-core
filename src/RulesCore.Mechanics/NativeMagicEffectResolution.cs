@@ -50,7 +50,7 @@ public static class NativeMagicEffectResolution
         ArgumentNullException.ThrowIfNull(cast);
         ArgumentNullException.ThrowIfNull(authority);
         ArgumentNullException.ThrowIfNull(healthAuthority);
-        var definition = NativeMagicEffectCandidates.Find(cast.DefinitionId);
+        var definition = NativeMagicEffectCandidates.Find(catalog, cast.SpellId, cast.DefinitionId);
         return definition is null ? new("unsupported", "effect-definition-unavailable") :
             ResolveDefinition(catalog, cast, definition, targets, authority, healthAuthority);
     }
@@ -121,14 +121,18 @@ public static class NativeMagicEffectResolution
 
         if (definition.Components.Any(c => c is null || !Id(c.Id) ||
             !Enum.IsDefined(c.Kind) || !Enum.IsDefined(c.Timing) || !Enum.IsDefined(c.Trigger) ||
-            (c.Kind is NativeMagicOutcomeKind.ApplyCondition or NativeMagicOutcomeKind.RemoveCondition
+            (c.Kind is NativeMagicOutcomeKind.ApplyCondition or NativeMagicOutcomeKind.RemoveCondition or NativeMagicOutcomeKind.GrantTrait
                 ? c.Magnitude is not null || !Id(c.PropertyId)
                 : c.Magnitude is null) ||
             (c.Kind == NativeMagicOutcomeKind.Modifier && (!Id(c.PropertyId) ||
                 c.ModifierOperation is null || !Enum.IsDefined(c.ModifierOperation.Value))) ||
             (c.Kind == NativeMagicOutcomeKind.Damage && !Id(c.PropertyId)) ||
             (c.Timing == NativeMagicTiming.Persistent &&
-                c.Kind is not (NativeMagicOutcomeKind.Modifier or NativeMagicOutcomeKind.ApplyCondition)) ||
+                c.Kind is not (NativeMagicOutcomeKind.Modifier or NativeMagicOutcomeKind.ApplyCondition or NativeMagicOutcomeKind.GrantTrait)) ||
+            (c.Kind == NativeMagicOutcomeKind.GrantTrait &&
+                (c.Timing != NativeMagicTiming.Persistent || c.Trigger != NativeMagicTrigger.Full ||
+                 c.ModifierOperation is not null ||
+                 NativeMagicTraitDamageReceiving.ReadDefense(catalog, cast.SpellId, c.PropertyId!) is null)) ||
             (c.Kind is NativeMagicOutcomeKind.ApplyCondition or NativeMagicOutcomeKind.RemoveCondition &&
                 (!catalog.TryGetById(c.PropertyId!, out var condition) || condition?.Category != "condition"))))
             return Fail("unsupported-effect-component");

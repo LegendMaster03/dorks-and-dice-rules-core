@@ -4,7 +4,7 @@ namespace RulesCore.Mechanics;
 
 // Detached, server-side effect planning only. These records are not client authorization.
 public enum NativeMagicDelivery { Automatic, Attack, Save }
-public enum NativeMagicOutcomeKind { Damage, Heal, TemporaryHitPoints, ApplyCondition, RemoveCondition, Modifier }
+public enum NativeMagicOutcomeKind { Damage, Heal, TemporaryHitPoints, ApplyCondition, RemoveCondition, Modifier, GrantTrait }
 public enum NativeMagicTiming { Immediate, Persistent }
 public enum NativeMagicScalingAxis { ActualTier, CharacterLevel, CasterLevel }
 public enum NativeMagicResistance { None, Penetration, SaveAdvantage }

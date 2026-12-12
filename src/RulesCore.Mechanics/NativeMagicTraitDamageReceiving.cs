@@ -57,22 +57,7 @@ internal static class NativeMagicTraitDamageReceiving
             o.RecipientIds.Contains(request.TargetId, StringComparer.Ordinal) &&
             o.EffectId.StartsWith("trait.", StringComparison.Ordinal)))
         {
-            if (occurrence.RecipientIds.Count != 1 || occurrence.ExpiresAt is null ||
-                occurrence.PaidTier is not int tier ||
-                !magic.Receipts.Any(r => r.EventId == occurrence.CreationEventId) ||
-                !catalog.TryGetById(occurrence.SourceId, out var source) || source.Category != "spell" ||
-                NativeSpellCompatibility.Read(catalog, occurrence.SourceId).Facts is not { } facts ||
-                tier < facts.Level || (facts.Level == 0 && tier != 0) ||
-                occurrence.EffectiveMagicalLevel < tier ||
-                !NativeTraitGrantCatalog.TryReadGrants(source.Definition, out var grants) ||
-                grants.Count(g => g.TraitId == occurrence.EffectId) != 1 ||
-                !grants.Any(g => g.TraitId == occurrence.EffectId && g.RequiredTrainingLevel == 0 &&
-                    g.RequiredFactIds is not { Count: > 0 }) ||
-                !catalog.TryGetById(occurrence.EffectId, out var trait) ||
-                !NativeTraitDefinitionCatalog.SupportsDirectGrantTarget(trait) ||
-                !NativeAcquiredPassiveTraits.TryDecode(catalog, occurrence.EffectId, out _, out _, out _,
-                    out _, out _, out var defense) ||
-                defense is not { RequiredCharacterLevel: null, Defense: { Kind: "resistance" or "immunity" or "vulnerability" } term })
+            if (ReadActiveDefense(catalog, magic, occurrence, request.TargetId) is not { } term)
                 return Fail("Exact authored fixed magical trait source and committed occurrence required.");
             // Percentages and immunity already compose non-additively in
             // ordinary grouped damage. Independent occurrences remain in
@@ -93,4 +78,39 @@ internal static class NativeMagicTraitDamageReceiving
         }
         return NativeCreatureDamageDefenses.Compose(groups, defenses.Values.ToArray(), reads.AsReadOnly());
     }
+
+    internal static NativeCreatureDamageDefense? ReadDefense(NativeCatalogSnapshot catalog,
+        string spellId, string traitId)
+    {
+        if (!catalog.TryGetById(spellId, out var source) || source.Category != "spell" ||
+            !NativeTraitGrantCatalog.TryReadGrants(source.Definition, out var grants) ||
+            grants.Count(g => g.TraitId == traitId) != 1 ||
+            !grants.Any(g => g.TraitId == traitId && g.RequiredTrainingLevel == 0 &&
+                g.RequiredFactIds is not { Count: > 0 }) ||
+            !catalog.TryGetById(traitId, out var trait) ||
+            !NativeTraitDefinitionCatalog.SupportsDirectGrantTarget(trait) ||
+            !NativeAcquiredPassiveTraits.TryDecode(catalog, traitId, out _, out _, out _,
+                out _, out _, out var defense) ||
+            defense is not { RequiredCharacterLevel: null, Defense: { Kind: "resistance" or "immunity" or "vulnerability" } term })
+            return null;
+        return term;
+    }
+
+    // The callers independently restore the complete current lifecycle,
+    // cast/delivery and source evidence. This recognizes only the exact
+    // canonical non-additive defense; it contributes nothing to roll modes.
+    internal static NativeCreatureDamageDefense? ReadActiveDefense(NativeCatalogSnapshot catalog,
+        NativeMagicLifecycleSnapshot magic, NativeMagicEffectOccurrence occurrence, string targetId)
+    {
+        if (occurrence.Phase != NativeMagicEffectPhase.Active ||
+            occurrence.RecipientIds.Count != 1 || occurrence.RecipientIds[0] != targetId ||
+            occurrence.ExpiresAt is null || occurrence.PaidTier is not int tier ||
+            !magic.Receipts.Any(r => r.EventId == occurrence.CreationEventId) ||
+            NativeSpellCompatibility.Read(catalog, occurrence.SourceId).Facts is not { } facts ||
+            tier < facts.Level || (facts.Level == 0 && tier != 0) ||
+            occurrence.EffectiveMagicalLevel < tier)
+            return null;
+        return ReadDefense(catalog, occurrence.SourceId, occurrence.EffectId);
+    }
+
 }

@@ -45,6 +45,10 @@ public static class NativeMagicEffectCandidates
         _ => null
     };
 
+    internal static NativeMagicDefinition? Find(RulesCore.Content.NativeCatalogSnapshot catalog,
+        string spellId, string definitionId) =>
+        Find(definitionId) ?? NativeMagicTraitSpellDefinition.Read(catalog, spellId, definitionId);
+
     public static NativeMagicDefinition? Find(string definitionId)
     {
         var d = Build(definitionId);

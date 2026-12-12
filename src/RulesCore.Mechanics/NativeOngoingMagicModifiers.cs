@@ -58,6 +58,13 @@ public static class NativeOngoingMagicModifiers
         foreach (var occurrence in snapshot.Occurrences.Where(o => o.Phase == NativeMagicEffectPhase.Active &&
                      o.RecipientIds.Contains(command.TargetId, StringComparer.Ordinal)))
         {
+            // A fully decoded fixed damage defense has no attack/save/check
+            // bonus. Do not demand a separate roll modifier payload for it.
+            // Unknown trait effects still fail closed below.
+            if (occurrence.EffectId.StartsWith("trait.", StringComparison.Ordinal) &&
+                !byOccurrence.ContainsKey(occurrence.Id) &&
+                NativeMagicTraitDamageReceiving.ReadActiveDefense(catalog, snapshot, occurrence, command.TargetId) is not null)
+                continue;
             if (!byOccurrence.TryGetValue(occurrence.Id, out var binding) || binding.Plan is not { } plan ||
                 occurrence.CasterId != command.TargetId || occurrence.RecipientIds.Count != 1 ||
                 !Id(binding.GrantId) || binding.SourceId != occurrence.SourceId ||
