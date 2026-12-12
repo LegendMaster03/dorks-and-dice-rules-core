@@ -39,10 +39,10 @@ public static class NativeTraitInheritance
             return Invalid("invalid-trait-training-level", "trainingLevel",
                 "Training level must be nonnegative or unresolved.");
 
-        var byId = new Dictionary<string, NativeTraitInheritanceDefinition>(StringComparer.Ordinal);
+        var byId = new Dictionary<string, IReadOnlyList<NativeTraitGrant>>(StringComparer.Ordinal);
         foreach (var definition in definitions)
             if (definition is null || !ValidId(definition.TraitId) ||
-                definition.TraitGrants is null || !byId.TryAdd(definition.TraitId, definition))
+                definition.TraitGrants is null || !byId.TryAdd(definition.TraitId, definition.TraitGrants))
                 return Invalid("invalid-trait-definition", "definitions",
                     "Trait identities must be nonempty and unique, with explicit direct grants.");
 
@@ -59,22 +59,7 @@ public static class NativeTraitInheritance
 
         // Topological traversal validates the entire graph, including currently
         // unselected or locked traits. Repeated edges are harmless and cycles fail closed.
-        var indegree = byId.Keys.ToDictionary(id => id, _ => 0, StringComparer.Ordinal);
-        foreach (var definition in definitions)
-            foreach (var grant in definition.TraitGrants)
-                indegree[grant.TraitId]++;
-        var ready = new SortedSet<string>(indegree.Where(p => p.Value == 0).Select(p => p.Key),
-            StringComparer.Ordinal);
-        var order = new List<string>(byId.Count);
-        while (ready.Count > 0)
-        {
-            var id = ready.Min!;
-            ready.Remove(id);
-            order.Add(id);
-            foreach (var grant in byId[id].TraitGrants)
-                if (--indegree[grant.TraitId] == 0) ready.Add(grant.TraitId);
-        }
-        if (order.Count != byId.Count)
+        if (!NativeTraitGrantCatalog.TryOrder(byId, out var order))
             return Invalid("cyclic-trait-inheritance", "definitions",
                 "Trait inheritance must be acyclic.");
 
@@ -88,7 +73,7 @@ public static class NativeTraitInheritance
 
         foreach (var id in order)
             foreach (var route in routes[id])
-                foreach (var grant in byId[id].TraitGrants)
+                foreach (var grant in byId[id])
                     Add(grant.TraitId, route.SourceId, route.OccurrenceId, route.RootTraitId,
                         Math.Max(route.RequiredTrainingLevel, grant.RequiredTrainingLevel),
                         route.RequiredFactIds.Concat(grant.RequiredFactIds ?? []));
