@@ -8,15 +8,15 @@ Native Competencies: independent persistent level, starting at zero, with explic
 
 These decisions apply to first-party Dorks & Dice, not historical imported rule profiles.
 
-## Initial implementation boundary
+## Implementation boundary
 
-This draft changes native projection, catalog capabilities, the Competency reducer and the existing Human rank entitlement projector. Legacy input fields remain readable during transition but must not contribute retired effects. Explicit authored level grants remain unchanged; retired proficiency grants do not become level grants. Old proficiency prerequisites report unresolved rather than treating them as satisfied.
+The initial implementation retired native Skill ranks and Competency proficiency mechanically while retaining development transport fields. Subsequent cleanup removes the retired duplicate policy, resolved Competency proficiency, proficiency prerequisites, influence targets, and Origin Skill-rank API response. Explicit authored level grants remain unchanged; retired proficiency grants do not become level grants. The remaining shared training input, patch and grant fields require coordinated cutover with consumers.
 
 ## Required follow-through before merge
 
 - Audit every authored native Skill rank or Competency proficiency grant, choice, prerequisite and duplicate policy. Redesign Adaptable Learning individually. Convert authored proficiency-only Competency grants to one explicit level per owner approval; do not convert arbitrary saved records or Skill ranks. Until a replacement is approved, label retired benefits explicitly.
 - Reconcile Life Experiences choice discovery and source validation, manifestation/influence writers, verified training composition, Origin facet metadata, endpoint schemas, and native catalog validation. Remove retired grant pathways and compatibility fields where safe; preserve historical external profiles.
-- Decide migration handling for existing saved records without deleting data or automatically converting retired grants. Explicit allocated Competency levels are retained; levels previously derived only from duplicate proficiency must not be recreated.
+- Historical development records are disposable under the subsequent generalized trait cleanup authorization. Coordinate any reset before executing it; do not maintain obsolete transport or automatically convert retired grants into current benefits. Explicit allocated Competency levels remain the current rule; levels previously derived only from duplicate proficiency must not be recreated.
 - Integrate Character Sheet input mutation validation, projection, details, editing controls, guidance and saved-state handling. Review any other native consumers.
 - Replace tests asserting retired behavior with tests of the approved current mechanics. Verify all applicable CI and integrated browser tests against exact coordinated revisions. This initial branch is not merge-ready.
 
@@ -34,7 +34,7 @@ The owner approved converting the following eight authored proficiency-only bene
 
 Existing explicit +1 level benefits in Spy (Disguise, Inscription), Explorer (Inscription), Charlatan (Disguise, Inscription), Guild Artisan (selected guild trade), and Entertainer (Disguise) are retained. Their wording must be updated to use level terminology; no replacement benefit is needed for those explicit increases.
 
-Human Adaptable Learning is the indexed native Skill rank schedule (four first-level, one each subsequent level). It is retired by the draft entitlement projection; its authored trait, inherited grant and public description still require reconciliation. The independently granted Skillful proficiency and Versatile Origin Feat remain distinct and must not be removed. The native duplicate Competency proficiency rule and species/subspecies/upbringing rule still require retirement or correction. The search is not a complete recursive validation of every native entity or schema.
+Human Adaptable Learning is the indexed native Skill rank schedule (four first-level, one each subsequent level). It is retired by the draft entitlement projection; its authored trait, inherited grant and public description still require reconciliation. The independently granted Skillful proficiency and Versatile Origin Feat remain distinct and must not be removed. The native duplicate Competency proficiency rule and its transport policy have since been removed. The search is not a complete recursive validation of every native entity or schema.
 
 ## Approved authored conversion
 
@@ -46,4 +46,4 @@ The experimental duplicate Competency proficiency rule has been removed from the
 
 ## Adaptable Learning
 
-The active gene no longer advertises or encodes a Skill rank schedule. Its stable trait identity remains as a retired, no-effect placeholder so source/selection references and compatibility reads can be reconciled. The endpoint reports retirement, never an entitlement. The original gene load of 6 and Human/biological pricing require explicit reconciliation with a replacement or an approved removal before release; no load value or replacement benefit is assumed.
+The active gene no longer advertises or encodes a Skill rank schedule. Its stable trait identity remains as a retired, no-effect placeholder so source/selection references can be reconciled. The obsolete Skill-rank entitlement response has been removed; the Origin workstream owns removal of the corresponding compatibility projector. The original gene load of 6 and Human/biological pricing require explicit reconciliation with a replacement or an approved removal before release; no load value or replacement benefit is assumed.
