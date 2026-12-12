@@ -52,8 +52,6 @@ public static class NativeCharacterTrainingComposer
         IReadOnlyList<NativeCharacterSkillProficiencyGrant> otherSkills,
         IReadOnlyList<NativeCompetencyTrainingGrant> otherCompetencies,
         IReadOnlyDictionary<string, string> skillAlternatives,
-        IReadOnlyDictionary<string, string> competencyAlternatives,
-        NativeCompetencyDuplicateProficiencyPolicy duplicatePolicy,
         CancellationToken cancellationToken = default,
         NativeVerifiedBardTraining? bard = null)
     {
@@ -63,10 +61,10 @@ public static class NativeCharacterTrainingComposer
 
         if (primary is null || life?.Grants is null || life.CompetencyGrants is null ||
             otherSkills is null || otherCompetencies is null ||
-            skillAlternatives is null || competencyAlternatives is null ||
+            skillAlternatives is null ||
             otherSkills.Count + life.Grants.Count > 500 ||
             otherCompetencies.Count + life.CompetencyGrants.Count > 500 ||
-            skillAlternatives.Count > 500 || competencyAlternatives.Count > 500 ||
+            skillAlternatives.Count > 500 ||
             // This older composition endpoint separately projects Origin HP;
             // accepting already-composed Origin HP would award it twice.
             primary.OriginHitPointContribution is not null ||
@@ -108,19 +106,9 @@ public static class NativeCharacterTrainingComposer
         var selected = replacements.ToDictionary(value => value.OccurrenceId,
             value => value.ReplacementSkillId, StringComparer.Ordinal);
 
-        // Reuse the common explicit-level reducer. The old duplicate policy
-        // and alternative map are accepted only as compatibility inputs;
-        // neither can award an additional level or an alternate Competency.
+        // Aggregate only explicit authorized level increments.
         var competency = otherCompetencies.Concat(life.CompetencyGrants).ToArray();
-        if (competency.Any(g => g is null || g.DuplicateProficiencyAlternativeCompetencyId is not null) ||
-            competencyAlternatives.Keys.Any(key => !competency.Any(g => g.OccurrenceId == key)))
-            return Invalid("training-competency-alternative-invalid",
-                "Supply duplicate Competency choices once, against earned occurrences.");
-        var combined = NativeCompetencyTraining.CombineValidated(catalog,
-            competency.Select(g => g with
-            {
-                DuplicateProficiencyAlternativeCompetencyId = competencyAlternatives.GetValueOrDefault(g.OccurrenceId)
-            }).ToArray(), duplicatePolicy);
+        var combined = NativeCompetencyTraining.CombineValidated(catalog, competency);
         if (combined.Status != "resolved")
             return new(combined.Status, [], replacements, [], combined, null, combined.Issues);
 
@@ -132,7 +120,7 @@ public static class NativeCharacterTrainingComposer
             .ToDictionary(p => p.Key, p => p.Value with { Proficient = false }, StringComparer.Ordinal);
         foreach (var (id, training) in combined.Training)
             competencyMap[id] = (competencyMap.GetValueOrDefault(id) ?? new()) with
-            { Ranks = training.Ranks, Proficient = training.Proficient };
+            { Ranks = training.Ranks, Proficient = false };
 
         // Retain the exact detached request used for the numeric projection.
         // The owning host can verify and store it as the primary sheet input,

@@ -6,9 +6,7 @@ that refer to it:
 - `genes/trait.<mechanical-gene-id>.json`: one canonical `trait` with `originFamily: biological` definition
   per JSON file, directly under `genes/`. The filename is the definition's
   stable ID plus `.json`, not an Ancestry-based category or an eligibility gate.
-  Active IDs name the mechanic, not its original Species or Ancestry. The
-  conversion from the prior canonical IDs is recorded only in the explicit
-  profile migration manifest outside the native catalog.
+  Active IDs name the mechanic, not its original Species or Ancestry.
 - `species/base/`: shared Species presets and foundations.
 - `species/ancestry/`: Ancestry presets, including intermediate family
   presets. Explicit `parent` IDs establish their grouping and inheritance,
@@ -54,10 +52,7 @@ one free casting per Long Rest and spell-slot casting.
 Construct Assembly and other origination methods have separate catalogs and
 are unaffected by the biological layout.
 
-Saved Origin profiles carrying previous mechanical definition IDs require an
-explicit migration using `tools/migrate_biological_gene_ids.py` and the
-`data/migrations/biological-gene-ids-20261121.json` map; migration never
-changes contributor provenance or source occurrence paths automatically.
-Saved grants with earlier Powerful Build effects or prepared-spell payloads
-must be re-evaluated against the updated catalog before use; replacing only
-the identity string does not recompute mechanical effects.
+Saved development profiles from superseded catalogs are unsupported. Recreate
+profiles against the current native catalog; no old gene ID or legacy ledger
+fingerprint is accepted as a current identity. Current source occurrence,
+contributor, authorization, and revision validation remain required.

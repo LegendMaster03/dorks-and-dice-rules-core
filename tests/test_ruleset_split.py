@@ -1,4 +1,6 @@
 """Regression tests for the Phase 1A native/working structural boundary."""
+import contextlib
+import io
 import json
 import sys
 from pathlib import Path
@@ -16,6 +18,12 @@ from validate_ruleset_split import (validate_native_tree, check_migration_ledger
 class NativeWorkingBoundaryTests(unittest.TestCase):
     def test_current_native_and_working_contracts(self):
         self.assertEqual(0, main([]))
+
+    def test_retired_snapshot_command_is_not_a_current_validation_mode(self):
+        with contextlib.redirect_stderr(io.StringIO()):
+            with self.assertRaises(SystemExit) as error:
+                main(["--check-migration-sha"])
+        self.assertEqual(2, error.exception.code)
 
     def test_original_migration_inventory_is_stable_across_later_rule_promotions(self):
         errors, original_files = check_migration_ledger()

@@ -40,7 +40,7 @@ public sealed class NativeCraftingRecipeExecutionTests : IDisposable
             new(Definition: Recipe), ParticipantRevisions: [new("assistant", 2)]);
         NativeCraftingParticipant Actor(string id, long revision, string competency, int level) =>
             new(id, revision, new(_request.RulesetId, _request.Fingerprint, new Dictionary<string,int>(), []),
-                new Dictionary<string, NativeCompetencyTrainingState> { [competency] = new(level, false) },
+                new Dictionary<string, NativeCompetencyTrainingState> { [competency] = new(level) },
                 "actor-" + id);
         _authority = new(new(_request.RulesetId, _request.Fingerprint, "character", 4, "context",
             new Dictionary<string, NativeCraftingParticipant> {
@@ -272,13 +272,13 @@ public sealed class NativeCraftingRecipeExecutionTests : IDisposable
             var resolved = policy.ResolveCheck(selected);
             if (resolved is null) return Stop(NativeCraftingPlanStatus.Unresolved, "unsupported-check");
             var expectedContext = Json(new { check = selected.Id, dc = resolved.Values["dc"].GetInt32() });
-            var evidence = NativeCraftingRecipeChecks.Claim(scope, selected, "finish-1",
-                "assistant", expectedContext);
+            var binding = NativeCraftingCheckEvidence.Binding(scope, selected.ParticipantRole, "assistant", selected.ContributionKey, expectedContext);
+            var evidence = binding is null ? null : NativeCraftingCheckEvidence.Claim(scope, selected.InputKey, "finish-1", binding);
             if (evidence is null)
             {
                 if (scope.InputOccurrences(selected.InputKey).Count != 0)
                     return Stop(NativeCraftingPlanStatus.Unresolved, "wrong-check-evidence");
-                var request = NativeCraftingRecipeChecks.Request(scope, selected, "finish-1", "assistant", expectedContext);
+                var request = binding is null ? null : NativeCraftingCheckEvidence.Request(selected.InputKey, "finish-1", binding);
                 return request is null ? Stop(NativeCraftingPlanStatus.Unresolved, "check-performer") :
                     new(NativeCraftingPlanStatus.NeedsInput, "check-required", [], [], [request]);
             }
@@ -627,10 +627,9 @@ public sealed class NativeCraftingRecipeExecutionTests : IDisposable
         var procedure = new Procedure(Descriptor([], []), scope =>
         {
             // Synthetic independently verified check and history evidence.
-            // The helper must ignore the caller's legacy aggregate fragment list.
+            // Fragment provenance and quantity are supplied only through holdings.
             var attempt = new NativeRelicAssemblyRequest(
-                new("site-a", false, null, 2,
-                    [new("unrelated-site", true, 100)], true, true, true, 2),
+                new("site-a", false, null, 2, true, true, true, 2),
                 HistoryCheckTotal: scenario == "failed-check" ? 10 : 16,
                 PreviousAttemptFailed: scenario.StartsWith("retry-", StringComparison.Ordinal),
                 AdditionalMatchingFragmentsSinceFailure: scenario == "retry-unknown" ? null :
@@ -755,7 +754,7 @@ public sealed class NativeCraftingRecipeExecutionTests : IDisposable
         var instructor = participants["assistant"];
         participants["assistant"] = instructor with {
             Competencies = new Dictionary<string, NativeCompetencyTrainingState> {
-                ["competency.smithing"] = new(scenario == "low-instructor-level" ? 1 : 3, false)
+                ["competency.smithing"] = new(scenario == "low-instructor-level" ? 1 : 3)
             }
         };
         _authority.Context = _authority.Context with { Participants = participants };
@@ -881,6 +880,23 @@ public sealed class NativeCraftingRecipeExecutionTests : IDisposable
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RecipeSourceRejectsRetiredCompetencyProficiencyFlag(bool flag)
+    {
+        var recipe = new NativeCraftingRecipe(Recipe, "manufacturing",
+            [new("qualification", new("competency", "competency.smithing", "crafter", 2))],
+            new Dictionary<string, JsonElement>());
+        var current = NativeCraftingRecipeDefinitionCodec.Encode(recipe);
+        Assert.NotNull(NativeCraftingRecipeSources.ReadAuthorized(Recipe, current, _ => true));
+
+        var obsolete = System.Text.Json.Nodes.JsonNode.Parse(current.GetRawText())!;
+        obsolete["requirements"]![0]!["default"]!["requiresProficiency"] = flag;
+        Assert.Null(NativeCraftingRecipeSources.ReadAuthorized(Recipe,
+            JsonSerializer.SerializeToElement(obsolete), _ => true));
+    }
+
+    [Theory]
     [InlineData("native", NativeCraftingPlanStatus.Resolved)]
     [InlineData("table", NativeCraftingPlanStatus.Resolved)]
     [InlineData("foreign-scope", NativeCraftingPlanStatus.Unresolved)]
@@ -984,7 +1000,7 @@ public sealed class NativeCraftingRecipeExecutionTests : IDisposable
         var later = creator with {
             StateRevision = creator.StateRevision + 1, EvidenceId = "later-proof",
             Competencies = new Dictionary<string, NativeCompetencyTrainingState> {
-                ["competency.tinkering"] = new(5, false)
+                ["competency.tinkering"] = new(5)
             }
         };
         Assert.Equal("actor-assistant", property.SourceOccurrenceId);

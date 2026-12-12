@@ -341,13 +341,14 @@ public sealed partial class NativeRecipeCookingProcedure
             recipe = scope.Recipe!.Reference, batch, check = check.Id, stage, attempt, dc, ability, competency = Cooking
         });
         var occurrence = Key(batch, stage, attempt, check.Id);
-        var input = planning ? NativeCraftingRecipeChecks.Inspect(scope, check, occurrence, actor.CharacterId, mechanical) :
-            NativeCraftingRecipeChecks.Claim(scope, check, occurrence, actor.CharacterId, mechanical);
+        var binding = NativeCraftingCheckEvidence.Binding(scope, check.ParticipantRole, actor.CharacterId, check.ContributionKey, mechanical);
+        var input = binding is null ? null : planning ? NativeCraftingCheckEvidence.Inspect(scope, check.InputKey, occurrence, binding) :
+            NativeCraftingCheckEvidence.Claim(scope, check.InputKey, occurrence, binding);
         if (input is null)
         {
             if (scope.InputOccurrences(check.InputKey).Any(i => i.OccurrenceId == occurrence))
                 return Fail("cooking-check-evidence-mismatch");
-            var required = NativeCraftingRecipeChecks.Request(scope, check, occurrence, actor.CharacterId, mechanical);
+            var required = binding is null ? null : NativeCraftingCheckEvidence.Request(check.InputKey, occurrence, binding);
             return required is null ? Fail("cooking-check-performer-unresolved") : new(null, Pending([required]));
         }
         if (!NativeCraftingRecipeDefinitionCodec.TryRead<NativeRecipeCookingRoll>(input.Value, out var roll) ||

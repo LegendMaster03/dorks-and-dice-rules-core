@@ -210,8 +210,7 @@ public sealed class NativeBardCharacterBindingTests
             var verified = new NativeVerifiedBardTraining("character", state, new Authority(true));
             var result = NativeCharacterTrainingComposer.Compose(catalog, request, life,
                 [new("fixture.background", "background:skill", "skill.arcana")], [],
-                new Dictionary<string, string>(), new Dictionary<string, string>(),
-                NativeCompetencyDuplicateProficiencyPolicy.AddRank, bard: verified);
+                new Dictionary<string, string>(), bard: verified);
             Assert.Equal("resolved", result.Status);
             Assert.Equal(Cooking, result.Bard!.ExpressionId);
             Assert.Equal(1, result.Projection!.Values["competency.cooking.level"].Value);
@@ -220,8 +219,7 @@ public sealed class NativeBardCharacterBindingTests
             Assert.Null(result.ComposedPrimary);
             var rejected = NativeCharacterTrainingComposer.Compose(catalog, request, life,
                 [], [new(Cooking, "fake", "competency.cooking", Ranks: 1)],
-                new Dictionary<string, string>(), new Dictionary<string, string>(),
-                NativeCompetencyDuplicateProficiencyPolicy.AddRank, bard: verified);
+                new Dictionary<string, string>(), bard: verified);
             Assert.Equal("invalid", rejected.Status);
         });
 

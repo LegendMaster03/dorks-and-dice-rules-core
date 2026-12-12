@@ -71,7 +71,7 @@ public sealed class NativeRecipeCookingTests : IDisposable
             Guid.NewGuid(), new(Definition: recipe));
         var actor = new NativeCraftingParticipant("character", 0,
             new(catalog.RulesetId, catalog.Fingerprint, new Dictionary<string,int>(), []),
-            new Dictionary<string, NativeCompetencyTrainingState> { [NativeRecipeCookingProcedure.Cooking] = new(0, false) },
+            new Dictionary<string, NativeCompetencyTrainingState> { [NativeRecipeCookingProcedure.Cooking] = new(0) },
             "actor-evidence");
         var batchId = Guid.NewGuid();
         var parameters = new Dictionary<string, JsonElement> {
@@ -195,7 +195,7 @@ public sealed class NativeRecipeCookingTests : IDisposable
         var actor = new NativeCraftingParticipant("character", 0,
             new(catalog.RulesetId, catalog.Fingerprint,
                 new Dictionary<string,int> { ["constitution"] = 14, ["intelligence"] = 18 }, []),
-            new Dictionary<string, NativeCompetencyTrainingState> { [NativeRecipeCookingProcedure.Cooking] = new(3, false) },
+            new Dictionary<string, NativeCompetencyTrainingState> { [NativeRecipeCookingProcedure.Cooking] = new(3) },
             "actor-evidence");
         var materials = new List<NativeCraftingMaterialRequirement> { new("grain", 2, new(Definitions: [grain])) };
         var allocations = new List<NativeCraftingMaterialAllocation> { new("grain", "consume-grain", "grain", 2) };
@@ -356,7 +356,7 @@ public sealed class NativeRecipeCookingTests : IDisposable
         var batch = Guid.NewGuid().ToString("D");
         NativeCraftingParticipant Actor(string id) => new(id, 0,
             new(catalog.RulesetId, catalog.Fingerprint, new Dictionary<string,int>(), []),
-            new Dictionary<string, NativeCompetencyTrainingState> { [NativeRecipeCookingProcedure.Cooking] = new(0, false) },
+            new Dictionary<string, NativeCompetencyTrainingState> { [NativeRecipeCookingProcedure.Cooking] = new(0) },
             "actor-" + id);
         var request = new NativeCraftingRequest(catalog.RulesetId, catalog.Fingerprint, "character", 0,
             Guid.NewGuid(), new(Definition: recipe), ActivityId: "meal-activity",
@@ -550,7 +550,7 @@ public sealed class NativeRecipeCookingTests : IDisposable
         var batch = Guid.NewGuid().ToString("D");
         var actor = new NativeCraftingParticipant("character", 0, new(catalog.RulesetId, catalog.Fingerprint,
             new Dictionary<string,int> { ["constitution"] = 10 }, []),
-            new Dictionary<string, NativeCompetencyTrainingState> { [NativeRecipeCookingProcedure.Cooking] = new(0, false) }, "actor");
+            new Dictionary<string, NativeCompetencyTrainingState> { [NativeRecipeCookingProcedure.Cooking] = new(0) }, "actor");
         var request = new NativeCraftingRequest(catalog.RulesetId, catalog.Fingerprint, "character", 0,
             Guid.NewGuid(), new(Definition: recipe), ActivityId: "retry-activity");
         var definition = new NativeCraftingRecipe(recipe, NativeRecipeCookingProcedure.ProcedureId, [

@@ -63,7 +63,7 @@ public sealed class NativeWildCookingTests : IDisposable
                 new Dictionary<string, int> { ["strength"] = 14, ["dexterity"] = 10,
                     ["constitution"] = 10, ["intelligence"] = 10, ["wisdom"] = 12, ["charisma"] = 10 },
                 [], Skills: new Dictionary<string, NativeSkillTraining>()),
-            new Dictionary<string, NativeCompetencyTrainingState> { ["competency.cooking"] = new(2, false) },
+            new Dictionary<string, NativeCompetencyTrainingState> { ["competency.cooking"] = new(2) },
             "cook-proof");
         _cutRequest = new(_catalog.RulesetId, _catalog.Fingerprint, Guid.NewGuid(),
             "creature-occurrence", "cook", 4, "harvest-check");

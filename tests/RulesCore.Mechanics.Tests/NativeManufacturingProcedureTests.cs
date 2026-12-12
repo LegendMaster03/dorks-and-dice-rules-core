@@ -29,7 +29,7 @@ public sealed class NativeManufacturingProcedureTests : IDisposable
                 ["character"] = new("character", 4, new(_request.RulesetId, _request.Fingerprint,
                     new Dictionary<string,int>(), []),
                     new Dictionary<string, NativeCompetencyTrainingState> {
-                        ["competency.smithing"] = new(2, false), ["competency.tinkering"] = new(1, false)
+                        ["competency.smithing"] = new(2), ["competency.tinkering"] = new(1)
                     }, "actor")
             },
             new Dictionary<string, NativeCraftingHolding> { ["ore"] = new("ore", Ref("material"), 3) },
@@ -423,7 +423,7 @@ public sealed class NativeManufacturingProcedureTests : IDisposable
         var second = first with {
             CharacterId = "helper", StateRevision = 7, EvidenceId = "helper-proof",
             Competencies = new Dictionary<string, NativeCompetencyTrainingState> {
-                ["competency.smithing"] = new(2, false)
+                ["competency.smithing"] = new(2)
             }
         };
         _authority.Context = _authority.Context with {
@@ -445,7 +445,7 @@ public sealed class NativeManufacturingProcedureTests : IDisposable
             new Dictionary<string, NativeCraftingParticipant> {
                 ["character"] = first, ["helper"] = second with {
                     Competencies = new Dictionary<string, NativeCompetencyTrainingState> {
-                        ["competency.smithing"] = new(1, false)
+                        ["competency.smithing"] = new(1)
                     }
                 }
             } };
@@ -688,7 +688,7 @@ public sealed class NativeManufacturingProcedureTests : IDisposable
         Assert.Equal(2, NativeManufacturingProductDerivations.ResolveDynamicCreatorProperty(
             _catalog, dynamicProperty, dynamic, Ref("recipe"), actor)!.Value.GetInt32());
         var advanced = actor with { StateRevision = actor.StateRevision + 1,
-            Competencies = new Dictionary<string, NativeCompetencyTrainingState> { ["competency.smithing"] = new(4, false) } };
+            Competencies = new Dictionary<string, NativeCompetencyTrainingState> { ["competency.smithing"] = new(4) } };
         Assert.Equal(4, NativeManufacturingProductDerivations.ResolveDynamicCreatorProperty(
             _catalog, dynamicProperty, dynamic, Ref("recipe"), advanced)!.Value.GetInt32());
         Assert.Null(NativeManufacturingProductDerivations.ResolveDynamicCreatorProperty(
@@ -1067,7 +1067,7 @@ public sealed class NativeManufacturingProcedureTests : IDisposable
                 ["intelligence"] = 10, ["wisdom"] = 10, ["charisma"] = 10
             } },
             Competencies = new Dictionary<string, NativeCompetencyTrainingState> {
-                ["competency.smithing"] = new(helperLevel, false)
+                ["competency.smithing"] = new(helperLevel)
             }
         };
         _authority.Context = _authority.Context with {

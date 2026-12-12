@@ -57,7 +57,6 @@ public sealed class NativeForgingIntermediateAuthorityTests : IDisposable
     [InlineData("rarity-additional-requirement")]
     [InlineData("rarity-magic-first-ineligible")]
     [InlineData("rarity-physical-role-ineligible")]
-    [InlineData("physical-catastrophe-commit")]
     [InlineData("physical-rework")]
     [InlineData("magic-rework")]
     [InlineData("magic-rework-wrong-essence")]
@@ -210,7 +209,7 @@ public sealed class NativeForgingIntermediateAuthorityTests : IDisposable
                         "abandon-preserve" => NativeForgingFailedMagicDisposition.PreservePhysical,
                         "abandon-destroy" => NativeForgingFailedMagicDisposition.DestroyPhysical,
                         _ => null
-                    }, CommitPhysicalFailureWithoutMagic: scenario == "physical-catastrophe-commit")),
+                    })),
                 ["selection"] = NativeCraftingRecipeDefinitionCodec.Encode(scenario == "root-injected-provisional-target"
                     ? selection with { ProvisionalTarget = new("physical", "fabricated", physicalRecipe.Reference) } : selection)
             } : new Dictionary<string, JsonElement>());
@@ -219,13 +218,13 @@ public sealed class NativeForgingIntermediateAuthorityTests : IDisposable
                 ["intelligence"] = 10, ["wisdom"] = 6, ["charisma"] = 10 }, [],
             Skills: new Dictionary<string, NativeSkillTraining> { ["skill.demo"] = new(MiscModifier: 2) }),
             competencyLevel is int level
-                ? new Dictionary<string, NativeCompetencyTrainingState> { ["competency.smithing"] = new(level, false) }
+                ? new Dictionary<string, NativeCompetencyTrainingState> { ["competency.smithing"] = new(level) }
                 : new Dictionary<string, NativeCompetencyTrainingState>(), "actor-proof");
         var participants = new Dictionary<string, NativeCraftingParticipant> { ["actor"] = actor };
         if (separate)
             participants["mage"] = actor with { CharacterId = "mage", StateRevision = 2, EvidenceId = "mage-proof",
                 Competencies = scenario == "rarity-physical-role-ineligible"
-                    ? new Dictionary<string, NativeCompetencyTrainingState> { ["competency.smithing"] = new(1, false) }
+                    ? new Dictionary<string, NativeCompetencyTrainingState> { ["competency.smithing"] = new(1) }
                     : actor.Competencies };
         var authority = new Authority(new(_catalog.RulesetId, _catalog.Fingerprint, "actor", 1, "authority",
             participants,

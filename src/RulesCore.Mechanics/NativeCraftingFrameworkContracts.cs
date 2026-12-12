@@ -18,7 +18,7 @@ public enum NativeCraftingCompletionKind { Operation, Stage, Batch, Invocation, 
 public sealed record NativeCraftingReference(string DefinitionId, string SourceId, string Revision);
 public sealed record NativeCraftingSelection(string? ProcedureId = null, NativeCraftingReference? Definition = null);
 public sealed record NativeCraftingRequirementOption(string MechanicKey, string SubjectId,
-    string ParticipantRole, int MinimumRanks = 0, bool RequiresProficiency = false,
+    string ParticipantRole, int MinimumRanks = 0,
     NativeCraftingParticipantQuantifier Quantifier = NativeCraftingParticipantQuantifier.Any,
     int MinimumParticipants = 1, int? MaximumParticipants = null,
     string? ContributionKey = null);

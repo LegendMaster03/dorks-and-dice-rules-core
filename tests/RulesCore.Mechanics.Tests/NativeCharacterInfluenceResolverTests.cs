@@ -126,7 +126,7 @@ public sealed class NativeCharacterInfluenceResolverTests
             [new NativeAdvancement("class.test", 2, "level.2")],
             Skills: new Dictionary<string, NativeSkillTraining>
             {
-                ["skill.listen"] = new(Ranks: 2, Proficient: false,
+                ["skill.listen"] = new(Proficient: false,
                     MiscModifier: 1, Ability: "wisdom")
             },
             DefenseContributions: new Dictionary<string, int> { ["natural"] = 1 },
@@ -253,13 +253,12 @@ public sealed class NativeCharacterInfluenceResolverTests
     [Fact]
     public void InfluencePatchesPreserveUnrelatedNestedTrainingProperties()
     {
-        var effect = Effect("listen-ranks", NativeInfluenceCharacteristic.SkillRanks,
+        var effect = Effect("listen-modifier", NativeInfluenceCharacteristic.SkillMiscModifier,
             NativeInfluenceOperation.Adjust, "skill.listen", number: 2);
         var result = Resolve(Character([Influence(effects: [effect])]));
         var training = result.EffectiveMechanics!.Skills!["skill.listen"];
-        Assert.Equal(4, training.Ranks);
         Assert.False(training.Proficient);
-        Assert.Equal(1, training.MiscModifier);
+        Assert.Equal(3, training.MiscModifier);
         Assert.Equal("wisdom", training.Ability);
     }
 
@@ -668,7 +667,7 @@ public sealed class NativeCharacterInfluenceResolverTests
     {
         var a = Influence("influence.a", effects:
         [
-            Effect("ranks", NativeInfluenceCharacteristic.SkillRanks,
+            Effect("modifier", NativeInfluenceCharacteristic.SkillMiscModifier,
                 NativeInfluenceOperation.Adjust, "skill.listen", number: 2)
         ]);
         var b = Influence("influence.b", effects:
@@ -678,9 +677,8 @@ public sealed class NativeCharacterInfluenceResolverTests
         ]);
         var result = Resolve(Character([a, b]));
         Assert.Equal("resolved", result.Status);
-        Assert.Equal(4, result.EffectiveMechanics!.Skills!["skill.listen"].Ranks);
-        Assert.True(result.EffectiveMechanics.Skills["skill.listen"].Proficient);
-        Assert.Equal(1, result.EffectiveMechanics.Skills["skill.listen"].MiscModifier);
+        Assert.True(result.EffectiveMechanics!.Skills!["skill.listen"].Proficient);
+        Assert.Equal(3, result.EffectiveMechanics.Skills["skill.listen"].MiscModifier);
     }
 
     [Fact]
@@ -979,6 +977,19 @@ public sealed class NativeCharacterInfluenceResolverTests
         Assert.Equal(1, advanced.PrimaryMechanics.CurrentResources!["resource.sorcery-points"]);
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(6)]
+    public void UndefinedTrainingTargetsRejectSavedEffects(int target)
+    {
+        var effect = Effect("unsupported-training", (NativeInfluenceCharacteristic)target,
+            key: "skill.listen", number: 2);
+        var result = Resolve(Character([Influence(effects: [effect])]));
+        Assert.Equal("invalid", result.Status);
+        Assert.Null(result.EffectiveMechanics);
+        Assert.Contains(result.Issues, issue => issue.Code == "invalid-influence-effect");
+    }
+
     [Fact]
     public void OutOfRangeDerivedValuesAreUnresolvedBeforeNativeProjection()
     {
@@ -991,8 +1002,6 @@ public sealed class NativeCharacterInfluenceResolverTests
                 key: "strength", number: 1001),
             Effect("ability-negative", NativeInfluenceCharacteristic.AbilityScore,
                 key: "strength", number: -1),
-            Effect("skill-ranks-negative", NativeInfluenceCharacteristic.SkillRanks,
-                NativeInfluenceOperation.Adjust, "skill.listen", number: -3),
             Effect("skill-modifier-large", NativeInfluenceCharacteristic.SkillMiscModifier,
                 NativeInfluenceOperation.Adjust, "skill.listen", number: 1_000_000),
             Effect("competency-ranks-negative", NativeInfluenceCharacteristic.CompetencyRanks,

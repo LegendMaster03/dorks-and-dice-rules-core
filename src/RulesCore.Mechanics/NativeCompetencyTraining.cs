@@ -9,35 +9,18 @@ namespace RulesCore.Mechanics;
 /// </summary>
 public sealed record NativeCompetencyTrainingGrant(
     string SourceId, string OccurrenceId, string CompetencyId,
-    int Ranks = 0, bool Proficient = false,
-    string? DuplicateProficiencyAlternativeCompetencyId = null);
+    int Ranks = 0, bool Proficient = false);
 
-/// <summary>Ruleset-selected outcome for independent duplicate proficiency grants.</summary>
-public enum NativeCompetencyDuplicateProficiencyPolicy
-{
-    AddRank = 0,
-    ChooseAnotherProficiency = 1
-}
-
-/// <summary>Identifies the original source occurrence and resolved duplicate outcome.</summary>
-public sealed record NativeCompetencyDuplicateResolution(
-    string SourceId, string OccurrenceId, string CompetencyId,
-    string Outcome, string? AlternativeCompetencyId = null);
-
-/// <summary>Native Competency level; legacy proficiency is retained only for transport compatibility.</summary>
-public sealed record NativeCompetencyTrainingState(int Ranks, bool Proficient);
+/// <summary>Native Competency level after authorized grant aggregation.</summary>
+public sealed record NativeCompetencyTrainingState(int Ranks);
 
 public sealed record NativeCompetencyGrantResult(
     string Status, IReadOnlyDictionary<string, NativeCompetencyTrainingState> Training,
-    IReadOnlyList<NativeIssue> Issues,
-    IReadOnlyList<NativeCompetencyDuplicateResolution>? DuplicateResolutions = null);
+    IReadOnlyList<NativeIssue> Issues);
 
-/// <summary>
-/// A typed, native prerequisite. Requiring a rank never implicitly requires
-/// proficiency, and requiring proficiency never implies a minimum rank.
-/// </summary>
+/// <summary>An explicit native Competency level prerequisite.</summary>
 public sealed record NativeCompetencyPrerequisite(
-    string CompetencyId, int MinimumRanks = 0, bool RequiresProficiency = false);
+    string CompetencyId, int MinimumRanks = 0);
 
 public sealed record NativeCompetencyPrerequisiteResult(
     string Status, bool? Satisfied, string? Reason = null);
@@ -58,9 +41,7 @@ public static class NativeCompetencyTraining
     /// qualification or an alternate grant. The caller still verifies ownership.
     /// </summary>
     public static NativeCompetencyGrantResult CombineValidated(
-        NativeCatalogSnapshot catalog, IReadOnlyList<NativeCompetencyTrainingGrant> grants,
-        NativeCompetencyDuplicateProficiencyPolicy duplicatePolicy =
-            NativeCompetencyDuplicateProficiencyPolicy.AddRank)
+        NativeCatalogSnapshot catalog, IReadOnlyList<NativeCompetencyTrainingGrant> grants)
     {
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(grants);
@@ -71,10 +52,6 @@ public static class NativeCompetencyTraining
         var occurrences = new HashSet<string>(StringComparer.Ordinal);
         var validated = new List<NativeCompetencyTrainingGrant>();
 
-        if (duplicatePolicy is not (NativeCompetencyDuplicateProficiencyPolicy.AddRank
-            or NativeCompetencyDuplicateProficiencyPolicy.ChooseAnotherProficiency))
-            issues.Add(new("invalid-competency-duplicate-policy", "competencies",
-                "Unknown Competency duplicate-proficiency policy."));
         if (grants.Count > 500)
             issues.Add(new("invalid-competency-grants", "competencies",
                 "The number of training grant occurrences exceeds the transport limit."));
@@ -111,25 +88,17 @@ public static class NativeCompetencyTraining
                     "Each grant must provide a nonnegative rank increment, proficiency, or both."));
                 continue;
             }
-            if (grant.DuplicateProficiencyAlternativeCompetencyId is { } alternative &&
-                (!grant.Proficient || string.IsNullOrWhiteSpace(alternative) ||
-                 alternative.Length > 160))
-            {
-                issues.Add(new("invalid-competency-alternative", grant.OccurrenceId,
-                    "Only a bounded proficiency grant can select a duplicate alternative."));
-                continue;
-            }
             validated.Add(grant);
         }
 
         if (issues.Count > 0)
             return new("invalid", new Dictionary<string, NativeCompetencyTrainingState>(),
-                issues.ToArray(), []);
+                issues.ToArray());
 
         foreach (var grant in validated)
         {
             var current = training.GetValueOrDefault(grant.CompetencyId)
-                ?? new NativeCompetencyTrainingState(0, false);
+                ?? new NativeCompetencyTrainingState(0);
             if (current.Ranks > TransportRankLimit - grant.Ranks)
             {
                 issues.Add(new("competency-rank-overflow", grant.CompetencyId,
@@ -138,7 +107,7 @@ public static class NativeCompetencyTraining
             }
             // Preserve explicitly authored level increases, not retired
             // proficiency or any duplicate-proficiency conversions.
-            training[grant.CompetencyId] = new(current.Ranks + grant.Ranks, false);
+            training[grant.CompetencyId] = new(current.Ranks + grant.Ranks);
         }
 
         // Preserve the source occurrences and their audit results, but expose only
@@ -146,9 +115,9 @@ public static class NativeCompetencyTraining
         foreach (var id in training.Keys.ToArray())
             training[id] = training[id] with { Ranks = NativeCompetencyRankNames.CapEffectiveLevel(training[id].Ranks) };
         return issues.Count == 0
-            ? new("resolved", training, [], [])
+            ? new("resolved", training, [])
             : new("invalid", new Dictionary<string, NativeCompetencyTrainingState>(),
-                issues.ToArray(), []);
+                issues.ToArray());
     }
 
     public static NativeCompetencyPrerequisiteResult CheckPrerequisite(
@@ -168,10 +137,7 @@ public static class NativeCompetencyTraining
                 "The prerequisite does not reference a valid native Competency and rank threshold.");
 
         var state = training.GetValueOrDefault(prerequisite.CompetencyId)
-            ?? new NativeCompetencyTrainingState(0, false);
-        if (prerequisite.RequiresProficiency)
-            return new("unresolved", null,
-                "Competency proficiency is retired; author an explicit level prerequisite.");
+            ?? new NativeCompetencyTrainingState(0);
         var satisfied = NativeCompetencyRankNames.CapEffectiveLevel(state.Ranks) >= prerequisite.MinimumRanks;
         return new(satisfied ? "satisfied" : "not-satisfied", satisfied);
     }

@@ -28,11 +28,6 @@ public static class NativeCombatSize
     public static string Id(int index) => index is >= -4 and <= 4
         ? Labels[index + 4] : Prefix + index.ToString(CultureInfo.InvariantCulture);
 
-    // Historical zero-based ordinal for the nine named entries only.
-    // Never use it to impose a limit on the canonical size index.
-    public static int? Ordinal(string? sizeId) =>
-        Index(sizeId) is int index && index is >= -4 and <= 4 ? index + 4 : null;
-
     public static int? Difference(int first, int second)
     {
         long difference = (long)first - second;
