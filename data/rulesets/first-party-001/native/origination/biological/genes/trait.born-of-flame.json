@@ -2,7 +2,7 @@
   "id": "trait.born-of-flame",
   "name": "Born of Flame",
   "kind": "trait",
-  "description": "You have {damageResistance.percent}% resistance to {damageResistance.damageType} damage. This does not independently grant immunity to effects that deal Fire damage.",
+  "description": "You have {damageResistance.percent}% resistance to {damageResistance.damageType} damage. This does not independently grant immunity to effects that deal {damageResistance.damageType} damage.",
   "requiredCharacterLevel": 4,
   "damageResistance": {
     "percent": 50,

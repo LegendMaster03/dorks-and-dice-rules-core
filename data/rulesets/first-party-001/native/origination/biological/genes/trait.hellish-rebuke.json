@@ -2,7 +2,7 @@
   "id": "trait.hellish-rebuke",
   "name": "Hellish Rebuke",
   "kind": "trait",
-  "description": "At character level 3, gain Hellish Rebuke. Cast it once without using a spell slot per Long Rest, and also with appropriate spell slots. The free casting is at spell level 2, retaining the 2014 Infernal Legacy benefit.",
+  "description": "At character level {level}, gain Hellish Rebuke. Cast it up to {freeUses} times without using a spell slot per Long Rest, and also with appropriate spell slots. The free casting is at spell level {freeCastSpellLevel}, retaining the 2014 Infernal Legacy benefit.",
   "spell": "hellish-rebuke",
   "level": 3,
   "freeUses": 1,

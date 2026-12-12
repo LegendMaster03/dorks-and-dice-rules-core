@@ -2,7 +2,7 @@
   "id": "trait.flames-of-phlegethos",
   "name": "Flames of Phlegethos",
   "kind": "trait",
-  "description": "When you roll Fire damage for a spell you cast, you may reroll any Fire damage dice that show 1, once per die; you must use each new result even if it is another 1. Whenever you cast a spell that deals Fire damage, you may cause flames to wreathe you until the end of your next turn. The flames harm neither you nor your possessions, shed Bright Light for 30 feet and Dim Light for 30 additional feet, and cause any creature within 5 feet that hits you with a melee attack while the flames are present to take 1d4 Fire damage. This inherited characteristic grants no ability-score increase.",
+  "description": "When you roll {fireSpellDamageReroll.damageType} damage for a spell you cast, you may reroll any {fireSpellDamageReroll.damageType} damage dice that show {fireSpellDamageReroll.triggerDieResult}, up to {fireSpellDamageReroll.rerollsPerDie} times per die; you must use each new result even if it is another {fireSpellDamageReroll.triggerDieResult}. Whenever you cast a spell that deals Fire damage, you may cause flames to wreathe you until the end of your next turn. The flames harm neither you nor your possessions, shed Bright Light for {protectiveFlames.brightLightFeet} feet and Dim Light for {protectiveFlames.dimLightAdditionalFeet} additional feet, and cause any creature within {protectiveFlames.retaliation.rangeFeet} feet that hits you with a melee attack while the flames are present to take 1d4 Fire damage. This inherited characteristic grants no ability-score increase.",
   "fireSpellDamageReroll": {
     "source": "spell-you-cast",
     "damageType": "fire",

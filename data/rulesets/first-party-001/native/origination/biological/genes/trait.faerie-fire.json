@@ -2,7 +2,7 @@
   "id": "trait.faerie-fire",
   "name": "Faerie Fire",
   "kind": "trait",
-  "description": "At level 3, know Faerie Fire; once per Long Rest free, and also with spell slots.",
+  "description": "At level {level}, know Faerie Fire; up to {freeUses} times per Long Rest free, and also with spell slots.",
   "spell": "faerie-fire",
   "level": 3,
   "freeUses": 1,

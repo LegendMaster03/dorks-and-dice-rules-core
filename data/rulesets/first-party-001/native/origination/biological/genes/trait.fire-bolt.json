@@ -2,7 +2,7 @@
   "id": "trait.fire-bolt",
   "name": "Fire Bolt",
   "kind": "trait",
-  "description": "At character level 1, know Fire Bolt and cast it at will.",
+  "description": "At character level {level}, know Fire Bolt and cast it at will.",
   "spell": "fire-bolt",
   "level": 1,
   "atWill": true
