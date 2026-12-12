@@ -167,7 +167,8 @@ public sealed class NativeCatalogTests
             Assert.True(catalog.TryGetById(sourceId, out var source));
             Assert.Equal("trait.low-light-vision",
                 catalog.OriginTraitDefinitionId(sourceId, 0));
-            Assert.True(JsonElement.DeepEquals(shared.Definition.GetProperty("trait"),
+            Assert.True(NativeTraitDefinitionCatalog.TryReadBiologicalPayload(catalog, shared, out var contextual));
+            Assert.True(JsonElement.DeepEquals(contextual,
                 source!.Definition.GetProperty("traits")[0]));
         }
         Assert.Equal("trait.skillful",
@@ -195,16 +196,18 @@ public sealed class NativeCatalogTests
         Assert.True(NativeTraitDefinitionCatalog.IsTrait(gene));
         Assert.True(NativeTraitDefinitionCatalog.IsTrait(construct));
         Assert.True(NativeTraitDefinitionCatalog.IsTrait(equipment));
-        Assert.Equal("biological", NativeTraitDefinitionCatalog.OriginFamily(gene));
-        Assert.Equal("construct", NativeTraitDefinitionCatalog.OriginFamily(construct));
-        Assert.Null(NativeTraitDefinitionCatalog.OriginFamily(equipment));
-        Assert.True(NativeTraitDefinitionCatalog.TryReadOriginPayload(gene, out var payload));
-        Assert.True(JsonElement.DeepEquals(gene!.Definition.GetProperty("trait"), payload));
-        Assert.True(NativeTraitDefinitionCatalog.TryReadOriginPayload(construct, out _));
-        Assert.False(NativeTraitDefinitionCatalog.TryReadOriginPayload(equipment, out _));
-        Assert.False(NativeTraitDefinitionCatalog.SupportsDirectGrants(gene));
-        Assert.False(NativeTraitDefinitionCatalog.SupportsDirectGrants(construct));
-        Assert.True(NativeTraitDefinitionCatalog.SupportsDirectGrants(equipment));
+        Assert.True(NativeTraitDefinitionCatalog.TryReadBiologicalUsage(catalog, gene!.Id, out _));
+        Assert.True(NativeTraitDefinitionCatalog.TryReadConstructUsage(catalog, construct!.Id, out _));
+        Assert.False(NativeTraitDefinitionCatalog.TryReadBiologicalUsage(catalog, equipment!.Id, out _));
+        Assert.False(NativeTraitDefinitionCatalog.TryReadConstructUsage(catalog, equipment.Id, out _));
+        Assert.True(NativeTraitDefinitionCatalog.TryReadBiologicalPayload(catalog, gene, out var payload));
+        Assert.Equal("low-light-vision", payload.GetProperty("id").GetString());
+        Assert.False(gene.Definition.TryGetProperty("trait", out _));
+        Assert.True(NativeTraitDefinitionCatalog.TryReadConstructPayload(catalog, construct, true, out _));
+        Assert.False(NativeTraitDefinitionCatalog.TryReadBiologicalPayload(catalog, equipment, out _));
+        Assert.False(NativeTraitDefinitionCatalog.SupportsDirectGrants(catalog, gene));
+        Assert.False(NativeTraitDefinitionCatalog.SupportsDirectGrants(catalog, construct));
+        Assert.True(NativeTraitDefinitionCatalog.SupportsDirectGrants(catalog, equipment));
         Assert.False(NativeTraitDefinitionCatalog.IsTrait(null));
     }
 
@@ -225,25 +228,31 @@ public sealed class NativeCatalogTests
     }
 
     [Fact]
-    public void OriginFamilyIsAuthoredAndIndependentOfFileLocation()
+    public void OriginUsageIsAuthoredAndIndependentOfFileLocation()
     {
         using var fixture = new Fixture();
         fixture.Native("other/trait.json",
-            """{"id":"trait.moved","name":"Moved","kind":"trait","originFamily":"biological","trait":{"id":"moved"}}""");
+            """{"id":"trait.moved","name":"Moved","kind":"trait","speedFeet":15}""");
         fixture.Native("origination/biological/genes/unclassified.json",
-            """{"id":"trait.unclassified","name":"Unclassified","kind":"trait","trait":{"id":"unclassified"}}""");
+            """{"id":"trait.unclassified","name":"Unclassified","kind":"trait","speedFeet":20}""");
+        fixture.Native("rules/origination.json",
+            """{"id":"rule.creature-origination","name":"Origination","kind":"rule","biologicalTransmission":{"genes":{"trait.moved":{"id":"moved"}}},"methodDefinitions":[{"id":"construct-assembly","traitUsages":{"trait.moved":{"id":"installed-moved"}}}]}""");
         var catalog = fixture.Load();
         Assert.True(catalog.TryGetById("trait.moved", out var moved));
-        Assert.Equal("biological", NativeTraitDefinitionCatalog.OriginFamily(moved));
+        Assert.True(NativeTraitDefinitionCatalog.TryReadBiologicalPayload(catalog, moved, out var biological));
+        Assert.True(NativeTraitDefinitionCatalog.TryReadConstructPayload(catalog, moved, true, out var construct));
+        Assert.Equal("moved", biological.GetProperty("id").GetString());
+        Assert.Equal("installed-moved", construct.GetProperty("id").GetString());
+        Assert.Equal(15, construct.GetProperty("speedFeet").GetInt32());
         Assert.True(catalog.TryGetById("trait.unclassified", out var unclassified));
-        Assert.Null(NativeTraitDefinitionCatalog.OriginFamily(unclassified));
+        Assert.False(NativeTraitDefinitionCatalog.TryReadBiologicalPayload(catalog, unclassified, out _));
     }
 
     [Theory]
-    [InlineData("rule", "biological")]
+    [InlineData("trait", "biological")]
     [InlineData("trait", "equipment")]
     [InlineData("origin-trait", "biological")]
-    public void InvalidOriginFamilyDeclarationsFailCatalogLoad(string kind, string family)
+    public void ObsoleteOriginFamilyDeclarationsFailCatalogLoad(string kind, string family)
     {
         using var fixture = new Fixture();
         fixture.Native("trait.json", JsonSerializer.Serialize(new
@@ -251,7 +260,7 @@ public sealed class NativeCatalogTests
             id = "trait.example", name = "Example", kind, originFamily = family,
             trait = new { id = "example" }
         }));
-        Assert.Equal("invalid_trait_origin_family", Failure(fixture).ReasonCode);
+        Assert.Equal("invalid_trait_origin_usage", Failure(fixture).ReasonCode);
     }
 
     [Fact]
@@ -259,14 +268,16 @@ public sealed class NativeCatalogTests
     {
         using var equipmentAsOrigin = new Fixture();
         equipmentAsOrigin.Native("trait.json",
-            """{"id":"trait.equipment","name":"Equipment","kind":"trait","trait":{"id":"equipment"}}""");
+            """{"id":"trait.equipment","name":"Equipment","kind":"trait"}""");
         equipmentAsOrigin.Native("species.json",
             """{"id":"species.example","name":"Example","kind":"species","traits":[{"traitId":"trait.equipment"}]}""");
         Assert.Equal("invalid_origin_trait_reference", Failure(equipmentAsOrigin).ReasonCode);
 
         using var geneAsDirectGrant = new Fixture();
         geneAsDirectGrant.Native("origination/biological/genes/trait.gene.json",
-            """{"id":"trait.gene","name":"Gene","kind":"trait","originFamily":"biological","trait":{"id":"gene"}}""");
+            """{"id":"trait.gene","name":"Gene","kind":"trait"}""");
+        geneAsDirectGrant.Native("rules/origination.json",
+            """{"id":"rule.creature-origination","name":"Origination","kind":"rule","biologicalTransmission":{"genes":{"trait.gene":{"id":"gene"}}}}""");
         geneAsDirectGrant.Native("trait.json",
             """{"id":"trait.equipment","name":"Equipment","kind":"trait","traitGrants":[{"traitId":"trait.gene"}]}""");
         Assert.Equal("invalid_trait_reference", Failure(geneAsDirectGrant).ReasonCode);
@@ -277,20 +288,22 @@ public sealed class NativeCatalogTests
     {
         using var blank = new Fixture();
         blank.Native("traits/blank.json",
-            """{"id":"trait.blank","name":"Blank","kind":"trait","originFamily":"biological","trait":{"id":" "}}""");
+            """{"id":"trait.blank","name":"Blank","kind":"trait"}""");
+        blank.Native("rules/origination.json",
+            """{"id":"rule.creature-origination","name":"Origination","kind":"rule","biologicalTransmission":{"genes":{"trait.blank":{"id":" "}}}}""");
         blank.Native("species.json",
             """{"id":"species.example","name":"Example","kind":"species","traits":[{"traitId":"trait.blank"}]}""");
-        Assert.Equal("invalid_origin_trait_reference", Failure(blank).ReasonCode);
+        Assert.Equal("invalid_trait_origin_usage", Failure(blank).ReasonCode);
 
         using var duplicates = new Fixture();
         duplicates.Native("traits/one.json",
-            """{"id":"trait.one","name":"One","kind":"trait","originFamily":"biological","trait":{"id":"repeated"}}""");
+            """{"id":"trait.one","name":"One","kind":"trait"}""");
         duplicates.Native("traits/two.json",
-            """{"id":"trait.two","name":"Two","kind":"trait","originFamily":"biological","trait":{"id":"repeated"}}""");
+            """{"id":"trait.two","name":"Two","kind":"trait"}""");
+        duplicates.Native("rules/origination.json",
+            """{"id":"rule.creature-origination","name":"Origination","kind":"rule","biologicalTransmission":{"genes":{"trait.one":{"id":"repeated"},"trait.two":{"id":"repeated"}}}}""");
         duplicates.Native("species.json",
             """{"id":"species.example","name":"Example","kind":"species","traits":[{"traitId":"trait.one"},{"traitId":"trait.two"}]}""");
-        // Canonical IDs are distinct, but legacy source-qualified IDs would
-        // collide and turn these two authored occurrences into one identity.
         Assert.Equal("invalid_origin_trait_reference", Failure(duplicates).ReasonCode);
     }
 

@@ -122,7 +122,7 @@ class Pillar2CompoundTraitTests(unittest.TestCase):
             authored["savingThrow"]["dc"],
         )
         self.assertEqual(
-            "selected-dragonborn-leaf",
+            "damageType",
             authored["damage"]["typeFrom"],
             "Source-authored symbolic evidence remains intact",
         )
@@ -191,7 +191,7 @@ class Pillar2CompoundTraitTests(unittest.TestCase):
         presence = trait(infernal, "otherworldly-presence")
         self.assertEqual("requires-review", presence["bindingStatus"])
         ref = bound(presence, "spellcastingAbilityFrom")
-        self.assertEqual("selected-tiefling-ancestry", ref["authoredReference"])
+        self.assertEqual("spellcastingAbility", ref["authoredReference"])
         self.assertEqual("binding-contract-required", ref["reason"])
         self.assertNotIn("resolvedValue", ref)
 
