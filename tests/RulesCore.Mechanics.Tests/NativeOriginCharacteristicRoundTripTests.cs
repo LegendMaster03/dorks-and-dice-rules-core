@@ -255,7 +255,7 @@ public sealed class NativeOriginCharacteristicRoundTripTests
         Assert.True(JsonElement.DeepEquals(raw, candidate.OfferedValue!.Value));
         Assert.True(JsonElement.DeepEquals(raw.GetProperty("engineData"),
             candidate.OfferedValue.Value.GetProperty("engineData")));
-        Assert.Contains(candidate.UnresolvedEvidence!, x => x.Contains("originBindings",
+        Assert.Contains(candidate.UnresolvedEvidence!, x => x.Contains("Unresolved authored source binding: invalid",
             StringComparison.Ordinal));
         Assert.Contains(candidate.UnresolvedEvidence!, x => x.Contains("choiceCount",
             StringComparison.Ordinal));
