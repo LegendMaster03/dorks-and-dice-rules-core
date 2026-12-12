@@ -49,7 +49,8 @@ public static class NativeOngoingMagicModifiers
             plan.ActualTier != occurrence.PaidTier || plan.EffectiveTier != occurrence.EffectiveMagicalLevel ||
             plan.Components is not { Count: 1 } ||
             NativeMagicTraitSpellDefinition.Read(catalog, plan.SpellId, plan.DefinitionId) is not { } definition ||
-            definition.TargetKind != NativeMagicTargetKind.Self || plan.CasterId != plan.TargetId ||
+            (definition.TargetKind == NativeMagicTargetKind.Self && plan.CasterId != plan.TargetId) ||
+            (plan.Concentration && plan.CasterId != plan.TargetId) ||
             binding.FormId != definition.FormId || binding.SourceRelease != definition.SourceRelease ||
             binding.SourcePage != definition.SourcePage ||
             plan.ActualTier < definition.MinimumActualTier || plan.ActualTier > definition.MaximumActualTier ||

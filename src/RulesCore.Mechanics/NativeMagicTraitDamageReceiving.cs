@@ -110,6 +110,25 @@ internal static class NativeMagicTraitDamageReceiving
             tier < facts.Level || (facts.Level == 0 && tier != 0) ||
             occurrence.EffectiveMagicalLevel < tier)
             return null;
+        // Explicit delivery authoring carries recipient and maintenance
+        // restrictions even when the optional retained C binding is absent.
+        // Legacy owner-verified fixture grants keep their existing contract.
+        if (catalog.TryGetById(occurrence.SourceId, out var source) &&
+            source.Definition.TryGetProperty("nativeTraitDelivery", out var delivery))
+        {
+            if (delivery.ValueKind != System.Text.Json.JsonValueKind.Object ||
+                !delivery.TryGetProperty("definitionId", out var id) ||
+                id.ValueKind != System.Text.Json.JsonValueKind.String ||
+                NativeMagicTraitSpellDefinition.Read(catalog, occurrence.SourceId, id.GetString()!) is not { } definition ||
+                definition.Components[0].PropertyId != occurrence.EffectId ||
+                tier < definition.MinimumActualTier || tier > definition.MaximumActualTier ||
+                (definition.TargetKind == NativeMagicTargetKind.Self && occurrence.CasterId != targetId) ||
+                definition.Duration is not { } duration ||
+                occurrence.Maintenance.Count != (duration.Concentration ? 1 : 0) ||
+                occurrence.Maintenance.Any(m => m.Kind != NativeMagicMaintenanceKind.Concentration ||
+                    m.ResponsibleActorId != occurrence.CasterId))
+                return null;
+        }
         return ReadDefense(catalog, occurrence.SourceId, occurrence.EffectId);
     }
 

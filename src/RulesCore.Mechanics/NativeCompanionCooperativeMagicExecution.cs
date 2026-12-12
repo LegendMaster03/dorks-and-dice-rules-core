@@ -13,7 +13,8 @@ public sealed record NativeCompanionCooperativeMagicRequest(NativeCompanionComma
 public sealed record NativeCompanionCooperativeMagicPlan(string Status,
     NativeCombatExecutionEnvelope? Envelope = null, NativeCastingTransition? Casting = null,
     NativeMagicEffectResult? Effects = null, NativeCombatEventState? Events = null, string? Reason = null,
-    NativeCombatHealthExecutionPlan? HealthExecution = null);
+    NativeCombatHealthExecutionPlan? HealthExecution = null,
+    NativeMagicLifecycleSnapshot? Magic = null, NativeMagicPersistentBinding? PersistentBinding = null);
 
 public interface INativeCompanionCooperativeMagicAuthority : INativeCastingAuthority,
     INativeMagicEffectAuthority, INativeHealthAuthority, INativeCombatEventAuthority
@@ -38,6 +39,26 @@ public interface INativeCompanionCooperativeMagicHealthAuthority : INativeCompan
 {
     // Exact target mapping and shared health receiving must both be verified.
     // The outer magical gate still receives the casting and health changes together.
+}
+
+/// <summary>Actual recipient-local effect scope, loaded by the existing
+/// cooperative receiver. All extra dependencies are current read-only
+/// revisions; the outer cooperative gate receives the lifecycle mutation.
+/// No independent grant or persistence authority is introduced.</summary>
+public sealed record NativeCooperativeMagicTraitDeliveryBasis(NativeMagicLifecycleSnapshot Magic,
+    NativeMagicLifecycleEvent Establishment, int TicksPerSecond,
+    NativeCombatActivityState TargetActivity, long MappingRevision,
+    IReadOnlyList<NativeCombatExecutionRevision> ReadRevisions);
+
+public interface INativeCompanionCooperativeMagicTraitAuthority : INativeCompanionCooperativeMagicAuthority,
+    INativeCombatTargetMappingAuthority, INativeMagicalLifecycleAuthority
+{
+    // Restore exact current recipient, mapping, scope clock, spell range,
+    // coexistence and all actual source/recipient dependencies. The outer
+    // existing cooperation gate must receive payment and effect together.
+    NativeCooperativeMagicTraitDeliveryBasis? LoadCooperativeTraitDelivery(NativeCatalogSnapshot catalog,
+        NativeCompanionCooperativeSkillState current, NativeCompanionCooperativeMagicRequest request,
+        NativeMagicPersistentPlan effect);
 }
 
 /// <summary>Bounded ordinary and at-will magical cooperation completion. The existing
@@ -143,11 +164,11 @@ internal static class NativeCompanionCooperativeMagicExecution
                 effects.Reason ?? "Existing magic delivery rejected.");
         var outcome = targets[0];
         var delivery = r.Targets[0];
-        var definition = NativeMagicEffectCandidates.Find(cast.DefinitionId);
+        var definition = NativeMagicEffectCandidates.Find(catalog, cast.SpellId, cast.DefinitionId);
         if (definition is null || definition.SpellId != cast.SpellId)
             return Fail("receiver-required", "Exact source-pinned spell definition required.");
-        if (effects.Persistent.Count != 0 || delivery.ExtremeAttackHit is not null || delivery.CriticalExtraDice is not null)
-            return Fail("receiver-required", "Persistent or critical delivery requires its exact existing specialized receiver.");
+        if (delivery.ExtremeAttackHit is not null || delivery.CriticalExtraDice is not null)
+            return Fail("receiver-required", "Critical delivery requires its exact existing specialized receiver.");
 
         var dependencies = NativeCompanionCooperativeBinding.Dependencies(catalog, s, relationship, effective)
             .Select(d => d.Domain == "creature-state" && d.OwnerId == effective.OccurrenceId
@@ -157,8 +178,74 @@ internal static class NativeCompanionCooperativeMagicExecution
         var receipts = new List<string> { r.EffectReceiptId, cp.CommandId };
         var references = new[] { r.AuthorizationId, r.CommitmentEvidenceId, id.EventId, evidence.PaymentClaimId };
         NativeCombatHealthExecutionPlan? health = null;
+        NativeMagicLifecycleSnapshot? nextMagic = null;
+        NativeMagicPersistentBinding? persistentBinding = null;
         NativeCombatEventState nextEvents;
-        if (outcome.Outcomes is { Count: 1 } && outcome.Outcomes[0] is { } resolved &&
+        if (effects.Persistent.Count != 0)
+        {
+            if (!paid || effects.Persistent is not { Count: 1 } ||
+                outcome.DeliveryOutcome != "full" || outcome.Outcomes.Count != 0 ||
+                definition.Delivery != NativeMagicDelivery.Automatic || r.HealthReceiving is not null ||
+                effects.Persistent[0] is not { Components: { Count: 1 } components } plan ||
+                components[0].Kind != NativeMagicOutcomeKind.GrantTrait ||
+                r.TargetMapping is not { Actor: { } actorBinding, Target: { } targetBinding } mapping ||
+                delivery.Health is not { } hp || !NativeHealthResolution.Valid(hp) ||
+                actorBinding.CombatantId != id.CasterId || actorBinding.SizeId != effective.SizeId ||
+                targetBinding.TargetId != id.TargetRef || targetBinding.Kind != NativeCombatTargetKind.Creature ||
+                targetBinding.ReceiverKind != NativeCombatDamageReceiverKind.OrdinaryHealth ||
+                targetBinding.ReceiverOwnerId != hp.OwnerId ||
+                targetBinding.ExpectedReceiverRevision != hp.Revision ||
+                authority is not INativeCompanionCooperativeMagicTraitAuthority traitOwner ||
+                traitOwner.LoadCooperativeTraitDelivery(catalog, s, r, plan) is not { } basis ||
+                basis.Magic is not { } magic || basis.TargetActivity is not { } target ||
+                basis.ReadRevisions is not { Count: > 0 and <= 100 } reads ||
+                reads.Any(x => x is null || !NativeCreatureAdvancement.Id(x.Domain) ||
+                    !NativeCreatureAdvancement.Id(x.OwnerId) || x.ExpectedRevision < 0 ||
+                    x.ExpectedRevision != x.CandidateRevision) ||
+                reads.Select(x => (x.Domain, x.OwnerId)).Distinct().Count() != reads.Count ||
+                !reads.Any(x => x.Domain == "magic" && x.OwnerId == magic.ScopeId &&
+                    x.ExpectedRevision == magic.Revision))
+                return Fail("receiver-required", "Exact mapped fixed trait recipient and lifecycle owner required.");
+            if (target.ActorId == s.Command.OwnerActivity.ActorId && target != s.Command.OwnerActivity)
+                return Fail("stale-revision", "Recipient activity conflicts with the paid owner activity.");
+            var invalid = NativeCombatTargetExecution.Validate(catalog, mapping, s.Command.CompanionActivity,
+                target, s.Command.Events, basis.MappingRevision, traitOwner);
+            if (invalid is not null) return Fail(invalid, "Exact current trait recipient mapping required.");
+            var staged = NativeFixedMagicTraitEstablishment.Plan(catalog, cast, plan, magic,
+                basis.Establishment, basis.TicksPerSecond, r.EffectReceiptId,
+                references.Concat(receipts).ToArray(), traitOwner);
+            if (staged.Status != "resolved" || staged.Snapshot is not { } afterMagic ||
+                basis.Establishment.Establishment is not { } active)
+                return Fail(staged.Status, staged.Reason ?? "Exact trait establishment rejected.");
+            // Merge owner-loaded reads with the existing paid cooperative
+            // transaction. The effect scope advances once; no other
+            // supplied read may overwrite an actual mutation.
+            foreach (var revision in reads.Concat(new NativeCombatExecutionRevision[] {
+                new("activity", target.ActorId, target.Revision, target.Revision),
+                new("target-mapping", mapping.MappingOwnerId, basis.MappingRevision, basis.MappingRevision),
+                new("health", hp.OwnerId, hp.Revision, hp.Revision)
+            }))
+            {
+                var next = revision.Domain == "magic" && revision.OwnerId == magic.ScopeId
+                    ? revision with { CandidateRevision = afterMagic.Revision } : revision;
+                var existing = dependencies.SingleOrDefault(x => x.Domain == next.Domain && x.OwnerId == next.OwnerId);
+                if (existing is null) dependencies.Add(next);
+                else if (existing != next)
+                    return Fail("stale-revision", "Trait receiving conflicts with a cooperative dependency.");
+            }
+            var events = NativeCombatEventResolution.Plan(s.Command.Events, cp, authority);
+            if (events.Status != "resolved" || events.State is null)
+                return Fail(events.Status, events.Reason ?? "Effect checkpoint rejected.");
+            nextEvents = events.State;
+            if (dependencies.Any(x => x.Domain == "events" && x.OwnerId == s.Command.Events.EncounterId))
+                return Fail("stale-revision", "Effect receiving must not supply an independent event mutation or read.");
+            dependencies.Add(new("events", s.Command.Events.EncounterId, s.Command.Events.Revision, nextEvents.Revision));
+            receipts.Add(basis.Establishment.EventId);
+            nextMagic = afterMagic;
+            persistentBinding = new(active.Id, cast.GrantId, cast.SpellId, definition.SourceRelease,
+                definition.SourcePage, definition.FormId, plan);
+        }
+        else if (outcome.Outcomes is { Count: 1 } && outcome.Outcomes[0] is { } resolved &&
             resolved.Kind is NativeMagicOutcomeKind.Damage or NativeMagicOutcomeKind.Heal)
         {
             if (r.HealthReceiving is not { State: { } hs, Request: { } hr } receiving ||
@@ -229,7 +316,8 @@ internal static class NativeCompanionCooperativeMagicExecution
             id.CasterId, id.TargetRef, r.Definition.ActivitySourceId, id.EventId, r.EffectReceiptId, cp.CommandId,
             receipts.AsReadOnly(), dependencies.AsReadOnly());
         var candidate = new NativeCompanionCooperativeMagicPlan("ready-for-owner-commit", combined, casting, effects, nextEvents,
-            HealthExecution: health is null ? null : health with { Envelope = combined });
+            HealthExecution: health is null ? null : health with { Envelope = combined },
+            Magic: nextMagic, PersistentBinding: persistentBinding);
         return authority.CanReceiveMagicalCooperationAtomically(catalog, s, r, candidate, bound.RelationshipCapability)
             ? candidate : Fail("owner-transaction-unavailable", "Casting, effect, checkpoint and all owner dependencies require atomic receiving.");
     }
