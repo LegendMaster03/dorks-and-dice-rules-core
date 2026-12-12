@@ -139,8 +139,9 @@ public static class NativeOriginPrimaryProjectionCoverage
                 !MatchesFreshConstructOffer(result.Origin, grant) ||
                 grant.Identity.MechanicalDefinitionId is not { } id ||
                 !catalog.TryGetById(id, out var definition) ||
-                !NativeTraitDefinitionCatalog.IsOriginTrait(definition) ||
-                !definition.Definition.TryGetProperty("trait", out var canonical) ||
+                !NativeTraitDefinitionCatalog.TryReadConstructPayload(catalog, definition,
+                    grant.Identity.Occurrence.OccurrencePath.StartsWith("/operationalOriginTraitIds/", StringComparison.Ordinal),
+                    out var canonical) ||
                 grant.EffectiveValue is not { ValueKind: JsonValueKind.Object } effect ||
                 !JsonElement.DeepEquals(canonical, effect) ||
                 !IsIndependentConstructFunction(effect))

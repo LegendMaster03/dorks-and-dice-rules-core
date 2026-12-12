@@ -669,9 +669,7 @@ public sealed class NativeOriginContractValidator(NativeCatalogSnapshot catalog)
             var boundChoices = baselineGrants.Values.Where(grant =>
                 grant.Identity.MechanicalDefinitionId is { } id &&
                 catalog.TryGetById(id, out var definition) &&
-                definition is not null && NativeTraitDefinitionCatalog.IsOriginTrait(definition) &&
-                definition.Definition.TryGetProperty("trait", out var trait) &&
-                trait.ValueKind == JsonValueKind.Object &&
+                NativeTraitDefinitionCatalog.TryReadBiologicalPayload(catalog, definition, out var trait) &&
                 trait.TryGetProperty("originBindings", out var definitions) &&
                 definitions.ValueKind == JsonValueKind.Object &&
                 definitions.EnumerateObject().Any(binding =>
@@ -689,8 +687,7 @@ public sealed class NativeOriginContractValidator(NativeCatalogSnapshot catalog)
                         expected.Parameters is null || expected.ParameterSources is null ||
                         expected.Identity.MechanicalDefinitionId is not { } id ||
                         !catalog.TryGetById(id, out var definition) ||
-                        definition is null ||
-                        !definition.Definition.TryGetProperty("trait", out var trait) ||
+                        !NativeTraitDefinitionCatalog.TryReadBiologicalPayload(catalog, definition, out var trait) ||
                         !trait.TryGetProperty("originBindings", out var definitions) ||
                         definitions.EnumerateObject().Where(binding =>
                             Text(binding.Value, "lookup") == "manifested-trait-choice")
@@ -723,9 +720,7 @@ public sealed class NativeOriginContractValidator(NativeCatalogSnapshot catalog)
             var boundIntrinsics = baselineGrants.Values.Where(grant =>
                 grant.Identity.MechanicalDefinitionId is { } id &&
                 catalog.TryGetById(id, out var definition) &&
-                definition is not null && NativeTraitDefinitionCatalog.IsOriginTrait(definition) &&
-                definition.Definition.TryGetProperty("trait", out var trait) &&
-                trait.ValueKind == JsonValueKind.Object &&
+                NativeTraitDefinitionCatalog.TryReadBiologicalPayload(catalog, definition, out var trait) &&
                 trait.TryGetProperty("originBindings", out var bindings) &&
                 bindings.ValueKind == JsonValueKind.Object &&
                 bindings.EnumerateObject().Any(binding =>
@@ -743,8 +738,7 @@ public sealed class NativeOriginContractValidator(NativeCatalogSnapshot catalog)
                         expected.Parameters is null ||
                         dependent.Identity.MechanicalDefinitionId is not { } id ||
                         !catalog.TryGetById(id, out var definition) ||
-                        definition is null ||
-                        !definition.Definition.TryGetProperty("trait", out var trait) ||
+                        !NativeTraitDefinitionCatalog.TryReadBiologicalPayload(catalog, definition, out var trait) ||
                         !trait.TryGetProperty("originBindings", out var bindings) ||
                         bindings.EnumerateObject()
                             .Where(binding => Text(binding.Value, "lookup") ==
@@ -770,9 +764,7 @@ public sealed class NativeOriginContractValidator(NativeCatalogSnapshot catalog)
             var definitionId = dependent.Identity.MechanicalDefinitionId;
             if (definitionId is null ||
                 !catalog.TryGetById(definitionId, out var definition) ||
-                definition is null || !NativeTraitDefinitionCatalog.IsOriginTrait(definition) ||
-                !definition.Definition.TryGetProperty("trait", out var authored) ||
-                authored.ValueKind != JsonValueKind.Object ||
+                !NativeTraitDefinitionCatalog.TryReadBiologicalPayload(catalog, definition, out var authored) ||
                 !authored.TryGetProperty("sharedUsesFromTrait", out _))
                 continue;
             if (dependent.ResourceOwners is not { Count: > 0 })
@@ -791,9 +783,7 @@ public sealed class NativeOriginContractValidator(NativeCatalogSnapshot catalog)
                 !baselineGrants.TryGetValue(ownerId, out var owner) ||
                 dependent.Identity.MechanicalDefinitionId is not { } dependentId ||
                 !catalog.TryGetById(dependentId, out var traitDefinition) ||
-                traitDefinition is null || !NativeTraitDefinitionCatalog.IsOriginTrait(traitDefinition) ||
-                !traitDefinition.Definition.TryGetProperty("trait", out var authoredDependent) ||
-                authoredDependent.ValueKind != JsonValueKind.Object ||
+                !NativeTraitDefinitionCatalog.TryReadBiologicalPayload(catalog, traitDefinition, out var authoredDependent) ||
                 Text(authoredDependent, "sharedUsesFromTrait") is not { } requiredId ||
                 !authoredDependent.TryGetProperty("extraUsesGranted", out var authoredExtra) ||
                 authoredExtra.ValueKind != JsonValueKind.False ||
@@ -808,9 +798,7 @@ public sealed class NativeOriginContractValidator(NativeCatalogSnapshot catalog)
                 dependent.Identity.Occurrence.Source != owner.Identity.Occurrence.Source ||
                 owner.Identity.MechanicalDefinitionId is not { } ownerDefinitionId ||
                 !catalog.TryGetById(ownerDefinitionId, out var ownerDefinition) ||
-                ownerDefinition is null || !NativeTraitDefinitionCatalog.IsOriginTrait(ownerDefinition) ||
-                !ownerDefinition.Definition.TryGetProperty("trait", out var authoredOwner) ||
-                authoredOwner.ValueKind != JsonValueKind.Object ||
+                !NativeTraitDefinitionCatalog.TryReadBiologicalPayload(catalog, ownerDefinition, out var authoredOwner) ||
                 !authoredOwner.TryGetProperty("uses", out var canonicalPool) ||
                 !ownerValue.TryGetProperty("uses", out var currentPool) ||
                 !JsonElement.DeepEquals(canonicalPool, currentPool))

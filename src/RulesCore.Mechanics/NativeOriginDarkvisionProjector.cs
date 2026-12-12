@@ -113,13 +113,8 @@ public static class NativeOriginDarkvisionProjector
             NativeRuleEntity? definition = null;
             if (id is not null)
                 catalog.TryGetById(id, out definition);
-            var hasCanonicalDefinition = definition is not null &&
-                NativeTraitDefinitionCatalog.IsOriginTrait(definition) &&
-                definition.Definition.ValueKind == JsonValueKind.Object &&
-                definition.Definition.TryGetProperty("trait", out var trait) &&
-                trait.ValueKind == JsonValueKind.Object;
-            var canonical = hasCanonicalDefinition
-                ? definition!.Definition.GetProperty("trait") : default;
+            var hasCanonicalDefinition =
+                NativeTraitDefinitionCatalog.TryReadBiologicalPayload(catalog, definition, out var canonical);
             var effective = grant.EffectiveValue;
             // Inspect both sides: an effective claim with a removed/changed
             // definition must not disappear, and a stripped effective claim
@@ -253,9 +248,7 @@ public static class NativeOriginDarkvisionProjector
     {
         sensitivity = null;
         if (!catalog.TryGetById(traitId, out var entity) ||
-            entity is null || !NativeTraitDefinitionCatalog.IsOriginTrait(entity) ||
-            !entity.Definition.TryGetProperty("trait", out var effect) ||
-            effect.ValueKind != JsonValueKind.Object ||
+            !NativeTraitDefinitionCatalog.TryReadBiologicalPayload(catalog, entity, out var effect) ||
             !effect.TryGetProperty("condition", out var condition) ||
             condition.ValueKind != JsonValueKind.String ||
             condition.GetString() != "condition.dazzled" ||

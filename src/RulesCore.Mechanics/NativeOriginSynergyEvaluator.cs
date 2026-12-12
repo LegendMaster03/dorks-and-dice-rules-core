@@ -498,7 +498,7 @@ internal sealed class NativeOriginSynergyEvaluator(NativeCatalogSnapshot catalog
                 inputsJson.ValueKind != JsonValueKind.Array ||
                 inputsJson.GetArrayLength() is < 1 or > 16 ||
                 !catalog.TryGetById(resultTraitId, out var result) ||
-                !NativeTraitDefinitionCatalog.TryReadOriginPayload(result, out var effect) ||
+                !NativeTraitDefinitionCatalog.TryReadBiologicalPayload(catalog, result, out var effect) ||
                 // A display-only entry is not a mechanical entitlement. Apply
                 // the same minimum normalized-mechanic check used for source
                 // traits during native candidate deconstruction.

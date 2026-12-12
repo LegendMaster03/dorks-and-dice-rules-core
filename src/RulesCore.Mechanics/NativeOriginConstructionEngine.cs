@@ -616,8 +616,7 @@ public sealed class NativeOriginConstructionEngine(NativeCatalogSnapshot catalog
             if ((parentGeneOffers.ContainsKey(candidate.Id) || inheritedOffers.ContainsKey(candidate.Id)) &&
                 candidate.Identity.MechanicalDefinitionId is { } inheritedDefinitionId &&
                 catalog.TryGetById(inheritedDefinitionId, out var inheritedDefinition) &&
-                NativeTraitDefinitionCatalog.IsOriginTrait(inheritedDefinition) &&
-                inheritedDefinition.Definition.TryGetProperty("trait", out var inheritedTrait) &&
+                NativeTraitDefinitionCatalog.TryReadBiologicalPayload(catalog, inheritedDefinition, out var inheritedTrait) &&
                 inheritedTrait.TryGetProperty("grantType", out var grantType) &&
                 grantType.ValueKind == JsonValueKind.String && grantType.GetString() == "feat-choice" &&
                 (grant.ResolvedChoices is not { Count: 1 } inheritedChoices ||

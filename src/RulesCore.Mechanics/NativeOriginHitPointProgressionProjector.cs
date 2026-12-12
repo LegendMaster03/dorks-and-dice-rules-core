@@ -82,7 +82,7 @@ public static class NativeOriginHitPointProgressionProjector
                value.TryGetProperty("hitPointMaximumBonus", out _))) ||
              (grant.Identity.MechanicalDefinitionId is { } id &&
               catalog.TryGetById(id, out var definition) &&
-              NativeTraitDefinitionCatalog.TryReadOriginPayload(definition, out var trait) &&
+              NativeTraitDefinitionCatalog.TryReadBiologicalPayload(catalog, definition, out var trait) &&
               (trait.TryGetProperty("hitPointsPerCharacterLevel", out _) ||
                trait.TryGetProperty("hitPointMaximumBonus", out _)))))
             .ToArray();
@@ -96,7 +96,7 @@ public static class NativeOriginHitPointProgressionProjector
         var grant = selected[0];
         if (grant.Identity.MechanicalDefinitionId is not { } traitId ||
             !catalog.TryGetById(traitId, out var canonical) ||
-            !NativeTraitDefinitionCatalog.TryReadOriginPayload(canonical, out var authored) ||
+            !NativeTraitDefinitionCatalog.TryReadBiologicalPayload(catalog, canonical, out var authored) ||
             !(authored.TryGetProperty("hitPointsPerCharacterLevel", out _) ||
               authored.TryGetProperty("hitPointMaximumBonus", out _)) ||
             grant.EffectiveValue is not { ValueKind: JsonValueKind.Object } actual ||

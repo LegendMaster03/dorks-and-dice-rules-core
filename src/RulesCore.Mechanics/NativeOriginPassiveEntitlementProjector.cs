@@ -85,14 +85,14 @@ public static class NativeOriginPassiveEntitlementProjector
                         .StartsWith("/traits/", StringComparison.Ordinal) == true ||
                     definitionId is not null &&
                     catalog.TryGetById(definitionId, out var masquerading) &&
-                    masquerading is not null && NativeTraitDefinitionCatalog.IsOriginTrait(masquerading))
+                    NativeTraitDefinitionCatalog.TryReadBiologicalPayload(catalog, masquerading, out _))
                     return Unresolved("native-characteristic-kind-unverified:" + grant.Id);
                 continue;
             }
 
             if (string.IsNullOrWhiteSpace(definitionId) ||
                 !catalog.TryGetById(definitionId, out var definition) ||
-                !NativeTraitDefinitionCatalog.TryReadOriginPayload(definition, out var canonical) ||
+                !NativeTraitDefinitionCatalog.TryReadBiologicalPayload(catalog, definition, out var canonical) ||
                 grant.EffectiveValue is not { ValueKind: JsonValueKind.Object } effect ||
                 !JsonElement.DeepEquals(canonical, effect) ||
                 !seenGrants.Add(grant.Id) ||
