@@ -2,11 +2,6 @@
   "id": "trait.adaptable-learning",
   "name": "Adaptable Learning",
   "kind": "trait",
-  "originFamily": "biological",
-  "trait": {
-    "id": "adaptable-learning",
-    "name": "Adaptable Learning",
-    "description": "The former Skill rank advancement benefit is retired. No replacement benefit has been approved.",
-    "retiredSkillRankBenefit": true
-  }
+  "description": "The former Skill rank advancement benefit is retired. No replacement benefit has been approved.",
+  "retiredSkillRankBenefit": true
 }

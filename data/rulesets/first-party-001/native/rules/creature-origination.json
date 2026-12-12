@@ -51,7 +51,49 @@
         "construct-material.paper": 1,
         "construct-material.wicker": 2
       },
-      "initialConstructionAllowance": 200
+      "initialConstructionAllowance": 200,
+      "traits": {
+        "trait.construct.ordinary-optical-sight": {
+          "id": "ordinary-optical-sight",
+          "name": "Ordinary Optical Sight",
+          "description": "While the installed eye is operational and exposed to sufficient visible light, its user can see through that optical interface. This does not grant darkvision, low-light vision, blindsight, or an independent Perception bonus."
+        },
+        "trait.construct.physical-manipulation": {
+          "id": "physical-manipulation",
+          "name": "Physical Manipulation",
+          "description": "While the installed manipulator and its required actuation and control support are operational, it can physically grasp and handle ordinary objects within its reach. This does not grant extra actions, additional hands for equipment rules, weapon proficiency, or any ability-score increase."
+        },
+        "trait.construct.ordinary-communication": {
+          "id": "ordinary-communication",
+          "name": "Ordinary Communication",
+          "description": "While its control interface is operational, the Construct can communicate audibly in languages it already knows. This does not grant language proficiencies, telepathy, or unusual communication ranges."
+        },
+        "trait.construct.ordinary-ground-movement": {
+          "id": "ordinary-ground-movement",
+          "name": "Ordinary Ground Movement",
+          "description": "While this locomotion component is operational, it supports ordinary ground movement with a nominal 30-foot walking speed, subject to other applicable movement and physical-support rules. This does not waive body-mass limitations or grant movement while disabled."
+        },
+        "trait.construct.climbing-movement": {
+          "id": "climbing-movement",
+          "name": "Climbing Movement",
+          "description": "Supports climbing on compatible surfaces while installed and operational. An authorized climbing speed and surface limitations are required before the character can use this mode; no walking speed, fall protection, or universal adhesion is granted."
+        },
+        "trait.construct.flying-movement": {
+          "id": "flying-movement",
+          "name": "Flying Movement",
+          "description": "Supports aerial movement while installed and operational, pending an authorized flying speed and lift/load rules. Does not grant hover, immunity to falling, or an unrestricted ability to fly."
+        },
+        "trait.construct.burrowing-movement": {
+          "id": "burrowing-movement",
+          "name": "Burrowing Movement",
+          "description": "Supports excavating movement in author-permitted material while installed and operational. Requires an authorized burrowing speed and permitted substrates; does not grant universal stone penetration, permanent tunnels, or suffocation protection."
+        },
+        "trait.construct.swimming-movement": {
+          "id": "swimming-movement",
+          "name": "Swimming Movement",
+          "description": "Supports self-propelled aquatic movement while installed and operational, pending an authorized swimming speed and applicable water conditions. Does not grant underwater breathing, pressure protection, or water breathing."
+        }
+      }
     },
     {
       "id": "elemental-manifestation",
@@ -202,8 +244,569 @@
     ],
     "selection": "player-directed",
     "absentTraitEligibility": "unresolved-without-authored-or-verified-table-permission",
-    "scope": "Only mixed biological Origination with valid selectable native or authenticated manifested biological contributors. Canonical origin-trait definitions authored under native/origination/biological/genes/ are available as candidate genes, not automatic grants. Actual manifestation, source provenance, authored dependencies, choices, reconciliation, and table authority still apply; nonbiological methods do not inherit these genes by their location.",
-    "note": "Biological instance capacity applies per canonical gene identity (or heritable intrinsic slot), not as a global latent-gene quota. Latency is derived: an inherited instance that contributes to no effective grant is unexpressed. Neither instance presence nor latency confers a mechanical effect. Gene classification follows the biological directory; this does not establish dominance, recessiveness, final allocation costs, or independent transmission contrary to authored relationships."
+    "scope": "Only mixed biological Origination with valid selectable native or authenticated manifested biological contributors. The Origin-owned genes map identifies candidate genes, not automatic grants. Actual manifestation, source provenance, authored dependencies, choices, reconciliation, and table authority still apply; nonbiological methods do not inherit genes by their definition's location.",
+    "note": "Biological instance capacity applies per canonical gene identity (or heritable intrinsic slot), not as a global latent-gene quota. Latency is derived: an inherited instance that contributes to no effective grant is unexpressed. Neither instance presence nor latency confers a mechanical effect. Gene classification follows the explicit biological usage metadata; this does not establish dominance, recessiveness, final allocation costs, or independent transmission contrary to authored relationships.",
+    "genes": {
+      "trait.abyssal-fortitude": {
+        "id": "abyssal-fortitude"
+      },
+      "trait.adaptable-learning": {
+        "id": "adaptable-learning"
+      },
+      "trait.adrenaline-rush": {
+        "id": "adrenaline-rush"
+      },
+      "trait.altitude-acclimation": {
+        "id": "altitude-acclimation"
+      },
+      "trait.amphibious": {
+        "id": "amphibious"
+      },
+      "trait.ancestral-aptitude": {
+        "id": "ancestral-aptitude",
+        "abilityChoiceWhen": "goliath-ancestry-selection"
+      },
+      "trait.animal-speech": {
+        "id": "animal-speech",
+        "description": "Cast Speak with Animals to communicate only with ordinary animals native to the habitat configured by this gene's source sub-trait. Communication can convey basic ideas and observations, but does not increase an animal's knowledge or compel cooperation. Free uses equal Proficiency Bonus per Long Rest; additional casts can use applicable spell slots. Independent spellcasting from other sources is unaffected.",
+        "originBindings": {
+          "subTrait": {
+            "lookup": "nearest",
+            "sourceField": "animalCommunicationSubTrait"
+          }
+        }
+      },
+      "trait.arcane-cantrip": {
+        "id": "arcane-cantrip",
+        "originBindings": {
+          "spellcastingAbility": {
+            "lookup": "manifested-intrinsic",
+            "intrinsicSlot": "spellcastingAbility",
+            "scope": "source"
+          }
+        }
+      },
+      "trait.born-of-flame": {
+        "id": "born-of-flame"
+      },
+      "trait.born-of-ice": {
+        "id": "born-of-ice"
+      },
+      "trait.bountiful-luck": {
+        "id": "bountiful-luck"
+      },
+      "trait.brave": {
+        "id": "brave"
+      },
+      "trait.breath-weapon": {
+        "id": "breath-weapon",
+        "description": "On your turn when you take the Attack action, you can replace one of the attacks with your Breath Weapon. Targets in the area defined by your dragon ancestry make a Dexterity saving throw against DC 8 + your Proficiency Bonus + your Constitution modifier. A failed save deals damage of your dragon ancestry's type; a successful save takes half damage. Uses equal Proficiency Bonus and all expended uses return after a Long Rest.",
+        "originBindings": {
+          "damageType": {
+            "lookup": "leaf",
+            "sourceField": "damageType"
+          },
+          "area": {
+            "lookup": "nearest",
+            "sourceField": "breathWeaponArea"
+          }
+        },
+        "originComposition": {
+          "recombinableParameters": [
+            "damageType",
+            "area"
+          ],
+          "notes": "Player-directed inheritance may choose the complete ordinary Breath Weapon area and its damage type from eligible configured contributor offers. Preserve one complete action, damage progression, save, and use pool. This does not independently authorize a mixed trait grant or confer resistance, warding, or other Dragonborn adaptations."
+        }
+      },
+      "trait.bulwark": {
+        "id": "bulwark"
+      },
+      "trait.cavernous-sight": {
+        "id": "cavernous-sight"
+      },
+      "trait.chill-touch": {
+        "id": "chill-touch",
+        "originBindings": {
+          "spellcastingAbility": {
+            "lookup": "manifested-intrinsic",
+            "intrinsicSlot": "spellcastingAbility",
+            "scope": "source"
+          }
+        }
+      },
+      "trait.chthonic-life-siphon": {
+        "id": "chthonic-life-siphon"
+      },
+      "trait.cloud-strike": {
+        "id": "cloud-strike",
+        "originBindings": {
+          "giantAncestryAbility": {
+            "lookup": "manifested-trait-choice",
+            "mechanicalDefinitionId": "trait.ancestral-aptitude",
+            "choiceRequirementId": "abilityChoice",
+            "scope": "contributor"
+          }
+        }
+      },
+      "trait.clouds-jaunt": {
+        "id": "clouds-jaunt"
+      },
+      "trait.cloudy-escape": {
+        "id": "cloudy-escape"
+      },
+      "trait.coldwater-swimmer": {
+        "id": "coldwater-swimmer"
+      },
+      "trait.control-breath-weapon": {
+        "id": "control-breath-weapon"
+      },
+      "trait.damage-type-resistance": {
+        "id": "damage-type-resistance",
+        "description": "You have 50 percent resistance to the damage type configured from the selected ancestry or other verified lineage source.",
+        "originBindings": {
+          "damageType": {
+            "lookup": "nearest",
+            "sourceField": "damageType"
+          }
+        }
+      },
+      "trait.dancing-lights": {
+        "id": "dancing-lights",
+        "originBindings": {
+          "spellcastingAbility": {
+            "lookup": "manifested-intrinsic",
+            "intrinsicSlot": "spellcastingAbility",
+            "scope": "source"
+          }
+        }
+      },
+      "trait.darkness": {
+        "id": "darkness",
+        "originBindings": {
+          "spellcastingAbility": {
+            "lookup": "manifested-intrinsic",
+            "intrinsicSlot": "spellcastingAbility",
+            "scope": "source"
+          }
+        }
+      },
+      "trait.detect-magic": {
+        "id": "detect-magic",
+        "originBindings": {
+          "spellcastingAbility": {
+            "lookup": "manifested-intrinsic",
+            "intrinsicSlot": "spellcastingAbility",
+            "scope": "source"
+          }
+        }
+      },
+      "trait.displaced-voice": {
+        "id": "displaced-voice"
+      },
+      "trait.draconic-natural-weapons": {
+        "id": "draconic-natural-weapons"
+      },
+      "trait.draconic-wings": {
+        "id": "draconic-wings"
+      },
+      "trait.druidcraft": {
+        "id": "druidcraft",
+        "originBindings": {
+          "spellcastingAbility": {
+            "lookup": "manifested-intrinsic",
+            "intrinsicSlot": "spellcastingAbility",
+            "scope": "source"
+          }
+        }
+      },
+      "trait.dwarven-fortitude": {
+        "id": "dwarven-fortitude"
+      },
+      "trait.fade-away": {
+        "id": "fade-away"
+      },
+      "trait.faerie-fire": {
+        "id": "faerie-fire",
+        "originBindings": {
+          "spellcastingAbility": {
+            "lookup": "manifested-intrinsic",
+            "intrinsicSlot": "spellcastingAbility",
+            "scope": "source"
+          }
+        }
+      },
+      "trait.false-life": {
+        "id": "false-life",
+        "originBindings": {
+          "spellcastingAbility": {
+            "lookup": "manifested-intrinsic",
+            "intrinsicSlot": "spellcastingAbility",
+            "scope": "source"
+          }
+        }
+      },
+      "trait.fey-ancestry": {
+        "id": "fey-ancestry"
+      },
+      "trait.fire-bolt": {
+        "id": "fire-bolt",
+        "originBindings": {
+          "spellcastingAbility": {
+            "lookup": "manifested-intrinsic",
+            "intrinsicSlot": "spellcastingAbility",
+            "scope": "source"
+          }
+        }
+      },
+      "trait.fires-burn": {
+        "id": "fires-burn"
+      },
+      "trait.flames-of-phlegethos": {
+        "id": "flames-of-phlegethos"
+      },
+      "trait.forest-illusion": {
+        "id": "forest-illusion"
+      },
+      "trait.frigid-retaliation": {
+        "id": "frigid-retaliation",
+        "originBindings": {
+          "giantAncestryAbility": {
+            "lookup": "manifested-trait-choice",
+            "mechanicalDefinitionId": "trait.ancestral-aptitude",
+            "choiceRequirementId": "abilityChoice",
+            "scope": "contributor"
+          }
+        }
+      },
+      "trait.frosts-chill": {
+        "id": "frosts-chill",
+        "originBindings": {
+          "giantAncestryAbility": {
+            "lookup": "manifested-trait-choice",
+            "mechanicalDefinitionId": "trait.ancestral-aptitude",
+            "choiceRequirementId": "abilityChoice",
+            "scope": "contributor"
+          }
+        }
+      },
+      "trait.hellish-rebuke": {
+        "id": "hellish-rebuke",
+        "originBindings": {
+          "spellcastingAbility": {
+            "lookup": "manifested-intrinsic",
+            "intrinsicSlot": "spellcastingAbility",
+            "scope": "source"
+          }
+        }
+      },
+      "trait.hills-tumble": {
+        "id": "hills-tumble",
+        "originBindings": {
+          "giantAncestryAbility": {
+            "lookup": "manifested-trait-choice",
+            "mechanicalDefinitionId": "trait.ancestral-aptitude",
+            "choiceRequirementId": "abilityChoice",
+            "scope": "contributor"
+          }
+        }
+      },
+      "trait.hold-person": {
+        "id": "hold-person",
+        "originBindings": {
+          "spellcastingAbility": {
+            "lookup": "manifested-intrinsic",
+            "intrinsicSlot": "spellcastingAbility",
+            "scope": "source"
+          }
+        }
+      },
+      "trait.human-determination": {
+        "id": "human-determination"
+      },
+      "trait.icewalker": {
+        "id": "icewalker"
+      },
+      "trait.iron-stomach": {
+        "id": "iron-stomach"
+      },
+      "trait.keen-hearing": {
+        "id": "keen-hearing"
+      },
+      "trait.keen-senses": {
+        "id": "keen-senses"
+      },
+      "trait.large-form": {
+        "id": "large-form"
+      },
+      "trait.larger-creature-passage": {
+        "id": "larger-creature-passage"
+      },
+      "trait.level-based-vitality": {
+        "id": "level-based-vitality"
+      },
+      "trait.longstrider": {
+        "id": "longstrider",
+        "originBindings": {
+          "spellcastingAbility": {
+            "lookup": "manifested-intrinsic",
+            "intrinsicSlot": "spellcastingAbility",
+            "scope": "source"
+          }
+        }
+      },
+      "trait.low-light-vision": {
+        "id": "low-light-vision"
+      },
+      "trait.luck-reroll": {
+        "id": "luck-reroll"
+      },
+      "trait.maelstrom-aura": {
+        "id": "maelstrom-aura",
+        "originBindings": {
+          "giantAncestryAbility": {
+            "lookup": "manifested-trait-choice",
+            "mechanicalDefinitionId": "trait.ancestral-aptitude",
+            "choiceRequirementId": "abilityChoice",
+            "scope": "contributor"
+          }
+        }
+      },
+      "trait.magical-cunning": {
+        "id": "magical-cunning"
+      },
+      "trait.magical-sleep": {
+        "id": "magical-sleep"
+      },
+      "trait.menacing-presence": {
+        "id": "menacing-presence"
+      },
+      "trait.misty-step": {
+        "id": "misty-step",
+        "originBindings": {
+          "spellcastingAbility": {
+            "lookup": "manifested-intrinsic",
+            "intrinsicSlot": "spellcastingAbility",
+            "scope": "source"
+          }
+        }
+      },
+      "trait.mountain-leap": {
+        "id": "mountain-leap"
+      },
+      "trait.natural-agility": {
+        "id": "natural-agility"
+      },
+      "trait.natural-camouflage": {
+        "id": "natural-camouflage",
+        "description": "While in the biome specified by your source sub-trait, you have advantage on Hide checks and may Hide while lightly obscured by natural vegetation. The permission does not make you invisible and does not prevent unobscured direct observation.",
+        "originBindings": {
+          "subTrait": {
+            "lookup": "nearest",
+            "sourceField": "environmentSubTrait"
+          }
+        }
+      },
+      "trait.natural-climber": {
+        "id": "natural-climber"
+      },
+      "trait.natural-trickster": {
+        "id": "natural-trickster",
+        "originBindings": {
+          "spellcastingAbility": {
+            "lookup": "manifested-intrinsic",
+            "intrinsicSlot": "spellcastingAbility",
+            "scope": "source"
+          }
+        }
+      },
+      "trait.naturally-stealthy": {
+        "id": "naturally-stealthy"
+      },
+      "trait.orcish-fury": {
+        "id": "orcish-fury"
+      },
+      "trait.otherworldly-presence": {
+        "id": "otherworldly-presence",
+        "description": "Know Thaumaturgy at character level 1 and cast it at will. Use the spellcasting ability chosen for your Fiendish Ancestry.",
+        "originBindings": {
+          "spellcastingAbility": {
+            "lookup": "manifested-intrinsic",
+            "intrinsicSlot": "spellcastingAbility",
+            "scope": "descendant"
+          }
+        }
+      },
+      "trait.pass-without-trace": {
+        "id": "pass-without-trace",
+        "originBindings": {
+          "spellcastingAbility": {
+            "lookup": "manifested-intrinsic",
+            "intrinsicSlot": "spellcastingAbility",
+            "scope": "source"
+          }
+        }
+      },
+      "trait.poison-resilience": {
+        "id": "poison-resilience"
+      },
+      "trait.poison-spray": {
+        "id": "poison-spray",
+        "originBindings": {
+          "spellcastingAbility": {
+            "lookup": "manifested-intrinsic",
+            "intrinsicSlot": "spellcastingAbility",
+            "scope": "source"
+          }
+        }
+      },
+      "trait.poison-tolerance": {
+        "id": "poison-tolerance"
+      },
+      "trait.potent-venom": {
+        "id": "potent-venom"
+      },
+      "trait.powerful-build": {
+        "id": "powerful-build"
+      },
+      "trait.psionic-mind": {
+        "id": "psionic-mind"
+      },
+      "trait.ray-of-enfeeblement": {
+        "id": "ray-of-enfeeblement",
+        "originBindings": {
+          "spellcastingAbility": {
+            "lookup": "manifested-intrinsic",
+            "intrinsicSlot": "spellcastingAbility",
+            "scope": "source"
+          }
+        }
+      },
+      "trait.ray-of-sickness": {
+        "id": "ray-of-sickness",
+        "originBindings": {
+          "spellcastingAbility": {
+            "lookup": "manifested-intrinsic",
+            "intrinsicSlot": "spellcastingAbility",
+            "scope": "source"
+          }
+        }
+      },
+      "trait.relentless-endurance": {
+        "id": "relentless-endurance"
+      },
+      "trait.sand-burrower": {
+        "id": "sand-burrower"
+      },
+      "trait.savage-attacks": {
+        "id": "savage-attacks"
+      },
+      "trait.searing-ignition": {
+        "id": "searing-ignition",
+        "originBindings": {
+          "giantAncestryAbility": {
+            "lookup": "manifested-trait-choice",
+            "mechanicalDefinitionId": "trait.ancestral-aptitude",
+            "choiceRequirementId": "abilityChoice",
+            "scope": "contributor"
+          }
+        }
+      },
+      "trait.second-chance": {
+        "id": "second-chance"
+      },
+      "trait.skillful": {
+        "id": "skillful"
+      },
+      "trait.soft-landing": {
+        "id": "soft-landing"
+      },
+      "trait.spectral-flight": {
+        "id": "spectral-flight"
+      },
+      "trait.stability": {
+        "id": "stability"
+      },
+      "trait.stone-strike": {
+        "id": "stone-strike",
+        "originBindings": {
+          "giantAncestryAbility": {
+            "lookup": "manifested-trait-choice",
+            "mechanicalDefinitionId": "trait.ancestral-aptitude",
+            "choiceRequirementId": "abilityChoice",
+            "scope": "contributor"
+          }
+        },
+        "description": "Once per turn, when you hit with a melee or thrown-weapon attack, you can spend one use of Stone's Endurance to deal 1d6 additional Force damage. If the target is a creature, it makes a Strength saving throw or is pushed 10 feet directly away from you. This is a different activation of the existing ancestry use pool."
+      },
+      "trait.stone-throw": {
+        "id": "stone-throw",
+        "originBindings": {
+          "giantAncestryAbility": {
+            "lookup": "manifested-trait-choice",
+            "mechanicalDefinitionId": "trait.ancestral-aptitude",
+            "choiceRequirementId": "abilityChoice",
+            "scope": "contributor"
+          }
+        },
+        "description": "As a Bonus Action, you magically hurl a rock at a target within 60 feet using a ranged spell attack based on your chosen Goliath ancestry ability. On a hit, the rock deals 1d10 Force damage, and the target makes a Strength saving throw or becomes Prone. You can use this ability Proficiency Bonus times per Long Rest."
+      },
+      "trait.stonebound-tremorsense": {
+        "id": "stonebound-tremorsense",
+        "originBindings": {
+          "subTrait": {
+            "lookup": "nearest",
+            "sourceField": "tremorsenseSubTrait"
+          }
+        }
+      },
+      "trait.stones-endurance": {
+        "id": "stones-endurance"
+      },
+      "trait.storm-strike": {
+        "id": "storm-strike",
+        "originBindings": {
+          "giantAncestryAbility": {
+            "lookup": "manifested-trait-choice",
+            "mechanicalDefinitionId": "trait.ancestral-aptitude",
+            "choiceRequirementId": "abilityChoice",
+            "scope": "contributor"
+          }
+        }
+      },
+      "trait.storms-thunder": {
+        "id": "storms-thunder"
+      },
+      "trait.sunlight-sensitivity": {
+        "id": "sunlight-sensitivity"
+      },
+      "trait.temporary-damage-immunity": {
+        "id": "temporary-damage-immunity",
+        "description": "At character level 5, as an Action, become immune to the damage type of your selected source for 1 minute. You can do so once per Long Rest. While active, replace your existing resistance to that damage type with 100 percent resistance; do not add 100 percent to the existing 50 percent. This does not independently grant immunity to conditions associated with that damage type.",
+        "originBindings": {
+          "damageType": {
+            "lookup": "leaf",
+            "sourceField": "damageType"
+          }
+        }
+      },
+      "trait.trackless-passage": {
+        "id": "trackless-passage",
+        "description": "While traversing the biome specified by your source sub-trait, you personally leave no physical tracks or lingering scent trail. This does not conceal companions, erase earlier traces, suppress your present body scent, or stop creatures from seeing or hearing you.",
+        "originBindings": {
+          "subTrait": {
+            "lookup": "nearest",
+            "sourceField": "environmentSubTrait"
+          }
+        }
+      },
+      "trait.trance": {
+        "id": "trance"
+      },
+      "trait.versatile": {
+        "id": "versatile"
+      }
+    }
   },
   "darkvisionSensitivity": {
     "innateRangeThresholdFeet": 60,

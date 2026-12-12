@@ -2,21 +2,9 @@
   "id": "trait.otherworldly-presence",
   "name": "Otherworldly Presence",
   "kind": "trait",
-  "originFamily": "biological",
-  "trait": {
-    "id": "otherworldly-presence",
-    "originBindings": {
-      "spellcastingAbility": {
-        "lookup": "manifested-intrinsic",
-        "intrinsicSlot": "spellcastingAbility",
-        "scope": "descendant"
-      }
-    },
-    "name": "Otherworldly Presence",
-    "description": "Know Thaumaturgy at character level 1 and cast it at will. Use the spellcasting ability chosen for your Fiendish Ancestry.",
-    "spell": "thaumaturgy",
-    "level": 1,
-    "atWill": true,
-    "spellcastingAbilityFrom": "selected-tiefling-ancestry"
-  }
+  "description": "Know Thaumaturgy at character level 1 and cast it at will. Use the spellcasting ability chosen for the configured source.",
+  "spell": "thaumaturgy",
+  "level": 1,
+  "atWill": true,
+  "spellcastingAbilityFrom": "spellcastingAbility"
 }

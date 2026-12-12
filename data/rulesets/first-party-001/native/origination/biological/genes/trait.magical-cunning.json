@@ -2,18 +2,13 @@
   "id": "trait.magical-cunning",
   "name": "Magical Cunning",
   "kind": "trait",
-  "originFamily": "biological",
-  "trait": {
-    "id": "magical-cunning",
-    "description": "Advantage on Intelligence, Wisdom and Charisma saving throws against magic only.",
-    "savingThrows": {
-      "advantageAbilities": [
-        "intelligence",
-        "wisdom",
-        "charisma"
-      ],
-      "scope": "magic-only"
-    },
-    "name": "Magical Cunning"
+  "description": "Advantage on Intelligence, Wisdom and Charisma saving throws against magic only.",
+  "savingThrows": {
+    "advantageAbilities": [
+      "intelligence",
+      "wisdom",
+      "charisma"
+    ],
+    "scope": "magic-only"
   }
 }

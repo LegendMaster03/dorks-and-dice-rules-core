@@ -2,14 +2,10 @@
   "id": "trait.fey-ancestry",
   "name": "Fey Ancestry",
   "kind": "trait",
-  "originFamily": "biological",
-  "trait": {
-    "id": "fey-ancestry",
-    "description": "Advantage on saving throws to resist or end Charmed.",
-    "savingThrows": {
-      "advantageAgainst": [
-        "condition.charmed"
-      ]
-    }
+  "description": "Advantage on saving throws to resist or end Charmed.",
+  "savingThrows": {
+    "advantageAgainst": [
+      "condition.charmed"
+    ]
   }
 }

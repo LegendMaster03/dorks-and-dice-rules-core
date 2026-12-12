@@ -2,12 +2,8 @@
   "id": "trait.sunlight-sensitivity",
   "name": "Sunlight Sensitivity",
   "kind": "trait",
-  "originFamily": "biological",
-  "trait": {
-    "id": "sunlight-sensitivity",
-    "description": "Direct unprotected sunlight applies Dazzled. Shade, effective tinted eyewear or other effective protection can prevent or end the exposure. Ordinary magical light is not automatically sunlight.",
-    "condition": "condition.dazzled",
-    "trigger": "direct-unprotected-sunlight",
-    "end": "remove-exposure-or-use-effective-protection"
-  }
+  "description": "Direct unprotected sunlight applies Dazzled. Shade, effective tinted eyewear or other effective protection can prevent or end the exposure. Ordinary magical light is not automatically sunlight.",
+  "condition": "condition.dazzled",
+  "trigger": "direct-unprotected-sunlight",
+  "end": "remove-exposure-or-use-effective-protection"
 }

@@ -2,15 +2,10 @@
   "id": "trait.cavernous-sight",
   "name": "Cavernous Sight",
   "kind": "trait",
-  "originFamily": "biological",
-  "trait": {
-    "id": "cavernous-sight",
-    "name": "Cavernous Sight",
-    "requiredCharacterLevel": 4,
-    "description": "You gain Darkvision with a range of 60 feet. If you already have Darkvision, its range increases by 60 feet.",
-    "sense": "darkvision",
-    "rangeFeet": 60,
-    "addToExistingDarkvisionFeet": 60,
-    "stacking": "once-per-feature"
-  }
+  "description": "You gain Darkvision with a range of 60 feet. If you already have Darkvision, its range increases by 60 feet.",
+  "requiredCharacterLevel": 4,
+  "sense": "darkvision",
+  "rangeFeet": 60,
+  "addToExistingDarkvisionFeet": 60,
+  "stacking": "once-per-feature"
 }
