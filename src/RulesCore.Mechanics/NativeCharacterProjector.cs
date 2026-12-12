@@ -20,16 +20,6 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
     public NativeCharacterProjection Project(NativeCharacterRequest request, CancellationToken ct = default) =>
         ProjectWithVerifiedExpertise(request, null, ct);
 
-    /// <summary>Read current owner-restored light perception for an exact
-    /// observation. This does not determine line of sight, detection, range,
-    /// or whether a different sensory mode can detect a target.</summary>
-    public NativePersonalLightResult ProjectOwnerLoadedLightPerception(
-        NativePersonalLightScope scope, INativePersonalLightReadAuthority authority)
-    {
-        ArgumentNullException.ThrowIfNull(authority);
-        return NativePassiveLightTrait.PerceivePersonal(catalog, scope, authority);
-    }
-
     // Only the host-authorized binding supplies acquisition-time Expertise choices.
     // Ordinary projection exposes outstanding choices but cannot acquire them.
     internal NativeCharacterProjection ProjectWithVerifiedExpertise(NativeCharacterRequest request,

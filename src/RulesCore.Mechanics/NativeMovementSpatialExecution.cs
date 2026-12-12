@@ -187,23 +187,17 @@ internal static class NativeMovementSpatialExecution
             return Fail(reach.Status, reach.Reason ?? "Actual hold reach receiving rejected.");
         if (reach.Conditions is { } rc && (rc.OnApply is not { Count: 0 } || rc.ConcentrationEnds is not { Count: 0 }))
             return Fail("receiver-required", "Additional condition consequences require their owning receiver.");
-        var revisions = new NativeCombatExecutionRevision[] {
+        var revisions = envelope.Revisions.Concat(new NativeCombatExecutionRevision[] {
             new("position", r.PositionOwnerId, positionRevision, positionRevision + 1),
             new("mounted", mounted.EncounterId, mounted.Revision, mounted.Revision),
             new("grapples", grapples.EncounterId, grapples.Revision, next.Revision),
             new("conditions", conditions.ScopeId, conditions.Revision, reach.Conditions?.Snapshot?.Revision ?? conditions.Revision)
-        }.Concat(activities.Where(a => a.ActorId != mover.ActorId).Select(a =>
+        }).Concat(activities.Where(a => a.ActorId != mover.ActorId).Select(a =>
             new NativeCombatExecutionRevision("activity", a.ActorId, a.Revision, a.Revision))).ToArray();
-        var baseKeys = revisions.Select(v => (v.Domain, v.OwnerId)).ToHashSet();
-        var combined = NativeCombatTimedActivity.MergeMovementReads(
-            envelope.Revisions.Where(v => !baseKeys.Contains((v.Domain, v.OwnerId))).Concat(revisions),
-            envelope.Revisions.Where(v => baseKeys.Contains((v.Domain, v.OwnerId))));
-        if (combined is null)
-            return Fail("stale-revision", "Movement dependency conflicts with the spatial receiving read set.");
         var receipts = envelope.NewReceiptIds.Concat(reach.Receipts)
             .Concat(r.ReachConditionEventId is { } cr ? new[] { cr } : Array.Empty<string>()).ToArray();
         var candidate = new NativeMovementSpatialPlan("ready-for-owner-commit", envelope with {
-            Revisions = combined, NewReceiptIds = Array.AsReadOnly(receipts)
+            Revisions = Array.AsReadOnly(revisions), NewReceiptIds = Array.AsReadOnly(receipts)
         }, timed, next, reach.Conditions, r.CarriedPaths, distance, cost);
         return authority.CanReceiveSpatialAtomically(catalog, mover, events, mounted, grapples, conditions,
             activities, positionRevision, effectRevision, r, candidate) ? candidate :

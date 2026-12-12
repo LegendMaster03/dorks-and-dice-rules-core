@@ -13,33 +13,6 @@ public sealed record NativeCreaturePassiveLightContribution(string GrantId,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     NativeRecipientGrantIdentity? Acquisition = null);
 
-/// <summary>One actual current light observation, not a visibility or
-/// detection query. Character and observation identity are owner verified.</summary>
-public sealed record NativePersonalLightScope(Guid CharacterId, long CharacterRevision,
-    string RulesetId, string Fingerprint, string ObservationId, string ActualLightLevel);
-
-/// <summary>The existing character/scene owner restores complete applicable
-/// acquired and other canonical Low-Light Vision occurrences (Origin,
-/// equipment, form or effects). Empty means verified absence. The owner
-/// verifies current ordinary light perception applicability, actual light,
-/// source occurrences and dependency revisions. No new grant or persistence.</summary>
-public sealed record NativePersonalLightEvidence(NativePersonalLightScope Scope,
-    NativeCharacterProjection Projection, IReadOnlyList<string> ApplicableAcquiredGrantIds,
-    IReadOnlyList<string> OtherApplicableLowLightGrantIds, bool OrdinaryLightPerceptionApplicable,
-    IReadOnlyList<NativeCombatExecutionRevision> ReadRevisions);
-
-public interface INativePersonalLightReadAuthority
-{
-    NativePersonalLightEvidence? Load(NativePersonalLightScope scope);
-}
-
-/// <summary>Read-only light mapping with the applicable source occurrences
-/// and read dependencies. Revalidate before using it in another operation.</summary>
-public sealed record NativePersonalLightResult(string Status, string? PerceivedLightLevel = null,
-    IReadOnlyList<string>? ApplicableAcquiredGrantIds = null,
-    IReadOnlyList<string>? OtherApplicableLowLightGrantIds = null,
-    IReadOnlyList<NativeCombatExecutionRevision>? ReadRevisions = null);
-
 internal sealed record NativePassiveLightComponent(string ActualLightLevel, string PerceivedLightLevel);
 
 internal static class NativePassiveLightTrait
@@ -73,47 +46,6 @@ internal static class NativePassiveLightTrait
             return false;
         light = new(start.GetString()!, end.GetString()!);
         return true;
-    }
-
-    internal static NativePersonalLightResult PerceivePersonal(NativeCatalogSnapshot catalog,
-        NativePersonalLightScope scope, INativePersonalLightReadAuthority authority)
-    {
-        if (scope is null || scope.CharacterId == Guid.Empty || scope.CharacterRevision < 0 ||
-            scope.RulesetId != catalog.RulesetId || scope.Fingerprint != catalog.Fingerprint ||
-            !NativeCreatureAdvancement.Id(scope.ObservationId) ||
-            scope.ActualLightLevel is not ("bright" or "dim" or "darkness") ||
-            authority.Load(scope) is not { } evidence || evidence.Scope != scope ||
-            !NativeAcquiredPassiveTraits.TryReadPersonal(catalog, scope.CharacterId,
-                scope.CharacterRevision, evidence.Projection, out var possessed) ||
-            !NativeAcquiredPassiveTraits.ValidPersonalReadRevisions(scope.CharacterId,
-                scope.CharacterRevision, evidence.ReadRevisions) ||
-            evidence.ApplicableAcquiredGrantIds is not { Count: <= 100 } acquired ||
-            evidence.OtherApplicableLowLightGrantIds is not { Count: <= 100 } other ||
-            acquired.Distinct(StringComparer.Ordinal).Count() != acquired.Count ||
-            other.Any(id => !NativeCreatureAdvancement.Id(id)) ||
-            other.Distinct(StringComparer.Ordinal).Count() != other.Count ||
-            acquired.Any(id => !possessed.Any(g => g.GrantId == id && g.Light is not null)) ||
-            other.Any(id => possessed.Any(g => g.GrantId == id)))
-            return new("unresolved");
-
-        if (!evidence.OrdinaryLightPerceptionApplicable)
-            return new("unavailable", ReadRevisions: evidence.ReadRevisions.ToArray());
-
-        // All supported occurrences implement the same exact bounded rule.
-        // Even an independently owned Origin contribution must use the
-        // current canonical definition, not an arbitrary light transform.
-        NativePassiveLightComponent? mapping = null;
-        if (acquired.Count != 0 || other.Count != 0)
-        {
-            if (!catalog.TryGetById("trait.low-light-vision", out var definition) ||
-                !NativeTraitDefinitionCatalog.TryReadFlatMechanicalPayload(definition, out var effect) ||
-                !TryRead(catalog, effect, out mapping, "trait.low-light-vision"))
-                return new("unresolved");
-        }
-        var perceived = Perceive(scope.ActualLightLevel, mapping?.ActualLightLevel,
-            mapping?.PerceivedLightLevel);
-        return new(perceived.Status, perceived.PerceivedLightLevel, acquired.ToArray(),
-            other.ToArray(), evidence.ReadRevisions.ToArray());
     }
 
     // Also used with the already owner-loaded, gated effective projection.

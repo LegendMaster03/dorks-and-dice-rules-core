@@ -15,8 +15,7 @@ public sealed record NativeMovementSpeedRequest(string EncounterId, string Actor
     IReadOnlyList<string> EffectiveConditionIds, NativeEffectContext? ConditionFacts = null,
     int? ExhaustionLevel = null);
 internal sealed record NativeMovementSpeedPlan(string Status, decimal? EffectiveSpeed = null,
-    decimal? BeforeTimedSpeed = null, NativeEquipmentTimedUsePlan? Timed = null, string? Reason = null,
-    IReadOnlyList<NativeCombatExecutionRevision>? TraitReadRevisions = null);
+    decimal? BeforeTimedSpeed = null, NativeEquipmentTimedUsePlan? Timed = null, string? Reason = null);
 public interface INativeMovementSpeedAuthority : INativeEquipmentTimedUseAuthority
 {
     // Verify actual movement-mode base Speed; every applicable source,
@@ -26,25 +25,6 @@ public interface INativeMovementSpeedAuthority : INativeEquipmentTimedUseAuthori
     // The query is a read dependency, not an independent movement grant.
     bool AuthorizesSpeed(NativeCatalogSnapshot catalog, NativeCombatActivityState actor,
         long effectRevision, NativeMovementSpeedRequest request);
-}
-
-/// <summary>The existing movement owner supplies current personal acquisitions,
-/// the exhaustive applicable movement occurrence subset for the requested mode,
-/// and its other applicable base Speed (Origin, equipment or current form).
-/// Null other base means verified absence, not an unknown or missing input.
-/// Other adjustments remain subject to the ordinary movement authority.</summary>
-public sealed record NativePersonalTraitMovementEvidence(NativeMovementSpeedRequest Request,
-    Guid CharacterId, long CharacterRevision, NativeCharacterProjection Projection,
-    IReadOnlyList<string> ApplicableGrantIds, decimal? OtherBaseSpeed,
-    IReadOnlyList<NativeCombatExecutionRevision> ReadRevisions);
-
-public interface INativePersonalTraitMovementAuthority : INativeMovementSpeedAuthority
-{
-    // Independent of the caller's choice of structured or legacy inputs.
-    bool RequiresPersonalTraitMovement(NativeCatalogSnapshot catalog, NativeCombatActivityState actor,
-        string eventId);
-    NativePersonalTraitMovementEvidence? LoadPersonalTraitMovement(NativeCatalogSnapshot catalog,
-        NativeCombatActivityState actor, NativeMovementSpeedRequest request);
 }
 
 internal static class NativeMovementSpeedResolution
@@ -79,31 +59,6 @@ internal static class NativeMovementSpeedResolution
         if (!authority.AuthorizesSpeed(catalog, actor, effectRevision, r))
             return Fail("unauthorized", "Actual complete Speed inputs and current source evidence not verified.");
 
-        IReadOnlyList<NativeCombatExecutionRevision>? traitReads = null;
-        if (authority is INativePersonalTraitMovementAuthority personal &&
-            personal.RequiresPersonalTraitMovement(catalog, actor, r.EventId))
-        {
-            if (personal.LoadPersonalTraitMovement(catalog, actor, r) is not { } evidence ||
-                evidence.Request != r ||
-                !NativeAcquiredPassiveTraits.TryReadPersonal(catalog, evidence.CharacterId,
-                    evidence.CharacterRevision, evidence.Projection, out var possessed) ||
-                !NativeAcquiredPassiveTraits.ValidPersonalReadRevisions(evidence.CharacterId,
-                    evidence.CharacterRevision, evidence.ReadRevisions) ||
-                evidence.ApplicableGrantIds is not { Count: <= 100 } applicable ||
-                applicable.Distinct(StringComparer.Ordinal).Count() != applicable.Count ||
-                applicable.Any(id => !possessed.Any(g => g.GrantId == id &&
-                    g.Movement is { } term && r.MovementModeId == "movement." + term.Mode)) ||
-                evidence.OtherBaseSpeed is < 0 or > 1000000)
-                return Fail("personal-trait-movement-required", "Exact current movement grant and applicability evidence required.");
-
-            var bases = possessed.Where(g => applicable.Contains(g.GrantId, StringComparer.Ordinal))
-                .Select(g => (decimal)g.Movement!.BaseSpeedFeet).ToList();
-            if (evidence.OtherBaseSpeed is decimal other) bases.Add(other);
-            if (bases.Distinct().Count() != 1 || bases[0] != r.BaseSpeed)
-                return Fail("unresolved-personal-movement", "Actual compatible base Speed is required; conflicting replacements need owner resolution.");
-            traitReads = evidence.ReadRevisions.ToArray();
-        }
-
         var condition = NativeConditionEffects.MovementSpeedFactors(catalog,
             r.EffectiveConditionIds, r.ConditionFacts, r.ExhaustionLevel);
         if (condition.Status != "resolved")
@@ -130,7 +85,7 @@ internal static class NativeMovementSpeedResolution
                 result = Math.Min(result, cap.Value);
             if (result > 1000000)
                 return Fail("invalid-input", "Effective Speed exceeds the supported movement range.");
-            return new("resolved", result, beforeTimed, timed, TraitReadRevisions: traitReads);
+            return new("resolved", result, beforeTimed, timed);
         }
         catch (OverflowException)
         {

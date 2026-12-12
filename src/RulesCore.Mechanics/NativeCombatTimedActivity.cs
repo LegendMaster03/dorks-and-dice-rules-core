@@ -95,25 +95,6 @@ internal static class NativeCombatTimedActivity
             Array.AsReadOnly(revisions.ToArray()));
     }
 
-    // Merge read-only dependencies into an existing execution envelope.
-    // The receiving owner may already advance that aggregate; its original
-    // revision must still agree. Never manufacture a second write.
-    internal static IReadOnlyList<NativeCombatExecutionRevision>? MergeMovementReads(
-        IEnumerable<NativeCombatExecutionRevision> existing,
-        IEnumerable<NativeCombatExecutionRevision> reads)
-    {
-        var merged = existing.ToList();
-        foreach (var read in reads)
-        {
-            var matches = merged.Where(v => v.Domain == read.Domain && v.OwnerId == read.OwnerId).ToArray();
-            if (read.CandidateRevision != read.ExpectedRevision || matches.Length > 1 ||
-                matches.Length == 1 && matches[0].ExpectedRevision != read.ExpectedRevision)
-                return null;
-            if (matches.Length == 0) merged.Add(read);
-        }
-        return Array.AsReadOnly(merged.ToArray());
-    }
-
     internal static NativeCombatTimedActivityPlan PlanMovement(NativeCatalogSnapshot catalog,
         NativeCombatActivityState mover, NativeCombatEventState events, long effectRevision,
         NativeCombatTimedMovementRequest request, INativeCombatTimedActivityAuthority authority)
@@ -155,10 +136,6 @@ internal static class NativeCombatTimedActivity
             NativeEquipmentTimedUseKind.Speed, r.Scope.Effects, ApplicableSpeed: r.ApplicableSpeed);
         NativeEquipmentTimedUsePlan speed;
         decimal effectiveSpeed;
-        IReadOnlyList<NativeCombatExecutionRevision> traitReads = [];
-        if (r.StructuredSpeed is null && authority is INativePersonalTraitMovementAuthority personal &&
-            personal.RequiresPersonalTraitMovement(catalog, mover, operation))
-            return Fail("personal-trait-movement-required", "Current personal trait movement requires structured Speed.");
         if (r.StructuredSpeed is { } structured)
         {
             if (structured.Scope != r.Scope || structured.EventId != operation ||
@@ -172,7 +149,6 @@ internal static class NativeCombatTimedActivity
                 return Fail(composed.Status, composed.Reason ?? "Structured movement Speed unresolved.");
             speed = timed;
             effectiveSpeed = actual;
-            traitReads = composed.TraitReadRevisions ?? [];
         }
         else
         {
@@ -215,10 +191,6 @@ internal static class NativeCombatTimedActivity
             VoluntaryMovementPrevented = guard.VoluntaryMovementPrevented };
         var envelope = Envelope(catalog, mover, committed.Activity, events, committed.Events, r.Scope,
             effectRevision, mover.ActorId, move.SourceId, move.EventId, operation, cp.CommandId, effects);
-        var revisions = MergeMovementReads(envelope.Revisions, traitReads);
-        if (revisions is null)
-            return Fail("stale-revision", "Personal movement dependency conflicts with the receiving read set.");
-        envelope = envelope with { Revisions = revisions };
         var candidate = new NativeCombatTimedActivityPlan("ready-for-owner-commit", envelope,
             committed.Activity, committed.Events, effects);
         return authority.CanReceiveAtomically(catalog, mover, events, effectRevision, r, candidate) ? candidate :
