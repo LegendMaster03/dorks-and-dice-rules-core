@@ -1,6 +1,6 @@
 # Generalized Trait System — controlling design, scope and acceptance
 
-Status: scope reconciliation; implementation acceptance suspended. This document supersedes the former incremental execution acceptance plan. Draft PR #306; integration branch `feature/generalized-trait-system`. No main modification or deployment without explicit authorization.
+Status: approved disposition reconciliation underway; final implementation acceptance suspended. This document supersedes the former incremental execution acceptance plan. Draft PR #306; integration branch `feature/generalized-trait-system`. No main modification or deployment without explicit authorization.
 
 - Authorized comparison baseline: `89bf1a29a845716083851c45c2c72401cc76c557`.
 - Audited implementation and initial coordination code checkpoint: `8537c591986bc5b27386c24730d90a40887cc711` (53 commits, 236 changed files, +9,544/-657).
@@ -56,39 +56,39 @@ Paths under data/native in the table refer to `data/rulesets/first-party-001/nat
 
 ## Unauthorized implementation disposition register
 
-All 27 entries are **PENDING USER DECISION**. Do not extend, accept, or delete disputed functionality before explicit disposition. The user's decisions concern added execution, not deletion or alteration of original written rules. Preserve original production content. Keep disputed surfaces isolated from new dependencies; currently they remain in the audited branch. After disposition, map each group to actual file/hunk/test/contract; for rejected groups remove new receivers and exclusively supporting infrastructure/fixtures while retaining equivalent baseline refactors. Approved groups require explicit scope and corrected architecture review; do not accept them unchanged because CI passed.
+All 27 entries are **USER-APPROVED DISPOSITIONS** (user approved the central proposal on 2026-12-11). Implementation reconciliation is not complete. Decisions concern additional executable functionality, not deletion or alteration of original written rules, canonical mechanical definitions, configured provenance or previously supported behavior. Reconcile mixed groups by retaining genuinely equivalent baseline processing and removing newly introduced unsupported receiving; defer new execution and remove exclusively supporting contracts/fixtures; retain A10 only within verified existing Origin parameter ownership and ordinary grouped damage receiving. No final acceptance follows from approval of this proposal.
 
 | ID | Disputed additional behavior | Disposition |
 |---|---|---|
-| A01 | Creature Climb and Swim Speed receiving | Pending |
-| A02 | Creature Low-Light Vision evaluation and capability gates | Pending |
-| A03 | Creature Poison Resilience damage and saving-throw receiving | Pending |
-| A04 | Companion class and feat passive trait acquisition | Pending |
-| A05 | Personal class and feat passive trait acquisition and associated receiving | Pending |
-| A06 | Equipment-granted Low-Light Vision receiving | Pending |
-| A07 | Personal non-Origin Cavernous Sight acquisition and level-gated receiving | Pending |
-| A08 | Generic typed creature and personal damage-defense receiving | Pending |
-| A09 | Personal non-Origin Born of Flame and Born of Ice receiving | Pending |
-| A10 | Direct, mixed, recombined and inherited configured resistance receiving | Pending |
-| B01 | Non-equipment Slow and Hamstring receiving | Pending |
-| B02 | Non-equipment Sap, Vex, Concussive Blow and Focused Strike receiving | Pending |
-| B03 | Non-equipment roll-effect receiving in specialized Disarm and Sunder | Pending |
-| C01 | Paid Dragonborn Breath Weapon execution and multiple-target settlement | Pending |
-| C02 | Independent creature Breath Weapon execution | Pending |
-| C03 | Automatic creature d6 recharge processing | Pending |
-| C04 | Activated trait advancement, companion acquisition and roster transitions | Pending |
-| D01 | Temporary Damage Immunity execution | Pending |
-| D02 | Potent Venom execution | Pending |
-| D03 | Chthonic Life Siphon execution | Pending |
-| D04 | Flames of Phlegethos spell damage rerolls | Pending |
-| D05 | Flames of Phlegethos protective flame activation, timing and illumination | Pending |
-| D06 | Flames of Phlegethos melee-hit retaliation | Pending |
-| E01 | Temporary magical trait defense receiving | Pending |
-| E02 | New GrantTrait component and nativeTraitDelivery contract including paid local casting | Pending |
-| E03 | Held/Ready temporary trait delivery | Pending |
-| E04 | Cooperative cross-recipient temporary trait delivery | Pending |
+| A01 | Creature Climb and Swim Speed receiving | Reconcile |
+| A02 | Creature Low-Light Vision evaluation and capability gates | Reconcile |
+| A03 | Creature Poison Resilience damage and saving-throw receiving | Reconcile |
+| A04 | Companion class and feat passive trait acquisition | Defer added execution |
+| A05 | Personal class and feat passive trait acquisition and associated receiving | Reconcile |
+| A06 | Equipment-granted Low-Light Vision receiving | Reconcile |
+| A07 | Personal non-Origin Cavernous Sight acquisition and level-gated receiving | Reconcile |
+| A08 | Generic typed creature and personal damage-defense receiving | Reconcile |
+| A09 | Personal non-Origin Born of Flame and Born of Ice receiving | Defer added execution |
+| A10 | Direct, mixed, recombined and inherited configured resistance receiving | Retain with limits |
+| B01 | Non-equipment Slow and Hamstring receiving | Reconcile |
+| B02 | Non-equipment Sap, Vex, Concussive Blow and Focused Strike receiving | Reconcile |
+| B03 | Non-equipment roll-effect receiving in specialized Disarm and Sunder | Reconcile |
+| C01 | Paid Dragonborn Breath Weapon execution and multiple-target settlement | Defer added execution |
+| C02 | Independent creature Breath Weapon execution | Defer added execution |
+| C03 | Automatic creature d6 recharge processing | Defer added execution |
+| C04 | Activated trait advancement, companion acquisition and roster transitions | Defer added execution |
+| D01 | Temporary Damage Immunity execution | Defer added execution |
+| D02 | Potent Venom execution | Defer added execution |
+| D03 | Chthonic Life Siphon execution | Defer added execution |
+| D04 | Flames of Phlegethos spell damage rerolls | Defer added execution |
+| D05 | Flames of Phlegethos protective flame activation, timing and illumination | Defer added execution |
+| D06 | Flames of Phlegethos melee-hit retaliation | Defer added execution |
+| E01 | Temporary magical trait defense receiving | Defer added execution |
+| E02 | New GrantTrait component and nativeTraitDelivery contract including paid local casting | Defer added execution |
+| E03 | Held/Ready temporary trait delivery | Defer added execution |
+| E04 | Cooperative cross-recipient temporary trait delivery | Defer added execution |
 
-Recommendation, not disposition: reject additional execution introduced solely to prove genericity; retain authored rules and any behavior demonstrably supported at baseline. For A08/A10 and other mixed groups establish exact baseline boundary before removal; user may explicitly approve an exception or defer it to a separate mechanical project. No prior increment report can substitute for a decision.
+Approved interpretation: generic identity and structural graph ordering are source-independent; actual acquisition, applicability, parameter configuration, and effect receiving remain with the relevant owner. Remove the provisional Origin-usage exclusion and hard-coded Low-Light Vision exception in a coordinated owner-qualified cutover, not by blindly broadening existing runtime admission. Do not promote synthetic grants, add mechanics or force differently costed or timed effects into one identical trait. Preserve compound traits.
 
 ## Acceptance and current status
 
@@ -221,3 +221,10 @@ Continue independent confirmed retired compatibility. For the retired Origin ski
 Independent workstreams have reported passing exact-head validation at Wiki f503e16853b73d2a3a4807f514e8e83179550367 and Sheet a8584ca2693b9026109b5b545ab57218d43cfa37. Continue hold until a tested combined Core contract is pinned. The forthcoming direct-path description renderer must be used at contextual presentation, not exposed as unrendered user-facing template strings. Prefer populated descriptions from the owner-qualified Core projection; do not implement parallel mechanical interpretation in either consumer. Unconfigured options must show unresolved configuration explicitly. Final adoption includes usage-derived contextual presentation, genuine current training/class contracts, exact Core/consumer pinning, and correction of the historical literal-main SHA gate. No Site changes unless an actual dependency warrants them.
 
 Central integration retains approval/reconciliation of all disputed groups and final combined testing. All 27 dispositions remain pending. No workstream closure, merge, deployment or final acceptance at C1b.
+
+
+## C1d — approved scope reconciliation
+
+The fully validated contextual equipment reference increment `55e8bc74c22990f40235dd55a43af9b7c9d8d5ca` is promoted to the primary integration branch (run 48927433219 successful, exact checkout confirmed). The prior combined regression at `6420a39304ee11f128809b770139f5bbee3cef2a` also passed both isolated and primary CI. The user's approval resolves the 27-group decision blocker: 10 mixed reconciliations, 16 deferred additional implementations, and A10 narrowly retained. Earlier pending-disposition statements in C0–C1c are historical checkpoints, not current authority.
+
+Execute removal in dependency order, starting with E01–E04 (fixed temporary magical trait delivery/receiving), preserving ordinary baseline casting, Ready, cooperative casting, lifecycle, and damage. Then reconcile D/C/B/A dependent surfaces with targeted hunk review, preserving actual original content, accepted refactors, and A10. Validate each coherent tranche on a separate branch before promotion. No main merge or deployment. Wiki/Sheet remain on hold pending the tested corrected Core contract; shared active training/equipment/class compatibility requires coordinated cutover. Approval of these dispositions is not approval of final implementation or production release.
