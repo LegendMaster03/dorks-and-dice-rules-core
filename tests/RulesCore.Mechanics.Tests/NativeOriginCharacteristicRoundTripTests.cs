@@ -313,14 +313,9 @@ public sealed class NativeOriginCharacteristicRoundTripTests
                 """{"id":"first-party-001","kind":"ruleset-package","schemaVersion":1,"nativeRoot":"native/","runtimeContentRoot":"native/","workingRoot":"working/"}""");
             File.WriteAllText(Path.Combine(native, "species.json"),
                 """
-                {"id":"species.fixture","name":"Fixture","kind":"species",
-                 "selectable":true,"creatureType":"humanoid","size":"medium",
-                 "walkingSpeedFeet":30,
-                 "traits":[{"id":"opaque","name":"Opaque",
-                   "engineData":{"nested":[1,{"unknown":true}]},
-                   "choiceCount":"2",
-                   "originBindings":[{"sourceField":"x"}]}]}
+                {"id":"species.fixture","name":"Fixture","kind":"species","selectable":true,"creatureType":"humanoid","size":"medium","walkingSpeedFeet":30,"traits":[{"traitId":"trait.fixture.opaque"}]}
                 """);
+            File.WriteAllText(Path.Combine(native, "traits.json"), """[{"id":"trait.fixture.opaque","kind":"trait","name":"Opaque","engineData":{"nested":[1,{"unknown":true}]},"choiceCount":"2"},{"id":"rule.creature-origination","kind":"rule","name":"Origination","biologicalTransmission":{"genes":{"trait.fixture.opaque":{"id":"opaque","originBindings":{"invalid":{"sourceField":"x"}}}}}}]""");
             File.WriteAllText(Path.Combine(native, "family.json"),
                 JsonSerializer.Serialize(new
                 {

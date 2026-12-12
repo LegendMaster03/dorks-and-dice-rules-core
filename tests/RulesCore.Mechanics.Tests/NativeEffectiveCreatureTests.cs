@@ -478,22 +478,26 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         while (source is not null && !Directory.Exists(Path.Combine(source.FullName, relative)))
             source = source.Parent;
         if (source is null) throw new InvalidOperationException("Canonical movement traits unavailable.");
-        foreach (var name in new[] { "natural-climber", "coldwater-swimmer", "cavernous-sight", "sunlight-sensitivity", "sand-burrower", "draconic-wings", "low-light-vision", "stonebound-tremorsense", "poison-resilience", "damage-type-resistance", "born-of-flame", "born-of-ice", "cloudy-escape" })
+        var names = new[] { "natural-climber", "coldwater-swimmer", "cavernous-sight", "sunlight-sensitivity", "sand-burrower", "draconic-wings", "low-light-vision", "stonebound-tremorsense", "poison-resilience", "damage-type-resistance", "born-of-flame", "born-of-ice", "cloudy-escape" };
+        foreach (var name in names)
             File.Copy(Path.Combine(source.FullName, relative, "trait." + name + ".json"),
                 Path.Combine(native, "trait." + name + ".json"), overwrite: true);
-        File.Copy(Path.Combine(source.FullName,
-            "data/rulesets/first-party-001/native/rules/creature-origination.json"),
-            Path.Combine(native, "origination-rule.json"), overwrite: true);
+        var origination = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(source.FullName,
+            "data/rulesets/first-party-001/native/rules/creature-origination.json")))!.AsObject();
+        var genes = origination["biologicalTransmission"]!["genes"]!.AsObject();
+        var retained = names.Select(name => "trait." + name).ToHashSet(StringComparer.Ordinal);
+        foreach (var key in genes.Select(entry => entry.Key).Where(key => !retained.Contains(key)).ToArray())
+            genes.Remove(key);
+        foreach (var method in origination["methodDefinitions"]!.AsArray())
+            if (method?["id"]?.GetValue<string>() == "construct-assembly")
+                method.AsObject().Remove("traitUsages");
+        File.WriteAllText(Path.Combine(native, "origination-rule.json"), origination.ToJsonString());
         File.WriteAllText(Path.Combine(native, "typed-defense-fixtures.json"), """
             [
-              {"id":"trait.fixture-acid-resistance","kind":"trait","name":"Acid resistance fixture",
-               "trait":{"id":"fixture-acid-resistance","damageDefense":{"damageTypeId":"acid","kind":"resistance","amount":50}}},
-              {"id":"trait.fixture-cold-immunity","kind":"trait","name":"Cold immunity fixture",
-               "trait":{"id":"fixture-cold-immunity","damageDefense":{"damageTypeId":"cold","kind":"immunity"}}},
-              {"id":"trait.fixture-slashing-vulnerability","kind":"trait","name":"Slashing vulnerability fixture",
-               "trait":{"id":"fixture-slashing-vulnerability","damageDefense":{"damageTypeId":"slashing","kind":"vulnerability","amount":50}}},
-              {"id":"trait.fixture-piercing-reduction","kind":"trait","name":"Piercing reduction fixture",
-               "trait":{"id":"fixture-piercing-reduction","damageDefense":{"damageTypeId":"piercing","kind":"reduction","amount":2}}}
+              {"id":"trait.fixture-acid-resistance","kind":"trait","name":"Acid resistance fixture","damageDefense":{"damageTypeId":"acid","kind":"resistance","amount":50}},
+              {"id":"trait.fixture-cold-immunity","kind":"trait","name":"Cold immunity fixture","damageDefense":{"damageTypeId":"cold","kind":"immunity"}},
+              {"id":"trait.fixture-slashing-vulnerability","kind":"trait","name":"Slashing vulnerability fixture","damageDefense":{"damageTypeId":"slashing","kind":"vulnerability","amount":50}},
+              {"id":"trait.fixture-piercing-reduction","kind":"trait","name":"Piercing reduction fixture","damageDefense":{"damageTypeId":"piercing","kind":"reduction","amount":2}}
             ]
             """);
         var lightRule = File.ReadAllText(Path.Combine(source.FullName,
@@ -546,7 +550,7 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
             Assert.Equal(request.DefinitionId, grant.SourceDefinitionId);
             Assert.Equal("trait.natural-climber", grant.TraitId);
             Assert.True(System.Text.Json.JsonElement.DeepEquals(
-                canonical!.Definition.GetProperty("trait"), grant.CompleteEffect));
+                FlatPayload(canonical), grant.CompleteEffect));
         });
         Assert.Equal(new[] { "first", "second" }, effective.PassiveMovementTraits.Select(x => x.GrantId));
         var other = receiver.ProjectEffective(request with { OccurrenceId = "individual-b" });
@@ -642,7 +646,7 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
             Assert.Equal(request.DefinitionId, trait.SourceDefinitionId);
             Assert.Equal("rule.low-light-vision", trait.RuleId);
             Assert.True(System.Text.Json.JsonElement.DeepEquals(
-                canonical!.Definition.GetProperty("trait"), trait.CompleteEffect));
+                FlatPayload(canonical), trait.CompleteEffect));
         });
         Assert.Equal("bright", receiver.ProjectInherentLightPerception(request, "dim").PerceivedLightLevel);
         Assert.Equal("bright", receiver.ProjectInherentLightPerception(request, "bright").PerceivedLightLevel);
@@ -744,7 +748,7 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
             Assert.Equal(request.DefinitionId, grant.SourceDefinitionId);
             Assert.Equal(new[] { "poison-effects" }, grant.SavingThrowAdvantageAgainst);
             Assert.True(System.Text.Json.JsonElement.DeepEquals(
-                canonical!.Definition.GetProperty("trait"), grant.CompleteEffect));
+                FlatPayload(canonical), grant.CompleteEffect));
         });
         Assert.Equal(15, effective.Values["movement.climb"].Value);
         Assert.Equal(60, effective.Senses!["sense.darkvision"]);
@@ -935,10 +939,7 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
             """));
         var authored = """
             [
-              {"id":"trait.fixture-fire-breath","name":"Fixture Fire Breath","kind":"trait",
-               "trait":{"id":"fixture-fire-breath","areaDamage":{"activation":"action",
-                "area":{"shape":"cone","lengthFeet":60},"damage":{"saveId":"dexterity","dc":21,
-                "damageTypeId":"fire","diceCount":17,"dieFaces":6},"resourceId":"fire-breath-use","rechargeMinimum":5}}},
+              {"id":"trait.fixture-fire-breath","name":"Fixture Fire Breath","kind":"trait","areaDamage":{"activation":"action","area":{"shape":"cone","lengthFeet":60},"damage":{"saveId":"dexterity","dc":21,"damageTypeId":"fire","diceCount":17,"dieFaces":6},"resourceId":"fire-breath-use","rechargeMinimum":5}},
               {"id":"class-feature.a.traits","name":"Trait fixture","kind":"classFeature",
                "parentClass":"class.a","classLevel":2,"recipientGrants":[
                  {"id":"breath","recipient":"companion","effectKind":"trait","effectId":"trait.fixture-fire-breath",
@@ -1392,7 +1393,7 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
             Assert.Equal(characterId, grant.RecipientOccurrenceId);
             Assert.True(pinned.TryGetById(grant.TraitId, out var definition));
             Assert.True(System.Text.Json.JsonElement.DeepEquals(
-                definition!.Definition.GetProperty("trait"), grant.CompleteEffect));
+                FlatPayload(definition), grant.CompleteEffect));
         });
         Assert.Contains(acquired, g => g.Acquisition.Acquisition.NonClass?.OccurrenceId == "personal-receipt");
         Assert.Equal(ordinary.Values["movement.walk"], projection.Values["movement.walk"]);
@@ -7137,5 +7138,10 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
     public void Dispose()
     {
         if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+    }
+    private static System.Text.Json.JsonElement FlatPayload(NativeRuleEntity? definition)
+    {
+        Assert.True(NativeTraitDefinitionCatalog.TryReadFlatMechanicalPayload(definition, out var payload));
+        return payload;
     }
 }
