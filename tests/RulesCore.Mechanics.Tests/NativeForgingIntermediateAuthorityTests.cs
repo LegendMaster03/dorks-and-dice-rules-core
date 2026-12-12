@@ -57,7 +57,6 @@ public sealed class NativeForgingIntermediateAuthorityTests : IDisposable
     [InlineData("rarity-additional-requirement")]
     [InlineData("rarity-magic-first-ineligible")]
     [InlineData("rarity-physical-role-ineligible")]
-    [InlineData("physical-catastrophe-commit")]
     [InlineData("physical-rework")]
     [InlineData("magic-rework")]
     [InlineData("magic-rework-wrong-essence")]
@@ -210,7 +209,7 @@ public sealed class NativeForgingIntermediateAuthorityTests : IDisposable
                         "abandon-preserve" => NativeForgingFailedMagicDisposition.PreservePhysical,
                         "abandon-destroy" => NativeForgingFailedMagicDisposition.DestroyPhysical,
                         _ => null
-                    }, CommitPhysicalFailureWithoutMagic: scenario == "physical-catastrophe-commit")),
+                    })),
                 ["selection"] = NativeCraftingRecipeDefinitionCodec.Encode(scenario == "root-injected-provisional-target"
                     ? selection with { ProvisionalTarget = new("physical", "fabricated", physicalRecipe.Reference) } : selection)
             } : new Dictionary<string, JsonElement>());

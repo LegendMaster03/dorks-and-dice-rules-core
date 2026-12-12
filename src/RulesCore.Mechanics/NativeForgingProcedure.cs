@@ -6,10 +6,7 @@ namespace RulesCore.Mechanics;
 public enum NativeForgingFailedMagicDisposition { PreservePhysical, DestroyPhysical }
 public sealed record NativeForgingProfile(NativeCraftingReference Manufacturing, NativeCraftingReference Enchanting,
     NativeForgingFailedMagicDisposition? FailedMagic = null,
-    NativeForgingFailedMagicDisposition? Abandonment = null,
-    // Retained for authored profile compatibility; ordinary physical
-    // catastrophe now commits its authorized child failure by default.
-    bool CommitPhysicalFailureWithoutMagic = false);
+    NativeForgingFailedMagicDisposition? Abandonment = null);
 public sealed record NativeForgingOperation(string Action, NativeEnchantingWorkOperation? MagicWork = null);
 public sealed record NativeForgingProgress(string Ability, string CastingContextId,
     NativeManufacturingComposedState? PhysicalChild, string? PhysicalProductId,
