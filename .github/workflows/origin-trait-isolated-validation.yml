@@ -11,10 +11,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: '7a7dbbf65e61d70a1405b768258ed4cd581ea5c9'
+          ref: '5c6bdaedaf3cd88e2f940b3fdd1e6a305a69e44c'
           persist-credentials: false
       - name: Verify exact candidate checkout
-        run: test "$(git rev-parse HEAD)" = "7a7dbbf65e61d70a1405b768258ed4cd581ea5c9"
+        run: test "$(git rev-parse HEAD)" = "5c6bdaedaf3cd88e2f940b3fdd1e6a305a69e44c"
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
