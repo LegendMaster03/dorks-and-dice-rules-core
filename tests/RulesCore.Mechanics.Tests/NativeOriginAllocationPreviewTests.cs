@@ -590,8 +590,8 @@ public sealed class NativeOriginAllocationPreviewTests
         var actualDefinition = Catalog();
         Assert.True(actualDefinition.TryGetById("trait.low-light-vision",
             out var canonical));
-        var canonicalId = canonical!.Definition.GetProperty("trait")
-            .GetProperty("id").Clone();
+        Assert.True(NativeTraitDefinitionCatalog.TryReadBiologicalPayload(actualDefinition, canonical, out var canonicalPayload));
+        var canonicalId = canonicalPayload.GetProperty("id").Clone();
         var price = new NativeOriginAllocationPrice("vision", 1,
             ["trait:trait.low-light-vision"],
             Configurations:
