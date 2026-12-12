@@ -97,8 +97,7 @@ internal static class NativePassiveTraitSavingThrows
             if (grant.RecipientOccurrenceId != individual.OccurrenceId ||
                 !VerifiedSource(catalog, grant, individual) ||
                 !catalog.TryGetById(grant.TraitId, out var canonical) ||
-                !NativeTraitDefinitionCatalog.IsTrait(canonical) ||
-                !canonical.Definition.TryGetProperty("trait", out var effect) ||
+                !NativeTraitDefinitionCatalog.TryReadFlatMechanicalPayload(canonical, out var effect) ||
                 !JsonElement.DeepEquals(effect, grant.CompleteEffect) ||
                 !NativePassiveResistanceTrait.TryReadPoisonResilience(effect, out var resistance, out var against) ||
                 grant.DamageDefenseId != grant.TraitId ||

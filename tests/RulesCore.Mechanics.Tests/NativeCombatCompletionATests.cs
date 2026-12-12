@@ -1631,9 +1631,9 @@ internal sealed class NativeCreatureBreathFixture : IDisposable
         File.WriteAllText(Path.Combine(pkg, "native", "trait.json"),
             """
             {"id":"trait.fixture-fire-breath","name":"Fixture Fire Breath","kind":"trait",
-             "trait":{"id":"fixture-fire-breath","areaDamage":{"activation":"action",
+             "areaDamage":{"activation":"action",
              "area":{"shape":"cone","lengthFeet":60},"damage":{"saveId":"dexterity","dc":21,
-             "damageTypeId":"fire","diceCount":17,"dieFaces":6},"resourceId":"fire-breath-use","rechargeMinimum":5}}}
+             "damageTypeId":"fire","diceCount":17,"dieFaces":6},"resourceId":"fire-breath-use","rechargeMinimum":5}}
             """);
         File.WriteAllText(Path.Combine(pkg, "native", "monster.json"),
             """
