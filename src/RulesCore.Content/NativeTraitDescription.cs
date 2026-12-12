@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 
@@ -17,7 +18,9 @@ public static class NativeTraitDescription
     }
 
     /// <summary>
-    /// Supported tokens are {field.path} in the effective trait payload.
+    /// Supported tokens are {field.path}, literal object keys such as
+    /// {skillBonuses["skill.listen"]}, and literal array indices such as
+    /// {components[0].percent} in the effective trait payload.
     /// Exact, case-sensitive property lookup; no expressions, evaluation,
     /// recursive substitutions or implied values. Unbound previews remain
     /// unresolved instead of displaying a fabricated mechanical value.
@@ -41,8 +44,7 @@ public static class NativeTraitDescription
             if (end < 0)
                 return new(null, [], false);
             var path = template[(i + 1)..end];
-            var segments = path.Split('.');
-            if (segments.Any(segment => !ValidSegment(segment)))
+            if (!TryParsePath(path, out var segments))
                 return new(null, [], false);
 
             if (TryResolve(segments, effectiveTrait, out var value))
@@ -56,20 +58,81 @@ public static class NativeTraitDescription
             missing.AsReadOnly(), true);
     }
 
-    private static bool ValidSegment(string segment) =>
-        segment.Length > 0 && segment.All(c =>
-            char.IsAsciiLetterOrDigit(c) || c is '_' or '-');
+    private readonly record struct PathSegment(string? Property, int? Index = null);
 
-    private static bool TryResolve(string[] path, JsonElement effectiveTrait, out string? text)
+    private static bool PlainKeyChar(char c) =>
+        char.IsAsciiLetterOrDigit(c) || c is '_' or '-';
+
+    private static bool TryParsePath(string path, out IReadOnlyList<PathSegment> segments)
+    {
+        var parts = new List<PathSegment>();
+        segments = parts;
+        var i = 0;
+        if (!ReadPlainKey()) return false;
+        while (i < path.Length)
+        {
+            if (path[i] == '.')
+            {
+                i++;
+                if (!ReadPlainKey()) return false;
+                continue;
+            }
+            if (path[i++] != '[' || i == path.Length) return false;
+            if (path[i] == '"')
+            {
+                // Literal keys may include dots (native IDs); no escaping,
+                // expression evaluation, or computed property selection.
+                var start = ++i;
+                while (i < path.Length && (PlainKeyChar(path[i]) || path[i] == '.')) i++;
+                if (i == start || i + 1 >= path.Length ||
+                    path[i] != '"' || path[i + 1] != ']') return false;
+                parts.Add(new(path[start..i]));
+                i += 2;
+            }
+            else
+            {
+                var start = i;
+                while (i < path.Length && char.IsAsciiDigit(path[i])) i++;
+                if (i == start || i == path.Length || path[i] != ']' ||
+                    !int.TryParse(path.AsSpan(start, i - start), NumberStyles.None,
+                        CultureInfo.InvariantCulture, out var index))
+                    return false;
+                parts.Add(new(null, index));
+                i++;
+            }
+        }
+        return true;
+
+        bool ReadPlainKey()
+        {
+            var start = i;
+            while (i < path.Length && PlainKeyChar(path[i])) i++;
+            if (i == start) return false;
+            parts.Add(new(path[start..i]));
+            return true;
+        }
+    }
+
+    private static bool TryResolve(IReadOnlyList<PathSegment> path, JsonElement effectiveTrait,
+        out string? text)
     {
         text = null;
         var value = effectiveTrait;
-        for (var i = 0; i < path.Length; i++)
+        foreach (var part in path)
         {
-            if (value.ValueKind != JsonValueKind.Object ||
-                !value.TryGetProperty(path[i], out var child))
-                return false;
-            value = child;
+            if (part.Index is int index)
+            {
+                if (value.ValueKind != JsonValueKind.Array || index >= value.GetArrayLength())
+                    return false;
+                value = value[index];
+            }
+            else
+            {
+                if (value.ValueKind != JsonValueKind.Object || part.Property is null ||
+                    !value.TryGetProperty(part.Property, out var child))
+                    return false;
+                value = child;
+            }
         }
         text = value.ValueKind switch
         {

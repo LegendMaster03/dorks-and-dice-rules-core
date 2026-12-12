@@ -123,4 +123,29 @@ public sealed class NativeTraitDescriptionTests
         Assert.NotNull(result);
         Assert.Equal("You have 40% resistance to cold damage.", result.Text);
     }
+
+    [Fact]
+    public void LiteralDottedKeysAndArrayIndicesReadOnlyExistingFields()
+    {
+        var effect = Json("""
+            {"skillBonuses":{"skill.listen":3},"damage":[{"percent":25},{"percent":40}]}
+            """);
+        var result = NativeTraitDescription.Render(
+            """Gain +{skillBonuses["skill.listen"]}; {damage[1].percent}% resistance.""", effect);
+        Assert.True(result.IsResolved);
+        Assert.Equal("Gain +3; 40% resistance.", result.Text);
+        var missing = NativeTraitDescription.Render("{damage[2].percent}", effect);
+        Assert.True(missing.ValidTemplate);
+        Assert.False(missing.IsResolved);
+    }
+
+    [Theory]
+    [InlineData("{damage[-1].percent}")]
+    [InlineData("{damage[1+1].percent}")]
+    [InlineData("{damage[*].percent}")]
+    [InlineData("{damage[index].percent}")]
+    public void OnlyLiteralIndicesAreAccepted(string template)
+    {
+        Assert.False(NativeTraitDescription.Render(template, Json("{}")).ValidTemplate);
+    }
 }
