@@ -177,6 +177,26 @@ public sealed class NativePrivateReferenceApiTests
         Assert.True(catalog.TryGetById("trait.low-light-vision", out _));
         using var detail = await host.Client.SendAsync(host.TicketRequest(prefix + "/trait.low-light-vision"));
         Assert.Equal(HttpStatusCode.OK, detail.StatusCode);
+        var originDetail = await detail.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.False(originDetail.TryGetProperty("descriptionPresentation", out _));
+
+        // Exact equipment references supply an authored preview, not a grant.
+        // Preserve the raw definition for existing mechanical/contextual readers.
+        var slow = await Read("/trait.equipment.slow");
+        Assert.Equal("authored-reference", slow.GetProperty("descriptionScope").GetString());
+        var presentation = slow.GetProperty("descriptionPresentation");
+        Assert.True(presentation.GetProperty("isResolved").GetBoolean());
+        Assert.Contains("10 ft", presentation.GetProperty("text").GetString()!);
+        Assert.Contains("{speedEffect.value}", slow.GetProperty("rule")
+            .GetProperty("definition").GetProperty("description").GetString()!);
+        Assert.False(slow.TryGetProperty("grants", out _));
+        Assert.Equal(catalog.Fingerprint, slow.GetProperty("fingerprint").GetString());
+        var parry = await Read("/trait.equipment.parry");
+        Assert.Contains("+2 applicable AC", parry.GetProperty("descriptionPresentation")
+            .GetProperty("text").GetString()!);
+        var quickParry = await Read("/trait.equipment.quick-parry");
+        Assert.Contains("+4", quickParry.GetProperty("descriptionPresentation")
+            .GetProperty("text").GetString()!);
     }
 
     [Fact]

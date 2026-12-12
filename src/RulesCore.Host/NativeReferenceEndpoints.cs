@@ -99,6 +99,23 @@ public static class NativeReferenceEndpoints
                 return Results.BadRequest(new { error = "invalid_rule_id" });
             if (!snapshot.TryGetById(ruleId, out var rule) || rule is null)
                 return Results.NotFound(new { error = "rule_not_found" });
+            // Existing contextual equipment reference readers follow exact IDs
+            // from type/group/property relationships. Render the authored preview
+            // here, not in the canonical definition, and do not claim an acquired
+            // or modified occurrence. Generic traits remain excluded from browse.
+            if (snapshot.RulesetId == "first-party-001" && rule.Category == "trait" &&
+                rule.Definition.TryGetProperty("traitCategory", out var traitCategory) &&
+                traitCategory.ValueKind == System.Text.Json.JsonValueKind.String &&
+                traitCategory.GetString() is "equipment-mastery" or "equipment-property")
+                return Results.Ok(new
+                {
+                    rulesetId = snapshot.RulesetId,
+                    fingerprint = snapshot.Fingerprint,
+                    rule = new { id = rule.Id, name = rule.Name, kind = rule.Category, definition = rule.Definition },
+                    descriptionScope = "authored-reference",
+                    descriptionPresentation = NativeTraitPresentation.Describe(rule.Definition)
+                });
+
             return Results.Ok(new
             {
                 rulesetId = snapshot.RulesetId,
