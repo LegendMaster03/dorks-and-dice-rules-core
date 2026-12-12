@@ -5,46 +5,13 @@ namespace RulesCore.Content;
 
 /// <summary>
 /// One canonical trait category with explicit owner usage metadata.
-/// Owner usage selects a contextual payload, not an entitlement. Existing
-/// direct-grant admission remains bounded until central disposition.
+/// Owner usage selects a contextual payload, not an entitlement.
+/// Canonical identity and reference validation are independent of acquisition.
 /// </summary>
 public static class NativeTraitDefinitionCatalog
 {
     public static bool IsTrait([NotNullWhen(true)] NativeRuleEntity? entity) =>
         entity?.Category == "trait";
-
-    // Preserve the current direct-grant owner admission boundary during the
-    // representation cutover. The explicit Origin usage maps replace the
-    // old exclusive canonical family field; they do not grant acquisition.
-    // Broader cross-owner admission remains a central disposition decision.
-    internal static bool SupportsDirectGrants(NativeRuleEntity? originRule,
-        [NotNullWhen(true)] NativeRuleEntity? entity) =>
-        IsTrait(entity) &&
-        !TryReadBiologicalUsage(originRule, entity.Id, out _) &&
-        !TryReadConstructUsage(originRule, entity.Id, out _);
-
-    public static bool SupportsDirectGrants(NativeCatalogSnapshot catalog,
-        [NotNullWhen(true)] NativeRuleEntity? entity)
-    {
-        catalog.TryGetById("rule.creature-origination", out var originRule);
-        return SupportsDirectGrants(originRule, entity);
-    }
-
-    // Retain only the already implemented exact Low-Light Vision exception
-    // while the disputed direct-grant receiving path awaits disposition.
-    internal static bool SupportsDirectGrantTarget(NativeRuleEntity? originRule,
-        [NotNullWhen(true)] NativeRuleEntity? entity) =>
-        SupportsDirectGrants(originRule, entity) ||
-        (entity?.Id == "trait.low-light-vision" &&
-         TryReadBiologicalPayload(originRule, entity, out var payload) &&
-         IsLowLightPayload(payload));
-
-    public static bool SupportsDirectGrantTarget(NativeCatalogSnapshot catalog,
-        [NotNullWhen(true)] NativeRuleEntity? entity)
-    {
-        catalog.TryGetById("rule.creature-origination", out var originRule);
-        return SupportsDirectGrantTarget(originRule, entity);
-    }
 
     // The canonical non-Origin reader drops the native entity envelope kind,
     // not mechanical fields or admission restrictions. Keep all other fields

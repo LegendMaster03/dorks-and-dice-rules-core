@@ -205,9 +205,6 @@ public sealed class NativeCatalogTests
         Assert.False(gene.Definition.TryGetProperty("trait", out _));
         Assert.True(NativeTraitDefinitionCatalog.TryReadConstructPayload(catalog, construct, true, out _));
         Assert.False(NativeTraitDefinitionCatalog.TryReadBiologicalPayload(catalog, equipment, out _));
-        Assert.False(NativeTraitDefinitionCatalog.SupportsDirectGrants(catalog, gene));
-        Assert.False(NativeTraitDefinitionCatalog.SupportsDirectGrants(catalog, construct));
-        Assert.True(NativeTraitDefinitionCatalog.SupportsDirectGrants(catalog, equipment));
         Assert.False(NativeTraitDefinitionCatalog.IsTrait(null));
     }
 
@@ -264,7 +261,7 @@ public sealed class NativeCatalogTests
     }
 
     [Fact]
-    public void SharedTraitIdentityDoesNotAuthorizeCrossDomainReferences()
+    public void StructuralTraitReferencesAreIndependentOfOriginAcquisition()
     {
         using var equipmentAsOrigin = new Fixture();
         equipmentAsOrigin.Native("trait.json",
@@ -280,6 +277,16 @@ public sealed class NativeCatalogTests
             """{"id":"rule.creature-origination","name":"Origination","kind":"rule","biologicalTransmission":{"genes":{"trait.gene":{"id":"gene"}}}}""");
         geneAsDirectGrant.Native("trait.json",
             """{"id":"trait.equipment","name":"Equipment","kind":"trait","traitGrants":[{"traitId":"trait.gene"}]}""");
+        var catalog = geneAsDirectGrant.Load();
+        Assert.True(catalog.TryGetById("trait.gene", out var gene));
+        Assert.True(NativeTraitDefinitionCatalog.TryReadBiologicalUsage(catalog, gene!.Id, out _));
+        Assert.True(catalog.TryGetById("trait.equipment", out var equipment));
+        Assert.True(NativeTraitGrantCatalog.TryReadGrants(equipment!.Definition, out var grants));
+        Assert.Equal("trait.gene", Assert.Single(grants).TraitId);
+
+        // The same structural graph still rejects cycles across source usages.
+        geneAsDirectGrant.Native("origination/biological/genes/trait.gene.json",
+            """{"id":"trait.gene","name":"Gene","kind":"trait","traitGrants":[{"traitId":"trait.equipment"}]}""");
         Assert.Equal("invalid_trait_reference", Failure(geneAsDirectGrant).ReasonCode);
     }
 

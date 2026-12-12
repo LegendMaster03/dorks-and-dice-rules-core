@@ -77,7 +77,12 @@ public sealed partial class NativeEquipmentQualifications
                 // A retained property may itself be a canonical trait. Its
                 // inheritance follows the same graph as any other trait.
                 // Otherwise its definition supplies ordinary direct grants.
-                IReadOnlyList<NativeTraitGrant> direct = NativeTraitDefinitionCatalog.SupportsDirectGrants(catalog, definition)
+                // Preserve existing implicit retained-property eligibility here;
+                // a structural reference is not evidence of an acquired property.
+                bool implicitProperty = NativeTraitDefinitionCatalog.IsTrait(definition) &&
+                    !NativeTraitDefinitionCatalog.TryReadBiologicalUsage(catalog, definition.Id, out _) &&
+                    !NativeTraitDefinitionCatalog.TryReadConstructUsage(catalog, definition.Id, out _);
+                IReadOnlyList<NativeTraitGrant> direct = implicitProperty
                     ? [new NativeTraitGrant(definition.Id)] : grants;
                 if (direct.Count != 0)
                     sources.Add(new(definition.Id, property.PropertyId, direct));

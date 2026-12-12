@@ -23,14 +23,10 @@ public sealed record NativePersonalLightScope(Guid CharacterId, long CharacterRe
 /// equipment, form or effects). Empty means verified absence. The owner
 /// verifies current ordinary light perception applicability, actual light,
 /// source occurrences and dependency revisions. No new grant or persistence.</summary>
-public sealed record NativeEquipmentLowLightContribution(string RulesetId, string Fingerprint,
-    string HoldingId, long HoldingRevision, IReadOnlyList<NativeTraitGrantRoute> ApplicableRoutes);
-
 public sealed record NativePersonalLightEvidence(NativePersonalLightScope Scope,
     NativeCharacterProjection Projection, IReadOnlyList<string> ApplicableAcquiredGrantIds,
     IReadOnlyList<string> OtherApplicableLowLightGrantIds, bool OrdinaryLightPerceptionApplicable,
-    IReadOnlyList<NativeCombatExecutionRevision> ReadRevisions,
-    IReadOnlyList<NativeEquipmentLowLightContribution>? EquipmentLowLight = null);
+    IReadOnlyList<NativeCombatExecutionRevision> ReadRevisions);
 
 public interface INativePersonalLightReadAuthority
 {
@@ -42,8 +38,7 @@ public interface INativePersonalLightReadAuthority
 public sealed record NativePersonalLightResult(string Status, string? PerceivedLightLevel = null,
     IReadOnlyList<string>? ApplicableAcquiredGrantIds = null,
     IReadOnlyList<string>? OtherApplicableLowLightGrantIds = null,
-    IReadOnlyList<NativeCombatExecutionRevision>? ReadRevisions = null,
-    IReadOnlyList<NativeEquipmentLowLightContribution>? EquipmentLowLight = null);
+    IReadOnlyList<NativeCombatExecutionRevision>? ReadRevisions = null);
 
 internal sealed record NativePassiveLightComponent(string ActualLightLevel, string PerceivedLightLevel);
 
@@ -101,22 +96,6 @@ internal static class NativePassiveLightTrait
             other.Any(id => possessed.Any(g => g.GrantId == id)))
             return new("unresolved");
 
-        var equipment = evidence.EquipmentLowLight ?? [];
-        if (equipment.Count > 100 || equipment.Any(e => e is null ||
-            e.RulesetId != catalog.RulesetId || e.Fingerprint != catalog.Fingerprint ||
-            !NativeCreatureAdvancement.Id(e.HoldingId) || e.HoldingRevision < 0 ||
-            e.ApplicableRoutes is not { Count: > 0 and <= 100 } ||
-            e.ApplicableRoutes.Any(route => route is null || route.Status != "available" ||
-                !NativeCreatureAdvancement.Id(route.SourceId) ||
-                !NativeCreatureAdvancement.Id(route.OccurrenceId) ||
-                !NativeCreatureAdvancement.Id(route.RootTraitId) ||
-                route.RequiredTrainingLevel < 0 || route.RequiredFactIds is null ||
-                route.RequiredFactIds.Any(id => !NativeCreatureAdvancement.Id(id))) ||
-            !evidence.ReadRevisions.Any(v => v.Domain == "equipment-holding" &&
-                v.OwnerId == e.HoldingId && v.ExpectedRevision == e.HoldingRevision)) ||
-            equipment.Select(e => e.HoldingId).Distinct(StringComparer.Ordinal).Count() != equipment.Count)
-            return new("unresolved");
-
         if (!evidence.OrdinaryLightPerceptionApplicable)
             return new("unavailable", ReadRevisions: evidence.ReadRevisions.ToArray());
 
@@ -124,7 +103,7 @@ internal static class NativePassiveLightTrait
         // Even an independently owned Origin contribution must use the
         // current canonical definition, not an arbitrary light transform.
         NativePassiveLightComponent? mapping = null;
-        if (acquired.Count != 0 || other.Count != 0 || equipment.Count != 0)
+        if (acquired.Count != 0 || other.Count != 0)
         {
             if (!catalog.TryGetById("trait.low-light-vision", out var definition) ||
                 !NativeTraitDefinitionCatalog.TryReadFlatMechanicalPayload(definition, out var effect) ||
@@ -134,7 +113,7 @@ internal static class NativePassiveLightTrait
         var perceived = Perceive(scope.ActualLightLevel, mapping?.ActualLightLevel,
             mapping?.PerceivedLightLevel);
         return new(perceived.Status, perceived.PerceivedLightLevel, acquired.ToArray(),
-            other.ToArray(), evidence.ReadRevisions.ToArray(), equipment.ToArray());
+            other.ToArray(), evidence.ReadRevisions.ToArray());
     }
 
     // Also used with the already owner-loaded, gated effective projection.
