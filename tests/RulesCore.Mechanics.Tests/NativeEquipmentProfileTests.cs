@@ -2165,7 +2165,7 @@ public sealed class NativeEquipmentProfileTests
               {"id":"trait.equipment.focused-strike","name":"focused-strike","kind":"trait","traitCategory":"equipment-mastery","rollModeEffect":{"mode":"advantage","window":"attack","restriction":"source-occurrence","consumption":"next-matching-roll"}},
               {"id":"trait.equipment.push","name":"push","kind":"trait","traitCategory":"equipment-mastery","spatialEffect":{"kind":"push","feet":5}},
               {"id":"trait.equipment.vicious-strike","name":"vicious-strike","kind":"trait","traitCategory":"equipment-mastery","attackEffect":{"kind":"supplemental-critical-die","count":1,"basis":"base-die-size","escalation":"none"}},
-              {"id":"trait.equipment.finesse","name":"Finesse","kind":"trait"},
+              {"id":"trait.equipment.finesse","name":"Finesse","kind":"trait","traitCategory":"equipment-property"},
               {"id":"feature.conditional","name":"Conditional Training","kind":"feature","equipmentTrainingGrants":{"fixed":[{"id":"scope","targetId":"equipment.group.weapon.martial-finesse-or-light","minimumLevel":1}]}},
               {"id":"trait.equipment.versatile","name":"Versatile","kind":"trait"},
               {"id":"trait.equipment.flex","name":"Flex","kind":"trait"},
