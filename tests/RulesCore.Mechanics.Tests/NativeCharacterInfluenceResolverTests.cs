@@ -985,7 +985,7 @@ public sealed class NativeCharacterInfluenceResolverTests
         var effect = Effect("unsupported-training", (NativeInfluenceCharacteristic)target,
             key: "skill.listen", number: 2);
         var result = Resolve(Character([Influence(effects: [effect])]));
-        Assert.Equal("unresolved", result.Status);
+        Assert.Equal("invalid", result.Status);
         Assert.Null(result.EffectiveMechanics);
         Assert.Contains(result.Issues, issue => issue.Code == "invalid-influence-effect");
     }
