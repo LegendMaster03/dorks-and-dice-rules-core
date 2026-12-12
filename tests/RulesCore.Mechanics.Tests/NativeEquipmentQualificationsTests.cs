@@ -839,6 +839,7 @@ public sealed class NativeEquipmentQualificationsTests
             new NativeEquipmentQualificationSource("feature.sword", "minimum"),
             new NativeEquipmentQualificationSource("feature.training-advance", "advance")));
         NativeCraftingReference Ref(string id) => new(id, f.Catalog.RulesetId, f.Catalog.Fingerprint);
+        Assert.True(NativeTraitDefinitionCatalog.TryReadBiologicalUsage(f.Catalog, "trait.material-test", out _));
         var property = new NativeCraftingProperty("retained-edge", Ref("trait.material-test"), "forge");
         var product = new NativeCraftingProduct("product", Ref("item.demo.plus-one-longsword"),
             1, NativeCraftingProductKind.Final, [property], []);
@@ -850,6 +851,16 @@ public sealed class NativeEquipmentQualificationsTests
         var child = heavy.Traits.Traits.Single(t => t.TraitId == "trait.material-leverage");
         Assert.Equal("available", child.Status);
         Assert.Equal("retained-edge", Assert.Single(child.Routes).OccurrenceId);
+
+        var unqualified = engine.DescribeResolvedEquipment(training, product.Definition.DefinitionId,
+            new(Heavy: true, RequiredHands: 1, HandsUsed: 2), holding with { Product = product with
+            {
+                Properties = [new("unqualified", Ref("trait.origin-only"), "forge"),
+                    new("mastery", Ref("trait.mastery-only"), "forge")]
+            }});
+        Assert.Equal("resolved", unqualified.Traits.Status);
+        Assert.DoesNotContain(unqualified.Traits.Traits, t => t.TraitId is
+            "trait.origin-only" or "trait.unqualified-child" or "trait.mastery-only");
 
         var oneHand = engine.DescribeResolvedEquipment(training, product.Definition.DefinitionId,
             new(Heavy: true, RequiredHands: 1, HandsUsed: 1), holding);
@@ -1082,10 +1093,13 @@ public sealed class NativeEquipmentQualificationsTests
                       {"id":"trait.direct","name":"Direct","kind":"trait"},
                       {"id":"trait.item","name":"Item","kind":"trait"},
                       {"id":"trait.property","name":"Property","kind":"trait"},
-                      {"id":"trait.material-test","name":"Material Test","kind":"trait","traitGrants":[
+                      {"id":"trait.material-test","name":"Material Test","kind":"trait","traitCategory":"equipment-property","traitGrants":[
                         {"traitId":"trait.material-leverage","requiredTrainingLevel":3,
                          "requiredFactIds":["equipment.handling.heavy","equipment.handling.two-handed-grip"]}]},
-                      {"id":"trait.material-leverage","name":"Material Leverage","kind":"trait"}
+                      {"id":"trait.material-leverage","name":"Material Leverage","kind":"trait"},
+                      {"id":"trait.origin-only","name":"Origin Only","kind":"trait","traitGrants":[{"traitId":"trait.unqualified-child"}]},
+                      {"id":"trait.unqualified-child","name":"Unqualified Child","kind":"trait"},
+                      {"id":"trait.mastery-only","name":"Mastery Only","kind":"trait","traitCategory":"equipment-mastery"}
                     ]
                     """;
                 if (invalid == "trait-unknown")
@@ -1095,6 +1109,12 @@ public sealed class NativeEquipmentQualificationsTests
                     traitJson = traitJson.Replace("\"traitId\":\"trait.advanced\"",
                         "\"traitId\":\"trait.shared\"", StringComparison.Ordinal);
                 File.WriteAllText(Path.Combine(native, "traits.json"), traitJson);
+                // Structural shared-use fixture only: no new Origin offer or effect receiver.
+                File.WriteAllText(Path.Combine(native, "origin-usage.json"), """
+                    {"id":"rule.creature-origination","name":"Origin usage","kind":"rule",
+                     "biologicalTransmission":{"genes":{"trait.material-test":{"id":"material-test"},
+                     "trait.origin-only":{"id":"origin-only"}}}}
+                    """);
                 var path = Path.Combine(native, "sources.json");
                 var json = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))!;
                 var item = json["definitions"]!.AsArray().Single(n =>
