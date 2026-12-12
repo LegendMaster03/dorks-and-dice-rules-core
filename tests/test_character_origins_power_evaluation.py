@@ -19,9 +19,19 @@ class PowerEvaluationTests(unittest.TestCase):
             destination.parent.mkdir(parents=True, exist_ok=True)
             destination.write_text(json.dumps(data), encoding="utf-8")
 
+        genes = {}
+
         def write_genes(*definitions):
             for definition in definitions:
-                write(f"origination/biological/genes/{definition['id']}.json", definition)
+                identity = definition["id"]
+                genes[identity] = {"id": definition["localId"]}
+                canonical = {key: value for key, value in definition.items()
+                             if key != "localId"}
+                canonical.setdefault("name", identity)
+                write(f"origination/biological/genes/{identity}.json", canonical)
+            write("rules/creature-origination.json", {
+                "biologicalTransmission": {"genes": genes}
+            })
 
         write("origination/biological/species/base/dwarf.json", {
             "id": "species.dwarf", "kind": "species", "name": "Dwarf", "selectable": True,
@@ -59,31 +69,31 @@ class PowerEvaluationTests(unittest.TestCase):
             "parent": "species.elf", "darkvisionFeet": 120,
             "selectable": True, "traits": [{"traitId": "trait.elf.sunlight"}]})
         write_genes(
-            {"id": "trait.dwarf.toughness", "kind": "trait", "originFamily": "biological",
-             "trait": {"id": "level-based-vitality", "hitPointsPerCharacterLevel": 1}},
-            {"id": "trait.dwarf.stonebound", "kind": "trait", "originFamily": "biological",
-             "trait": {"id": "stonebound-tremorsense", "sense": "tremorsense",
+            {"id": "trait.dwarf.toughness", "kind": "trait",
+             "localId": "level-based-vitality", "hitPointsPerCharacterLevel": 1},
+            {"id": "trait.dwarf.stonebound", "kind": "trait",
+             "localId": "stonebound-tremorsense", "sense": "tremorsense",
                        "rangeFeet": 60, "requiresContact": "stone",
                        "activation": "bonus-action", "durationMinutes": 10,
-                       "uses": {"value": "proficiency-bonus", "recharge": "long-rest"}}})
+                       "uses": {"value": "proficiency-bonus", "recharge": "long-rest"}})
         write_genes(
-            {"id": "trait.gnome.earthbound", "kind": "trait", "originFamily": "biological",
-             "trait": {"id": "earthbound-tremorsense", "sense": "tremorsense",
+            {"id": "trait.gnome.earthbound", "kind": "trait",
+             "localId": "earthbound-tremorsense", "sense": "tremorsense",
                        "rangeFeet": 15, "activation": "passive",
-                       "requiresSharedContact": ["earth", "stone"]}})
+                       "requiresSharedContact": ["earth", "stone"]})
         write_genes(
-            {"id": "trait.dragonborn.breath", "kind": "trait", "originFamily": "biological",
-             "trait": {"id": "breath-weapon", "damage": {"progression": [
+            {"id": "trait.dragonborn.breath", "kind": "trait",
+             "localId": "breath-weapon", "damage": {"progression": [
                  {"characterLevel": 1, "dice": "1d10"},
                  {"characterLevel": 5, "dice": "2d10"}]},
-                 "areaFrom": "selected-dragonborn-family-or-leaf",
+                 "areaFrom": "area",
                  "activation": {"action": "attack", "replaces": "one-attack"},
                  "uses": {"value": "proficiency-bonus"},
-                 "savingThrow": {"ability": "dexterity", "onSuccess": "half-damage"}}})
+                 "savingThrow": {"ability": "dexterity", "onSuccess": "half-damage"}})
         write_genes(
-            {"id": "trait.elf.sunlight", "kind": "trait", "originFamily": "biological",
-             "trait": {"id": "sunlight-sensitivity", "condition": "condition.dazzled",
-                       "trigger": "direct-unprotected-sunlight"}})
+            {"id": "trait.elf.sunlight", "kind": "trait",
+             "localId": "sunlight-sensitivity", "condition": "condition.dazzled",
+                       "trigger": "direct-unprotected-sunlight"})
         write("conditions.json", {"entries": [{"id": "condition.dazzled", "effects": [
             {"type": "roll-modifier", "appliesTo": "attack-roll", "operation": "add", "value": -1},
             {"type": "roll-modifier", "appliesTo": "skill-check", "operation": "add",
