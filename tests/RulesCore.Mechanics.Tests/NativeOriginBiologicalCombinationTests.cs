@@ -63,7 +63,34 @@ public sealed class NativeOriginBiologicalCombinationTests
         });
         Assert.Empty(breath.Expressions);
         Assert.Equal("Breath Weapon", breath.Presentation!.Name);
-        Assert.Contains("Breath Weapon", breath.Presentation.Description!);
+        Assert.Null(breath.Presentation.Description);
+        Assert.Equal(new[] { "area.shape", "area.lengthFeet", "damage.type" },
+            breath.Presentation.UnresolvedDescriptionPaths);
+        var sidecar = NativeOriginTraitPresentation.Project(result);
+        var descriptions = new List<string>();
+        foreach (var (contributor, type, shape) in new[]
+        {
+            ("bronze", "lightning", "cone"),
+            ("red", "fire", "line")
+        })
+        {
+            var offer = Assert.Single(breath.Offers, x => x.Candidate.ContributorId == contributor);
+            var area = offer.Candidate.OfferedParameters!["area"];
+            Assert.Equal(shape, area.GetProperty("shape").GetString());
+            Assert.Equal(type, offer.Candidate.OfferedParameters["damageType"].GetString());
+            var description = Assert.IsType<NativeTraitDescription.Result>(offer.DescriptionPresentation);
+            Assert.True(description.IsResolved);
+            Assert.Empty(description.UnresolvedPaths);
+            Assert.Contains($"{shape} ({area.GetProperty("lengthFeet").GetInt32()} feet in length)", description.Text!);
+            Assert.Contains($"deals {type} damage", description.Text!);
+            descriptions.Add(description.Text!);
+            var entry = Assert.Single(sidecar.Offers, x => x.OccurrenceId == offer.Candidate.Id);
+            Assert.Equal("trait.breath-weapon", entry.TraitId);
+            Assert.Equal(description.Text, entry.DescriptionPresentation!.Text);
+        }
+        Assert.NotEqual(descriptions[0], descriptions[1]);
+        Assert.DoesNotContain(sidecar.Manifested!.Underlying, x => x.TraitId == "trait.breath-weapon");
+        Assert.DoesNotContain(sidecar.Manifested.Current, x => x.TraitId == "trait.breath-weapon");
         Assert.Equal("Active abilities", breath.Presentation.Category);
         Assert.Equal(new[] { "damageType", "area" }, breath.Presentation.RecombinableParameters);
         // Legacy manifestation-only proposals do not run explicit capacity evaluation.
@@ -116,6 +143,17 @@ public sealed class NativeOriginBiologicalCombinationTests
         Assert.Equal("fire", grant.Parameters!["damageType"].GetString());
         Assert.Equal("cone", grant.Parameters["area"].GetProperty("shape").GetString());
         Assert.Equal(2, grant.SourceCandidateIds.Count);
+        var sidecar = NativeOriginTraitPresentation.Project(result);
+        foreach (var scope in new[] { sidecar.Manifested!.Underlying, sidecar.Manifested.Current })
+        {
+            var entry = Assert.Single(scope, x => x.TraitId == "trait.breath-weapon");
+            Assert.Equal(grant.Id, entry.OccurrenceId);
+            var description = Assert.IsType<NativeTraitDescription.Result>(entry.DescriptionPresentation);
+            Assert.True(description.IsResolved);
+            Assert.Contains($"cone ({grant.Parameters["area"].GetProperty("lengthFeet").GetInt32()} feet in length)", description.Text!);
+            Assert.Contains("deals fire damage", description.Text!);
+            Assert.DoesNotContain("deals lightning damage", description.Text!);
+        }
         var genes = result.BiologicalCombination.InheritedInstances!.Where(g =>
             g.Gene.Identity.MechanicalDefinitionId == "trait.breath-weapon").ToArray();
         Assert.Equal(2, genes.Length);
