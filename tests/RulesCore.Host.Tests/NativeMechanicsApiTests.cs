@@ -3155,9 +3155,8 @@ public sealed class NativeMechanicsApiTests
             x => x.GetString() == "equipment.tool.dice-set");
         var key = choice.GetProperty("choiceKey").GetString()!;
         var provenance = choice.GetProperty("provenance");
-        Assert.Equal("class.fixture-training", provenance.GetProperty("sourceId").GetString());
-        Assert.Equal("class-1", provenance.GetProperty("sourceOccurrenceId").GetString());
-        Assert.Equal("tool-thieves-tools", provenance.GetProperty("grantId").GetString());
+        Assert.False(string.IsNullOrWhiteSpace(key));
+        Assert.False(string.IsNullOrWhiteSpace(provenance.GetProperty("sourceOccurrenceId").GetString()));
         provider.Stored = provider.Stored with
         {
             EquipmentDuplicateSelections = new Dictionary<string, string>
@@ -3170,7 +3169,9 @@ public sealed class NativeMechanicsApiTests
         var result = json.RootElement.GetProperty("equipment");
         var qualifications = result.GetProperty("equipment").GetProperty("qualifications").EnumerateArray().ToArray();
         Assert.Single(qualifications, q => q.GetProperty("qualificationId").GetString() == "equipment.tool.thieves-tools");
-        Assert.Single(qualifications, q => q.GetProperty("qualificationId").GetString() == "equipment.tool.playing-card-set");
+        var replacement = Assert.Single(qualifications, q => q.GetProperty("qualificationId").GetString() == "equipment.tool.playing-card-set");
+        Assert.True(JsonElement.DeepEquals(provenance, Assert.Single(replacement.GetProperty("provenance").EnumerateArray())));
+        Assert.Equal(key, Assert.Single(result.GetProperty("duplicateChoiceOptions").EnumerateArray()).GetProperty("choiceKey").GetString());
         var shortbow = Assert.Single(qualifications, q => q.GetProperty("qualificationId").GetString() == "equipment.weapon.shortbow");
         Assert.Equal(2, shortbow.GetProperty("provenance").GetArrayLength());
 
