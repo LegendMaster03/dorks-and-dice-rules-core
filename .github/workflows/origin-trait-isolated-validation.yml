@@ -1,0 +1,30 @@
+name: Origin trait isolated validation
+on:
+  push:
+    branches: [validation/generalized-trait-biological-construct]
+permissions:
+  contents: read
+jobs:
+  origin-regressions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: '7821ffff04f150963479463700cee032b6c12fa8'
+          persist-credentials: false
+      - name: Verify exact candidate checkout
+        run: test "$(git rev-parse HEAD)" = "7821ffff04f150963479463700cee032b6c12fa8"
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Compile complete solution
+        run: dotnet build RulesCore.slnx -c Release
+      - name: Complete C# regression suite
+        run: dotnet test RulesCore.slnx -c Release --no-build
+      - name: Native authoring audit
+        if: always()
+        run: python3 tools/audit_native_baseline.py --native data/rulesets/first-party-001/native --strict
+      - name: Complete Python suite
+        if: always()
+        run: python3 -m unittest discover -s tests -p 'test_*.py' -v
