@@ -2915,7 +2915,7 @@ public sealed class NativeMechanicsApiTests
         Assert.Equal("skill.stealth", Assert.Single(result.GetProperty("skillReplacements")
             .EnumerateArray()).GetProperty("replacementSkillId").GetString());
         var disguise = result.GetProperty("competencies").GetProperty("training").GetProperty("competency.disguise");
-        Assert.False(disguise.GetProperty("proficient").GetBoolean());
+        Assert.False(disguise.TryGetProperty("proficient", out _));
         Assert.Equal(1, disguise.GetProperty("ranks").GetInt32());
         Assert.False(json.RootElement.GetProperty("committed").GetBoolean());
         Assert.Equal(JsonValueKind.Null, json.RootElement.GetProperty("originProgression").ValueKind);
