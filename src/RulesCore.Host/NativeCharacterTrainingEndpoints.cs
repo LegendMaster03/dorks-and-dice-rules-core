@@ -37,7 +37,7 @@ public sealed record VerifiedCharacterTrainingAuthorization(
     IReadOnlyList<NativeCompetencyTrainingGrant> OtherCompetencies,
     IReadOnlyDictionary<string, string> SkillAlternatives,
     NativeEquipmentQualificationRequest? OtherEquipmentSources = null,
-    IReadOnlyList<NativeLifeExperienceEquipmentReplacement>? EquipmentAlternatives = null,
+    IReadOnlyDictionary<string, string>? EquipmentDuplicateSelections = null,
     NativeOriginConstructionResult? VerifiedOrigin = null,
     VerifiedOriginInnateAdvancement? InnateAdvancement = null,
     NativeVerifiedBardTraining? Bard = null);
@@ -132,8 +132,8 @@ public static class NativeCharacterTrainingEndpoints
                     (verifiedProjection.ClassDecisionTracks ?? []).Any(track => track.RequiredChoiceKeys.Contains(key)))))
                 return Error(422, "character_equipment_class_sources_unresolved");
             var equipment = verified.OtherEquipmentSources is null ? null :
-                NativeCharacterEquipmentComposer.Compose(catalog, earned.Equipment,
-                    verified.OtherEquipmentSources, verified.EquipmentAlternatives ?? [], earned.EquipmentReplacements,
+                NativeCharacterEquipmentComposer.ComposeSelected(catalog, earned.Equipment,
+                    verified.OtherEquipmentSources, verified.EquipmentDuplicateSelections, earned.EquipmentReplacements,
                     result.Projection?.EarnedClassEquipment);
             if (result.Projection is { } equipmentCharacter && equipment is { Status: "resolved", Equipment: { } composedEquipment })
                 result = result with { Projection = NativeInventoryResolver.WithVerifiedCharacterEquipmentCoverage(

@@ -506,10 +506,6 @@ public sealed class NativeMechanicsTests
         Assert.Equal(2, composed.Values["competency.smithing.level"].Value);
         Assert.DoesNotContain("competency.smithing.allocation-maximum", composed.Values.Keys);
         Assert.DoesNotContain("competency.smithing.earned-ranks", composed.Values.Keys);
-        var suppressed = projector.Project(input with { SuppressedCompetencyProficiencies = ["competency.smithing"] });
-        Assert.Equal(4, suppressed.Values["competency.smithing.level"].Value);
-        Assert.DoesNotContain("competency.smithing.proficient", suppressed.Values.Keys);
-        Assert.Equal(4, suppressed.Values["competency.smithing.total"].Value);
         var invalid = projector.Project(input with
         {
             EarnedCompetencyTraining = [input.EarnedCompetencyTraining![0], input.EarnedCompetencyTraining[0]]

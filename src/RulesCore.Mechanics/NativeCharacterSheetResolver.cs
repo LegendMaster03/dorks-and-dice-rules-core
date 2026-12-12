@@ -386,8 +386,6 @@ public static class NativeCharacterSheetResolver
         Advancements = Array.AsReadOnly(source.Advancements.ToArray()),
         ClassEquipmentSelections = source.ClassEquipmentSelections?.ToFrozenDictionary(
             p => p.Key, p => (IReadOnlyList<string>)Array.AsReadOnly(p.Value.ToArray()), StringComparer.Ordinal),
-        EquipmentAlternatives = source.EquipmentAlternatives is null ? null :
-            Array.AsReadOnly(source.EquipmentAlternatives.ToArray()),
         EquipmentDuplicateSelections = source.EquipmentDuplicateSelections?.ToFrozenDictionary(StringComparer.Ordinal),
         SavedLifeExperiences = source.SavedLifeExperiences is not { } saved ? null : saved with
         {
@@ -416,8 +414,6 @@ public static class NativeCharacterSheetResolver
         SkillDuplicateSelections = source.SkillDuplicateSelections?.ToFrozenDictionary(StringComparer.Ordinal),
         EarnedCompetencyTraining = source.EarnedCompetencyTraining is null
             ? null : Array.AsReadOnly(source.EarnedCompetencyTraining.ToArray()),
-        SuppressedCompetencyProficiencies = source.SuppressedCompetencyProficiencies is null
-            ? null : Array.AsReadOnly(source.SuppressedCompetencyProficiencies.ToArray()),
         EarnedSkillModifiers = source.EarnedSkillModifiers is null
             ? null : Array.AsReadOnly(source.EarnedSkillModifiers.ToArray())
     };

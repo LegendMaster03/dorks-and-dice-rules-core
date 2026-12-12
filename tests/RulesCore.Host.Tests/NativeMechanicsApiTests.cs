@@ -3153,10 +3153,15 @@ public sealed class NativeMechanicsApiTests
         Assert.Equal("equipment.tool.thieves-tools", choice.GetProperty("originalQualificationId").GetString());
         Assert.DoesNotContain(choice.GetProperty("eligibleQualificationIds").EnumerateArray(),
             x => x.GetString() == "equipment.tool.dice-set");
-        var provenance = new NativeEquipmentQualificationProvenance("class.fixture-training", "class-1", "tool-thieves-tools");
+        var key = choice.GetProperty("choiceKey").GetString()!;
+        var provenance = choice.GetProperty("provenance");
+        Assert.Equal("class.fixture-training", provenance.GetProperty("sourceId").GetString());
+        Assert.Equal("class-1", provenance.GetProperty("sourceOccurrenceId").GetString());
+        Assert.Equal("tool-thieves-tools", provenance.GetProperty("grantId").GetString());
         provider.Stored = provider.Stored with
         {
-            EquipmentAlternatives = [new(provenance, "equipment.tool.thieves-tools", "equipment.tool.playing-card-set")]
+            EquipmentDuplicateSelections = new Dictionary<string, string>
+            { [key] = "equipment.tool.playing-card-set" }
         };
         using var completed = await Send();
         raw = await completed.Content.ReadAsStringAsync();
@@ -3207,10 +3212,18 @@ public sealed class NativeMechanicsApiTests
         {
             Primary = primary,
             OtherEquipmentSources = verifiedSources,
-            EquipmentAlternatives = [new(provenance, "equipment.tool.thieves-tools", "equipment.tool.dice-set")]
+            EquipmentDuplicateSelections = new Dictionary<string, string>
+            { [key] = "equipment.tool.dice-set" }
         };
         using var covered = await Send();
         Assert.Equal(HttpStatusCode.UnprocessableEntity, covered.StatusCode);
+        provider.Stored = provider.Stored with
+        {
+            EquipmentDuplicateSelections = new Dictionary<string, string>
+            { ["stale-choice-key"] = "equipment.tool.playing-card-set" }
+        };
+        using var stale = await Send();
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, stale.StatusCode);
     }
 
     [Fact]
