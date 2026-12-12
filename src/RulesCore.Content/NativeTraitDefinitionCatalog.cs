@@ -4,18 +4,14 @@ using System.Text.Json;
 namespace RulesCore.Content;
 
 /// <summary>
-/// One canonical trait category. Authored Origin family selects the existing
-/// Origin payload contract; neither identity nor family grants an entitlement.
-/// Origin traits remain excluded as direct-grant sources; an explicitly
-/// supported source-neutral leaf can be a direct-grant target.
+/// One canonical trait category with explicit owner usage metadata.
+/// Owner usage selects a contextual payload, not an entitlement. Existing
+/// direct-grant admission remains bounded until central disposition.
 /// </summary>
 public static class NativeTraitDefinitionCatalog
 {
     public static bool IsTrait([NotNullWhen(true)] NativeRuleEntity? entity) =>
         entity?.Category == "trait";
-
-    public static bool IsOriginTrait([NotNullWhen(true)] NativeRuleEntity? entity) =>
-        IsTrait(entity) && OriginFamily(entity) is not null;
 
     // Preserve the current direct-grant owner admission boundary during the
     // representation cutover. The explicit Origin usage maps replace the
@@ -82,24 +78,6 @@ public static class NativeTraitDefinitionCatalog
         id.GetString() == expectedId &&
         payload.TryGetProperty("rule", out var rule) && rule.ValueKind == JsonValueKind.String &&
         rule.GetString() == "rule.low-light-vision";
-
-    public static bool TryReadOriginPayload([NotNullWhen(true)] NativeRuleEntity? entity,
-        out JsonElement payload)
-    {
-        payload = default;
-        return IsOriginTrait(entity) &&
-            entity.Definition.TryGetProperty("trait", out payload) &&
-            payload.ValueKind == JsonValueKind.Object;
-    }
-
-    // Family is an authored Origin domain, not acquisition or transmission
-    // permission. Directory placement is provenance only.
-    public static string? OriginFamily(NativeRuleEntity? entity) =>
-        IsTrait(entity) &&
-        entity.Definition.TryGetProperty("originFamily", out var family) &&
-        family.ValueKind == JsonValueKind.String &&
-        family.GetString() is "biological" or "construct"
-            ? family.GetString() : null;
 
     internal static void ValidateOriginUsages(IReadOnlyList<NativeRuleEntity> entities)
     {

@@ -124,36 +124,125 @@ public sealed class NativeMechanicsApiTests
             // A compact first-party Origin fixture proves that only the
             // authenticated server may populate catalog eligibility evidence.
             File.WriteAllText(Path.Combine(package, "native", "origin-fixture.json"), """
-                {"entries":[
-                  {"id":"rule.creature-origination","name":"Origination",
-                   "kind":"rule","methodDefinitions":[
-                     {"id":"biological","name":"Biological"}]},
-                  {"id":"rule.low-light-vision","name":"Low-Light Vision","kind":"rule",
-                   "effects":[{"actualLightLevel":"dim","perceivedLightLevel":"bright"}]},
-                  {"id":"creature-type.humanoid","name":"Humanoid",
-                   "kind":"creatureType","parent":"creature",
-                   "originationMethods":["biological"]},
-                  {"id":"species.human","name":"Human","kind":"species",
-                   "selectable":true,"creatureType":"humanoid",
-                   "sizeChoice":{"from":["small","medium"],"when":"character-creation"},
-                   "walkingSpeedFeet":30},
-                  {"id":"species.plain","name":"Plain","kind":"species",
-                   "selectable":true,"creatureType":"humanoid",
-                   "size":"medium","walkingSpeedFeet":30},
-                  {"id":"species.elf","name":"Elf","kind":"species",
-                   "selectable":true,"creatureType":"fey","size":"medium",
-                   "walkingSpeedFeet":30},
-                  {"id":"species.fixture","name":"Fixture Species","kind":"species",
-                   "selectable":true,"creatureType":"humanoid",
-                   "size":"medium","walkingSpeedFeet":30,"traits":[
-                     {"id":"skilled","name":"Skilled",
-                      "grantType":"skill-proficiency",
-                      "chooseFrom":"any-native-skill","choiceCount":1},
-                     {"id":"low-light-vision","name":"Low-Light Vision",
-                      "rule":"rule.low-light-vision"}]},
-                  {"id":"skill.intimidation","name":"Intimidation","kind":"skill"},
-                  {"id":"competency.alchemy","name":"Alchemy","kind":"competency"}
-                ]}
+                {
+                  "entries": [
+                    {
+                      "id": "rule.creature-origination",
+                      "name": "Origination",
+                      "kind": "rule",
+                      "methodDefinitions": [
+                        {
+                          "id": "biological",
+                          "name": "Biological"
+                        }
+                      ],
+                      "biologicalTransmission": {
+                        "genes": {
+                          "trait.skilled": {
+                            "id": "skilled"
+                          },
+                          "trait.low-light-vision": {
+                            "id": "low-light-vision"
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "id": "rule.low-light-vision",
+                      "name": "Low-Light Vision",
+                      "kind": "rule",
+                      "effects": [
+                        {
+                          "actualLightLevel": "dim",
+                          "perceivedLightLevel": "bright"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "creature-type.humanoid",
+                      "name": "Humanoid",
+                      "kind": "creatureType",
+                      "parent": "creature",
+                      "originationMethods": [
+                        "biological"
+                      ]
+                    },
+                    {
+                      "id": "species.human",
+                      "name": "Human",
+                      "kind": "species",
+                      "selectable": true,
+                      "creatureType": "humanoid",
+                      "sizeChoice": {
+                        "from": [
+                          "small",
+                          "medium"
+                        ],
+                        "when": "character-creation"
+                      },
+                      "walkingSpeedFeet": 30
+                    },
+                    {
+                      "id": "species.plain",
+                      "name": "Plain",
+                      "kind": "species",
+                      "selectable": true,
+                      "creatureType": "humanoid",
+                      "size": "medium",
+                      "walkingSpeedFeet": 30
+                    },
+                    {
+                      "id": "species.elf",
+                      "name": "Elf",
+                      "kind": "species",
+                      "selectable": true,
+                      "creatureType": "fey",
+                      "size": "medium",
+                      "walkingSpeedFeet": 30
+                    },
+                    {
+                      "id": "species.fixture",
+                      "name": "Fixture Species",
+                      "kind": "species",
+                      "selectable": true,
+                      "creatureType": "humanoid",
+                      "size": "medium",
+                      "walkingSpeedFeet": 30,
+                      "traits": [
+                        {
+                          "traitId": "trait.skilled"
+                        },
+                        {
+                          "traitId": "trait.low-light-vision"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "skill.intimidation",
+                      "name": "Intimidation",
+                      "kind": "skill"
+                    },
+                    {
+                      "id": "competency.alchemy",
+                      "name": "Alchemy",
+                      "kind": "competency"
+                    },
+                    {
+                      "id": "trait.skilled",
+                      "kind": "trait",
+                      "name": "Skilled",
+                      "grantType": "skill-proficiency",
+                      "chooseFrom": "any-native-skill",
+                      "choiceCount": 1
+                    },
+                    {
+                      "id": "trait.low-light-vision",
+                      "kind": "trait",
+                      "name": "Low-Light Vision",
+                      "rule": "rule.low-light-vision"
+                    }
+                  ]
+                }
                 """);
             // Use an isolated copy of the real native package for synthetic
             // future-catalog tests. No fixture spell or feat enters production.

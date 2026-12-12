@@ -94,11 +94,11 @@ public sealed class NativeOriginGoliathPricingReconciliationTests
         })
         {
             Assert.True(catalog.TryGetById(traitId, out var advanced));
-            Assert.Equal(4, advanced!.Definition.GetProperty("trait")
+            Assert.Equal(4, advanced!.Definition
                 .GetProperty("requiredCharacterLevel").GetInt32());
         }
         Assert.True(catalog.TryGetById("trait.large-form", out var largeForm));
-        var form = largeForm!.Definition.GetProperty("trait");
+        var form = largeForm!.Definition;
         Assert.Equal(5, form.GetProperty("requiredCharacterLevel").GetInt32());
         Assert.Equal(1, form.GetProperty("uses").GetProperty("value").GetInt32());
         Assert.Equal("long-rest",

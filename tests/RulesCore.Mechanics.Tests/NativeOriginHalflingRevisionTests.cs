@@ -70,7 +70,7 @@ public sealed class NativeOriginHalflingRevisionTests
         var catalog = Catalog();
         Assert.True(catalog.TryGetById("trait.second-chance", out var second));
         Assert.True(catalog.TryGetById("trait.bountiful-luck", out var sharing));
-        var counter = second!.Definition.GetProperty("trait");
+        var counter = second!.Definition;
         Assert.Equal("reaction", counter.GetProperty("activation")
             .GetProperty("action").GetString());
         Assert.Equal("initiative-or-short-or-long-rest", counter
@@ -78,7 +78,7 @@ public sealed class NativeOriginHalflingRevisionTests
         Assert.Equal("new-roll", counter.GetProperty("reroll")
             .GetProperty("useResult").GetString());
 
-        var gift = sharing!.Definition.GetProperty("trait");
+        var gift = sharing!.Definition;
         Assert.Equal("reaction", gift.GetProperty("activation")
             .GetProperty("action").GetString());
         Assert.Equal(30, gift.GetProperty("rangeFeet").GetInt32());

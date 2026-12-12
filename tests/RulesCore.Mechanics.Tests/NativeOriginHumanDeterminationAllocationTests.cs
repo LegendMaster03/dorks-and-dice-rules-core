@@ -122,7 +122,7 @@ public sealed class NativeOriginHumanDeterminationAllocationTests
     {
         var catalog = Catalog();
         Assert.True(catalog.TryGetById("trait.human-determination", out var entity));
-        var trait = entity!.Definition.GetProperty("trait");
+        var trait = entity!.Definition;
         var advantage = trait.GetProperty("rollAdvantage");
         Assert.Equal(new[]
         {
