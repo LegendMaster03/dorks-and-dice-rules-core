@@ -59,9 +59,7 @@ public static class NativeOriginSkillProficiencyProjector
             var definitionId = grant.Identity.MechanicalDefinitionId;
             var found = definitionId is not null &&
                 catalog.TryGetById(definitionId, out var definition) &&
-                definition is not null && NativeTraitDefinitionCatalog.IsOriginTrait(definition) &&
-                definition.Definition.TryGetProperty("trait", out var trait) &&
-                trait.ValueKind == JsonValueKind.Object;
+                NativeTraitDefinitionCatalog.TryReadOriginPayload(definition, out var trait);
             if (!found)
             {
                 if (looksLikeSkill)

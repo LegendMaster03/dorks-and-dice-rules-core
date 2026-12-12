@@ -92,9 +92,7 @@ public static class NativeOriginPassiveEntitlementProjector
 
             if (string.IsNullOrWhiteSpace(definitionId) ||
                 !catalog.TryGetById(definitionId, out var definition) ||
-                definition is null || !NativeTraitDefinitionCatalog.IsOriginTrait(definition) ||
-                !definition.Definition.TryGetProperty("trait", out var canonical) ||
-                canonical.ValueKind != JsonValueKind.Object ||
+                !NativeTraitDefinitionCatalog.TryReadOriginPayload(definition, out var canonical) ||
                 grant.EffectiveValue is not { ValueKind: JsonValueKind.Object } effect ||
                 !JsonElement.DeepEquals(canonical, effect) ||
                 !seenGrants.Add(grant.Id) ||
