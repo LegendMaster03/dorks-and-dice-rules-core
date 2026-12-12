@@ -6,9 +6,6 @@
     "group": [
       "Goblinoids"
     ],
-    "size": [
-      "M"
-    ],
     "type": {
       "type": "fey",
       "tags": [
@@ -26,9 +23,6 @@
       "average": 11,
       "formula": "2d8 + 2"
     },
-    "speed": {
-      "walk": 30
-    },
     "initiative": {
       "proficiency": 1
     },
@@ -38,9 +32,6 @@
     "int": 10,
     "wis": 10,
     "cha": 9,
-    "senses": [
-      "Darkvision 60 ft."
-    ],
     "passive": 10,
     "languages": [
       "Common",
@@ -153,7 +144,9 @@
       }
     ]
   },
-  "familyId": "monster-family.hobgoblin",
   "variantRole": "warrior",
-  "statBlockFoundationId": "rule.monster-statblock-foundation"
+  "statBlockFoundationId": "rule.monster-statblock-foundation",
+  "parentFamilyIds": [
+    "monster-family.hobgoblin"
+  ]
 }

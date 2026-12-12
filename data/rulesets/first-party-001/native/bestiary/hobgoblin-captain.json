@@ -6,9 +6,6 @@
     "group": [
       "Goblinoids"
     ],
-    "size": [
-      "M"
-    ],
     "type": {
       "type": "fey",
       "tags": [
@@ -26,9 +23,6 @@
       "average": 58,
       "formula": "9d8 + 18"
     },
-    "speed": {
-      "walk": 30
-    },
     "initiative": {
       "proficiency": 1
     },
@@ -38,9 +32,6 @@
     "int": 12,
     "wis": 10,
     "cha": 13,
-    "senses": [
-      "Darkvision 60 ft."
-    ],
     "passive": 10,
     "languages": [
       "Common",
@@ -129,7 +120,9 @@
       }
     ]
   },
-  "familyId": "monster-family.hobgoblin",
   "variantRole": "captain",
-  "statBlockFoundationId": "rule.monster-statblock-foundation"
+  "statBlockFoundationId": "rule.monster-statblock-foundation",
+  "parentFamilyIds": [
+    "monster-family.hobgoblin"
+  ]
 }

@@ -221,10 +221,12 @@ def matches_preserved_working_evidence(native_record, working_record, working_pa
             return False
         if set(working_record) - {"id", "name", "memberIds", "legacyMechanicsReview"}:
             return False
-        return native_record == {
-            "id": working_record.get("id"), "name": working_record.get("name"),
-            "kind": "monsterFamily", "memberIds": working_record.get("memberIds"),
-        }
+        # Historical grouping is evidence, not a runtime schema.
+        return (native_record.get("id") == working_record.get("id") and
+                native_record.get("name") == working_record.get("name") and
+                "memberIds" not in native_record and
+                isinstance(native_record.get("parentFamilyIds"), list) and
+                isinstance(native_record.get("definition"), dict))
 
     # Owner-authorized playtest publication is a narrowly scoped, exact
     # source-copy exception. It does not approve arbitrary reconciled rules

@@ -6,9 +6,6 @@
     "group": [
       "Goblinoids"
     ],
-    "size": [
-      "M"
-    ],
     "type": {
       "type": "fey",
       "tags": [
@@ -26,9 +23,6 @@
       "average": 33,
       "formula": "6d8 + 6"
     },
-    "speed": {
-      "walk": 30
-    },
     "str": 15,
     "dex": 14,
     "con": 13,
@@ -39,9 +33,6 @@
       "stealth": "+6",
       "survival": "+2"
     },
-    "senses": [
-      "Darkvision 60 ft."
-    ],
     "passive": 10,
     "languages": [
       "Common",
@@ -137,7 +128,9 @@
       }
     ]
   },
-  "familyId": "monster-family.bugbear",
   "variantRole": "warrior",
-  "statBlockFoundationId": "rule.monster-statblock-foundation"
+  "statBlockFoundationId": "rule.monster-statblock-foundation",
+  "parentFamilyIds": [
+    "monster-family.bugbear"
+  ]
 }

@@ -5488,6 +5488,90 @@
         "/definition/mechanics/permanentMaximum",
         "/definition/name"
       ]
+    },
+    "monster.goblin-minion": {
+      "reconciliationDocument": "docs/rewrite/monster-variant-family-model.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Mechanical Family composition consolidates shared size, movement and senses. Working source remains historical evidence. Other statistics and variant identities are unchanged.",
+      "changedPaths": [
+        "/familyId",
+        "/parentFamilyIds",
+        "/definition/size",
+        "/definition/speed",
+        "/definition/senses"
+      ]
+    },
+    "monster.goblin-warrior": {
+      "reconciliationDocument": "docs/rewrite/monster-variant-family-model.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Mechanical Family composition consolidates shared size, movement and senses. Working source remains historical evidence. Other statistics and variant identities are unchanged.",
+      "changedPaths": [
+        "/familyId",
+        "/parentFamilyIds",
+        "/definition/size",
+        "/definition/speed",
+        "/definition/senses"
+      ]
+    },
+    "monster.goblin-boss": {
+      "reconciliationDocument": "docs/rewrite/monster-variant-family-model.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Mechanical Family composition consolidates shared size, movement and senses. Working source remains historical evidence. Other statistics and variant identities are unchanged.",
+      "changedPaths": [
+        "/familyId",
+        "/parentFamilyIds",
+        "/definition/size",
+        "/definition/speed",
+        "/definition/senses"
+      ]
+    },
+    "monster.hobgoblin-warrior": {
+      "reconciliationDocument": "docs/rewrite/monster-variant-family-model.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Mechanical Family composition consolidates shared size, movement and senses. Working source remains historical evidence. Other statistics and variant identities are unchanged.",
+      "changedPaths": [
+        "/familyId",
+        "/parentFamilyIds",
+        "/definition/size",
+        "/definition/speed",
+        "/definition/senses"
+      ]
+    },
+    "monster.hobgoblin-captain": {
+      "reconciliationDocument": "docs/rewrite/monster-variant-family-model.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Mechanical Family composition consolidates shared size, movement and senses. Working source remains historical evidence. Other statistics and variant identities are unchanged.",
+      "changedPaths": [
+        "/familyId",
+        "/parentFamilyIds",
+        "/definition/size",
+        "/definition/speed",
+        "/definition/senses"
+      ]
+    },
+    "monster.bugbear-warrior": {
+      "reconciliationDocument": "docs/rewrite/monster-variant-family-model.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Mechanical Family composition consolidates shared size, movement and senses. Working source remains historical evidence. Other statistics and variant identities are unchanged.",
+      "changedPaths": [
+        "/familyId",
+        "/parentFamilyIds",
+        "/definition/size",
+        "/definition/speed",
+        "/definition/senses"
+      ]
+    },
+    "monster.bugbear-stalker": {
+      "reconciliationDocument": "docs/rewrite/monster-variant-family-model.md",
+      "sourceBaselineStatus": "retained-native-definition",
+      "reason": "Mechanical Family composition consolidates shared size, movement and senses. Working source remains historical evidence. Other statistics and variant identities are unchanged.",
+      "changedPaths": [
+        "/familyId",
+        "/parentFamilyIds",
+        "/definition/size",
+        "/definition/speed",
+        "/definition/senses"
+      ]
     }
   },
   "conditionReadiness": {

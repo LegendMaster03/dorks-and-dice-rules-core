@@ -76,6 +76,11 @@ class NativeContentRegressionTests(unittest.TestCase):
                                      "fixedCount": 2, "fixedBaseHitPoints": 9}],
                         "resources": [],
                     }, selected_copy["definition"].pop("nativeEffectiveProfile"))
+                if "familyId" in source:
+                    self.assertEqual([source.pop("familyId")], selected_copy.pop("parentFamilyIds"))
+                    for key in ("size", "speed", "senses"):
+                        self.assertNotIn(key, selected_copy["definition"])
+                        source["definition"].pop(key)
                 self.assertEqual(source, selected_copy)
                 definition = selected["definition"]
                 self.assertTrue(definition["ac"])
@@ -84,16 +89,37 @@ class NativeContentRegressionTests(unittest.TestCase):
 
     def test_monster_families_have_distinct_real_members(self):
         families = read(NATIVE / "monster-families.json")["monsterFamilies"]
-        self.assertTrue(families)
+        family_ids = {f["id"] for f in families}
         for family in families:
             self.assertEqual("monsterFamily", family["kind"])
-            self.assertEqual(len(family["memberIds"]), len(set(family["memberIds"])))
-            for identity in family["memberIds"]:
-                self.assertIn(identity, self.catalog)
-                self.assertEqual(family["id"], self.catalog[identity]["familyId"])
-        self.assertEqual(
-            {"monster.goblin-minion", "monster.goblin-warrior", "monster.goblin-boss"},
-            set(self.catalog["monster-family.goblin"]["memberIds"]))
+            self.assertNotIn("memberIds", family)
+            self.assertIsInstance(family["definition"], dict)
+            self.assertTrue(set(family["parentFamilyIds"]) <= family_ids)
+        for entry in self.catalog.values():
+            if entry["kind"] != "monster":
+                continue
+            self.assertNotIn("familyId", entry)
+            parents = entry.get("parentFamilyIds", [])
+            self.assertEqual(len(parents), len(set(parents)))
+            self.assertTrue(set(parents) <= family_ids)
+        expected = {
+            "goblin": {"monster.goblin-minion", "monster.goblin-warrior", "monster.goblin-boss"},
+            "hobgoblin": {"monster.hobgoblin-warrior", "monster.hobgoblin-captain"},
+            "bugbear": {"monster.bugbear-warrior", "monster.bugbear-stalker"},
+        }
+        for name, members in expected.items():
+            ident = "monster-family." + name
+            self.assertEqual(members, {
+                e["id"] for e in self.catalog.values()
+                if e["kind"] == "monster" and ident in e.get("parentFamilyIds", [])
+            })
+            family = self.catalog[ident]["definition"]
+            for member in members:
+                source = read(WORKING / "bestiary" / (member.removeprefix("monster.") + ".json"))["definition"]
+                self.assertEqual({"S": "size.small", "M": "size.medium"}[source["size"][0]], family["sizeId"])
+                self.assertEqual(source["speed"], family["movementSpeeds"])
+                self.assertEqual(["Darkvision 60 ft."], source["senses"])
+                self.assertEqual({"sense.darkvision": 60}, family["senses"])
 
     def test_no_staging_metadata_or_competing_variants_become_authoritative(self):
         for identity, entry in self.catalog.items():

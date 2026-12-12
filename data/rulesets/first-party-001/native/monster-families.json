@@ -4,29 +4,46 @@
       "id": "monster-family.goblin",
       "name": "Goblin",
       "kind": "monsterFamily",
-      "memberIds": [
-        "monster.goblin-minion",
-        "monster.goblin-warrior",
-        "monster.goblin-boss"
-      ]
+      "parentFamilyIds": [],
+      "definition": {
+        "sizeId": "size.small",
+        "movementSpeeds": {
+          "walk": 30
+        },
+        "senses": {
+          "sense.darkvision": 60
+        }
+      }
     },
     {
       "id": "monster-family.hobgoblin",
       "name": "Hobgoblin",
       "kind": "monsterFamily",
-      "memberIds": [
-        "monster.hobgoblin-warrior",
-        "monster.hobgoblin-captain"
-      ]
+      "parentFamilyIds": [],
+      "definition": {
+        "sizeId": "size.medium",
+        "movementSpeeds": {
+          "walk": 30
+        },
+        "senses": {
+          "sense.darkvision": 60
+        }
+      }
     },
     {
       "id": "monster-family.bugbear",
       "name": "Bugbear",
       "kind": "monsterFamily",
-      "memberIds": [
-        "monster.bugbear-warrior",
-        "monster.bugbear-stalker"
-      ]
+      "parentFamilyIds": [],
+      "definition": {
+        "sizeId": "size.medium",
+        "movementSpeeds": {
+          "walk": 30
+        },
+        "senses": {
+          "sense.darkvision": 60
+        }
+      }
     }
   ]
 }
