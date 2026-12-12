@@ -13,29 +13,6 @@ public static class NativeTraitDefinitionCatalog
     public static bool IsTrait([NotNullWhen(true)] NativeRuleEntity? entity) =>
         entity?.Category == "trait";
 
-    // The canonical non-Origin reader drops the native entity envelope kind,
-    // not mechanical fields or admission restrictions. Keep all other fields
-    // visible to the existing strict whole-shape decoders.
-    public static bool TryReadFlatMechanicalPayload([NotNullWhen(true)] NativeRuleEntity? entity,
-        out JsonElement payload)
-    {
-        payload = default;
-        if (!IsTrait(entity) || entity.Definition.ValueKind != JsonValueKind.Object ||
-            !entity.Definition.TryGetProperty("id", out var id) ||
-            id.ValueKind != JsonValueKind.String || id.GetString() != entity.Id ||
-            entity.Definition.EnumerateObject().Any(p => p.Name is "trait" or
-                "originFamily" or "originBindings" or "originComposition" or
-                "requiresOperationalComponent"))
-            return false;
-
-        var fields = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
-        foreach (var field in entity.Definition.EnumerateObject())
-            if (field.Name != "kind" && !fields.TryAdd(field.Name, field.Value))
-                return false;
-        payload = JsonSerializer.SerializeToElement(fields);
-        return true;
-    }
-
     public static bool IsLowLightPayload(JsonElement payload, string expectedId = "low-light-vision") =>
         payload.ValueKind == JsonValueKind.Object &&
         payload.EnumerateObject().All(p => p.Name is "id" or "name" or "description" or "rule") &&
