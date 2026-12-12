@@ -276,6 +276,32 @@ public sealed class NativeLocalMagicCastingCompositionTests
                 new("attack-roll", 4, "caster", "attack-roll"), owner);
             Assert.Equal("resolved", modifier.Status);
             Assert.Equal(0, modifier.Addition);
+            // The exact retained C plan is also valid; keeping the complete
+            // casting payload must not make unrelated rolls unresolved.
+            var binding = new NativeMagicPersistentBinding(active.Id, grant.GrantId,
+                identity.SpellId, "native-fixture", 1, "base", persistent);
+            foreach (var property in new[] { "attack-roll", "saving-throw", "ability-check" })
+            {
+                var withBinding = NativeOngoingMagicModifiers.Evaluate(catalog, owner.Retained!, [binding],
+                    new("bound-roll", 4, "caster", property), owner);
+                Assert.Equal("resolved", withBinding.Status);
+                Assert.Equal(0, withBinding.Addition);
+            }
+            foreach (var invalid in new[] {
+                binding with { SourcePage = 2 },
+                binding with { SourceId = "spell.unrelated" },
+                binding with { FormId = "other" },
+                binding with { Plan = persistent with { DefinitionId = "effect.unknown" } },
+                binding with { Plan = persistent with { TargetId = "other" } },
+                binding with { Plan = persistent with { ActualTier = 2 } },
+                binding with { Plan = persistent with { DurationSeconds = 61 } },
+                binding with { Plan = persistent with { Concentration = false } },
+                binding with { Plan = persistent with { Components = [] } },
+                binding with { Plan = persistent with { Components = [
+                    persistent.Components[0] with { PropertyId = "trait.unrelated" }] } }
+            })
+                Assert.Equal("unresolved", NativeOngoingMagicModifiers.Evaluate(catalog, owner.Retained!, [invalid],
+                    new("bound-roll", 4, "caster", "saving-throw"), owner).Status);
             var expired = NativeMagicalPersistence.Plan(owner.Retained!, new("expire", 4,
                 NativeMagicLifecycleEventKind.AdvanceTime, 130, "caster", "policy", EvidenceId: "clock"), owner);
             Assert.Equal("resolved", expired.Status);
