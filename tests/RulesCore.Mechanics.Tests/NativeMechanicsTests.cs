@@ -230,12 +230,10 @@ public sealed class NativeMechanicsTests
         Assert.Equal("resolved", result.Status);
         Assert.Equal(new NativeCompetencyTrainingState(3, false),
             result.Training["competency.alchemy"]);
-        Assert.Empty(result.DuplicateResolutions!);
         var reversed = NativeCompetencyTraining.CombineValidated(
             fixture.Catalog, grants.Reverse().ToArray());
         Assert.Equal(result.Training["competency.alchemy"],
             reversed.Training["competency.alchemy"]);
-        Assert.Equal(result.DuplicateResolutions, reversed.DuplicateResolutions);
 
         var single = NativeCompetencyTraining.CombineValidated(fixture.Catalog,
         [
@@ -280,7 +278,6 @@ public sealed class NativeMechanicsTests
             Assert.Equal("resolved", result.Status);
             Assert.Equal(new NativeCompetencyTrainingState(2, false), result.Training["competency.smithing"]);
             Assert.DoesNotContain("competency.cooking", result.Training.Keys);
-            Assert.Empty(result.DuplicateResolutions!);
             var reverse = NativeCompetencyTraining.CombineValidated(fixture.Catalog, grants.Reverse().ToArray(), policy);
             Assert.Equal(result.Training["competency.smithing"], reverse.Training["competency.smithing"]);
         }

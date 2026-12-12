@@ -19,18 +19,12 @@ public enum NativeCompetencyDuplicateProficiencyPolicy
     ChooseAnotherProficiency = 1
 }
 
-/// <summary>Identifies the original source occurrence and resolved duplicate outcome.</summary>
-public sealed record NativeCompetencyDuplicateResolution(
-    string SourceId, string OccurrenceId, string CompetencyId,
-    string Outcome, string? AlternativeCompetencyId = null);
-
 /// <summary>Native Competency level; legacy proficiency is retained only for transport compatibility.</summary>
 public sealed record NativeCompetencyTrainingState(int Ranks, bool Proficient);
 
 public sealed record NativeCompetencyGrantResult(
     string Status, IReadOnlyDictionary<string, NativeCompetencyTrainingState> Training,
-    IReadOnlyList<NativeIssue> Issues,
-    IReadOnlyList<NativeCompetencyDuplicateResolution>? DuplicateResolutions = null);
+    IReadOnlyList<NativeIssue> Issues);
 
 /// <summary>
 /// A typed, native prerequisite. Requiring a rank never implicitly requires
@@ -124,7 +118,7 @@ public static class NativeCompetencyTraining
 
         if (issues.Count > 0)
             return new("invalid", new Dictionary<string, NativeCompetencyTrainingState>(),
-                issues.ToArray(), []);
+                issues.ToArray());
 
         foreach (var grant in validated)
         {
@@ -146,9 +140,9 @@ public static class NativeCompetencyTraining
         foreach (var id in training.Keys.ToArray())
             training[id] = training[id] with { Ranks = NativeCompetencyRankNames.CapEffectiveLevel(training[id].Ranks) };
         return issues.Count == 0
-            ? new("resolved", training, [], [])
+            ? new("resolved", training, [])
             : new("invalid", new Dictionary<string, NativeCompetencyTrainingState>(),
-                issues.ToArray(), []);
+                issues.ToArray());
     }
 
     public static NativeCompetencyPrerequisiteResult CheckPrerequisite(
