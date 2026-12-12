@@ -790,6 +790,47 @@ public sealed class NativeEquipmentQualificationsTests
     }
 
     [Fact]
+    public void RecompositionPreservesIndirectMasteryAccessThroughIndependentTrainingSources()
+    {
+        // Use only the established baseline class, feature, advancement and
+        // nested equipment grants in this fixture. No direct class trait or
+        // new trait-granting source is introduced.
+        using var f = new Fixture(traitFixture: true);
+        var engine = new NativeEquipmentQualifications(f.Catalog);
+        var classGrant = new NativeEquipmentQualificationSource("class.barbarian", "initial");
+        var directTraining = new NativeEquipmentQualificationSource("feature.sword", "specific");
+        var advancement = new NativeEquipmentQualificationSource("feature.training-advance", "advance");
+
+        NativeEquipmentTrainingProfile Profile(params NativeEquipmentQualificationSource[] sources) =>
+            engine.DescribeTraining(engine.Resolve(f.Request(sources)), "item.demo.plus-one-longsword");
+        var all = Profile(classGrant, directTraining, advancement);
+        Assert.Equal(4, all.Coverage.TrainingLevel);
+        Assert.Equal(3, all.Coverage.Provenance.Count);
+        var advanced = Assert.Single(all.Traits.Traits, t => t.TraitId == "trait.advanced");
+        Assert.Equal("available", advanced.Status);
+        Assert.Equal("trait.shared", Assert.Single(advanced.Routes).RootTraitId);
+        Assert.Equal("available", Assert.Single(all.Traits.Traits, t => t.TraitId == "trait.direct").Status);
+
+        // Either qualification route supplies the same proficiency floor.
+        // Losing one does not duplicate or revoke the applicable mastery.
+        foreach (var retained in new[] { classGrant, directTraining })
+        {
+            var recomposed = Profile(retained, advancement);
+            Assert.Equal(4, recomposed.Coverage.TrainingLevel);
+            Assert.Equal(2, recomposed.Coverage.Provenance.Count);
+            var trait = Assert.Single(recomposed.Traits.Traits, t => t.TraitId == "trait.advanced");
+            Assert.Equal("available", trait.Status);
+            Assert.Equal("trait.shared", Assert.Single(trait.Routes).RootTraitId);
+        }
+
+        var noAdvancement = Profile(classGrant, directTraining);
+        Assert.Equal(1, noAdvancement.Coverage.TrainingLevel);
+        Assert.Equal("locked", Assert.Single(noAdvancement.Traits.Traits, t => t.TraitId == "trait.shared").Status);
+        Assert.Equal("locked", Assert.Single(noAdvancement.Traits.Traits, t => t.TraitId == "trait.advanced").Status);
+        Assert.Equal("available", Assert.Single(noAdvancement.Traits.Traits, t => t.TraitId == "trait.direct").Status);
+    }
+
+    [Fact]
     public void RetainedCraftingPropertiesContributeCanonicalTraitsAndTheirDescendants()
     {
         using var f = new Fixture(traitFixture: true);
