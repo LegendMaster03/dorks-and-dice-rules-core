@@ -256,12 +256,12 @@ public sealed class NativeCraftingIntegratedAcceptanceTests : IDisposable
             if (material.Status != NativeCraftingPlanStatus.Resolved) return Stop(material.Status, material.Issue!);
             var inherited = NativeCraftingRecipeMaterials.SelectProperty(material, "raw-use", "hardness", "inherent");
             Assert.NotNull(inherited);
-            var check = new NativeCraftingRecipeCheckDefinition("check", "check", "crafter", new("fixture"));
-            var context = Json(new { dc = 20 });
-            var evidence = NativeCraftingRecipeChecks.Claim(scope, check, "check", "character", context);
+            var binding = NativeCraftingCheckEvidence.Binding(scope, "crafter", "character", null, Json(new { dc = 20 }));
+            Assert.NotNull(binding);
+            var evidence = NativeCraftingCheckEvidence.Claim(scope, "check", "check", binding!);
             if (evidence is null)
                 return new(NativeCraftingPlanStatus.NeedsInput, "check", [], [],
-                    [NativeCraftingRecipeChecks.Request(scope, check, "check", "character", context)!]);
+                    [NativeCraftingCheckEvidence.Request("check", "check", binding!)]);
             var outcome = NativeCraftingOutcomes.Resolve(evidence.Value.GetInt32(), 20, NativeCraftingOutcomes.ProvisionalManufacturing)!;
             var product = new NativeCraftingProduct("blank", Blank, 1, NativeCraftingProductKind.Intermediate, [inherited], []);
             var result = NativeCraftingQuirks.Resolve(scope, product, outcome, QuirkPolicy("manufacturing"), [rule],

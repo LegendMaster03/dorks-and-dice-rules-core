@@ -272,13 +272,13 @@ public sealed class NativeCraftingRecipeExecutionTests : IDisposable
             var resolved = policy.ResolveCheck(selected);
             if (resolved is null) return Stop(NativeCraftingPlanStatus.Unresolved, "unsupported-check");
             var expectedContext = Json(new { check = selected.Id, dc = resolved.Values["dc"].GetInt32() });
-            var evidence = NativeCraftingRecipeChecks.Claim(scope, selected, "finish-1",
-                "assistant", expectedContext);
+            var binding = NativeCraftingCheckEvidence.Binding(scope, selected.ParticipantRole, "assistant", selected.ContributionKey, expectedContext);
+            var evidence = binding is null ? null : NativeCraftingCheckEvidence.Claim(scope, selected.InputKey, "finish-1", binding);
             if (evidence is null)
             {
                 if (scope.InputOccurrences(selected.InputKey).Count != 0)
                     return Stop(NativeCraftingPlanStatus.Unresolved, "wrong-check-evidence");
-                var request = NativeCraftingRecipeChecks.Request(scope, selected, "finish-1", "assistant", expectedContext);
+                var request = binding is null ? null : NativeCraftingCheckEvidence.Request(selected.InputKey, "finish-1", binding);
                 return request is null ? Stop(NativeCraftingPlanStatus.Unresolved, "check-performer") :
                     new(NativeCraftingPlanStatus.NeedsInput, "check-required", [], [], [request]);
             }
