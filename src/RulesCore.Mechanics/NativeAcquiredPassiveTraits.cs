@@ -16,8 +16,7 @@ public sealed record NativeAcquiredPassiveTrait(string GrantId, string TraitId,
     NativeAcquiredMovementTerm? Movement = null,
     NativeAcquiredLightTerm? Light = null,
     NativeAcquiredResistanceTerm? Resistance = null,
-    NativeAcquiredDarkvisionTerm? Darkvision = null,
-    NativeAcquiredTypedDefenseTerm? TypedDefense = null);
+    NativeAcquiredDarkvisionTerm? Darkvision = null);
 
 public sealed record NativeAcquiredMovementTerm(string Mode, int BaseSpeedFeet);
 public sealed record NativeAcquiredLightTerm(string RuleId, string ActualLightLevel, string PerceivedLightLevel);
@@ -33,16 +32,16 @@ internal static class NativeAcquiredPassiveTraits
             Encoding.UTF8.GetBytes(JsonSerializer.Serialize(identity))));
 
     internal static bool Supports(NativeCatalogSnapshot catalog, string traitId, string recipient) =>
-        TryDecode(catalog, traitId, out _, out _, out _, out _, out var darkvision, out var defense) &&
-        (recipient == "character" || darkvision is null && defense?.RequiredCharacterLevel is null);
+        TryDecode(catalog, traitId, out _, out _, out _, out _, out var darkvision) &&
+        (darkvision is null || recipient == "character");
 
     internal static bool TryDecode(NativeCatalogSnapshot catalog, string traitId,
         out JsonElement effect, out NativeAcquiredMovementTerm? movement,
         out NativeAcquiredLightTerm? light, out NativeAcquiredResistanceTerm? resistance,
-        out NativeAcquiredDarkvisionTerm? darkvision, out NativeAcquiredTypedDefenseTerm? typedDefense)
+        out NativeAcquiredDarkvisionTerm? darkvision)
     {
         effect = default;
-        movement = null; light = null; resistance = null; darkvision = null; typedDefense = null;
+        movement = null; light = null; resistance = null; darkvision = null;
         if (!catalog.TryGetById(traitId, out var definition) ||
             !NativeTraitDefinitionCatalog.TryReadFlatMechanicalPayload(definition, out effect) ||
             effect.EnumerateObject().Select(p => p.Name).Distinct(StringComparer.Ordinal).Count() !=
@@ -57,8 +56,6 @@ internal static class NativeAcquiredPassiveTraits
         else if (traitId == NativePassiveDarkvisionTrait.TraitId &&
             NativePassiveDarkvisionTrait.TryRead(effect, out var term))
             darkvision = term;
-        else if (NativePassiveTypedDefenseTrait.TryRead(traitId, effect, out var typed))
-            typedDefense = typed;
         else return false;
         return true;
     }
@@ -81,8 +78,8 @@ internal static class NativeAcquiredPassiveTraits
                 grant.ResourceProviderOccurrenceId is not null ||
                 grant.Provenance is not { Count: > 0 and <= 100 } ||
                 !TryDecode(catalog, grant.EffectId, out var effect, out var movement,
-                    out var light, out var resistance, out var darkvision, out var typedDefense) ||
-                (recipient != "character" && (darkvision is not null || typedDefense?.RequiredCharacterLevel is not null)))
+                    out var light, out var resistance, out var darkvision) ||
+                (darkvision is not null && recipient != "character"))
                 return false;
             foreach (var source in grant.Provenance)
             {
@@ -93,7 +90,7 @@ internal static class NativeAcquiredPassiveTraits
                     !canonical.Grants.Contains(source) || result.Count >= 100)
                     return false;
                 result.Add(new(AcquisitionKey(source.Identity), source.EffectId, occurrenceId,
-                    source.Identity, effect.Clone(), movement, light, resistance, darkvision, typedDefense));
+                    source.Identity, effect.Clone(), movement, light, resistance, darkvision));
             }
         }
         resolved = result.AsReadOnly();
@@ -114,7 +111,7 @@ internal static class NativeAcquiredPassiveTraits
         possessed = [];
         if (!TryReadPersonal(catalog, characterId, characterRevision, projection, out var grants))
             return false;
-        possessed = grants.Where(g => g.Resistance is not null || g.TypedDefense is not null).ToArray();
+        possessed = grants.Where(g => g.Resistance is not null).ToArray();
         return true;
     }
 
@@ -137,11 +134,10 @@ internal static class NativeAcquiredPassiveTraits
         foreach (var grant in grants)
         {
             if (!TryDecode(catalog, grant.TraitId, out var effect, out var movement,
-                    out var light, out var resistance, out var darkvision, out var typedDefense) ||
+                    out var light, out var resistance, out var darkvision) ||
                 grant.CompleteEffect.ValueKind != JsonValueKind.Object ||
                 !JsonElement.DeepEquals(effect, grant.CompleteEffect) ||
-                grant.Movement != movement || grant.Light != light || grant.Darkvision != darkvision ||
-                grant.TypedDefense != typedDefense)
+                grant.Movement != movement || grant.Light != light || grant.Darkvision != darkvision)
                 return false;
             if (resistance is null)
             {

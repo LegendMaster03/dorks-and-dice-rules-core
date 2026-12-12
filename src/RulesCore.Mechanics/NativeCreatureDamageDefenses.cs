@@ -163,24 +163,10 @@ internal static class NativeCreatureDamageDefenses
             !NativeAcquiredPassiveTraits.ValidPersonalReadRevisions(evidence.CharacterId,
                 evidence.CharacterRevision, evidence.ReadRevisions))
             return Fail("Exact current personal damage, applicable grants and read dependencies required.");
-        var defenses = new List<NativeCreatureDamageDefense>();
-        foreach (var grant in possessed.Where(g => applicable.Contains(g.GrantId, StringComparer.Ordinal))
-            .GroupBy(g => g.TraitId, StringComparer.Ordinal).Select(g => g.First()))
-        {
-            if (grant.TypedDefense is { } typed)
-            {
-                if (typed.RequiredCharacterLevel is int required)
-                {
-                    if (evidence.Projection.Values.GetValueOrDefault("advancement.total-level") is not
-                        { Status: "resolved", Value: int level } || level <= 0)
-                        return Fail("Verified current character level required for gated defense.");
-                    if (level < required) continue;
-                }
-                defenses.Add(typed.Defense);
-            }
-            else if (grant.Resistance is { } resistance)
-                defenses.Add(new(grant.TraitId, resistance.DamageTypeId, "resistance", resistance.Percent));
-        }
+        var defenses = possessed.Where(g => applicable.Contains(g.GrantId, StringComparer.Ordinal))
+            .GroupBy(g => g.TraitId, StringComparer.Ordinal)
+            .Select(g => new NativeCreatureDamageDefense(g.Key, g.First().Resistance!.DamageTypeId,
+                "resistance", g.First().Resistance!.Percent)).ToList();
         // For opted-in configured Origin receiving the ordinary groups
         // exclude these terms, just as they exclude acquired passive terms.
         if (evidence.ConfiguredResistance is { } configured)
