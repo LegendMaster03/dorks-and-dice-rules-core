@@ -357,15 +357,14 @@ internal static class NativeRecipientFeatureGrants
             else if (kind == "trait")
             {
                 // Independent personal entitlements and eligible companion
-                // entitlements share canonical typed definition readers.
+                // entitlements share the canonical passive definition reader.
                 // Personal relationship-dependent receiving is not yet wired.
                 if (recipient is not ("character" or "companion") ||
                     recipient == "character" && (eligibility is not null || persistence != "entitlement") ||
                     amount is not null || executor is not null ||
                     provider is not null || repeatable.GetBoolean() ||
                     persistence is not ("entitlement" or "relationship-dependent") ||
-                    !(NativeAcquiredPassiveTraits.Supports(catalog, effectId, recipient) ||
-                        recipient == "companion" && NativeCreatureBreathExecution.Decode(catalog, effectId) is not null))
+                    !NativeAcquiredPassiveTraits.Supports(catalog, effectId, recipient))
                     return null;
             }
             else if (kind == "capability")

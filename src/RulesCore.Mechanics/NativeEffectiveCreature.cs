@@ -245,11 +245,7 @@ public sealed record NativeEffectiveCreatureProjection(string RulesetId, string 
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     IReadOnlyList<NativeCreaturePassiveDefenseContribution>? PassiveDefenseTraits = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    IReadOnlyList<NativeCreaturePassiveTypedDefenseContribution>? PassiveTypedDefenseTraits = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    IReadOnlyList<NativeCreatureActivatedTrait>? ActivatedTraits = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    IReadOnlyList<NativeCreatureActivatedTraitGrant>? ActivatedTraitGrants = null);
+    IReadOnlyList<NativeCreaturePassiveTypedDefenseContribution>? PassiveTypedDefenseTraits = null);
 
 internal static class NativeEffectiveCreature
 {
@@ -394,8 +390,7 @@ internal static class NativeEffectiveCreature
         // traits come only from the existing verified recipient binder.
         // Compose before existing advancement gates.
         if (!NativeCreaturePassiveTraits.TryCompose(catalog, request.DefinitionId,
-                request.OccurrenceId, innate, recipientTraits?.Where(g =>
-                    NativeCreatureBreathExecution.Decode(catalog, g.EffectId) is null).ToArray(), out var withTraits, out passiveMovement, out passiveLight, out passiveDefense, out passiveTypedDefense))
+                request.OccurrenceId, innate, recipientTraits, out var withTraits, out passiveMovement, out passiveLight, out passiveDefense, out passiveTypedDefense))
         {
             Issue("creature-passive-trait-unresolved", request.DefinitionId,
                 "Unknown, conflicting or unsupported inherent passive trait declaration.");
@@ -838,17 +833,9 @@ internal static class NativeEffectiveCreature
             Issue("creature-regeneration-unresolved", request.DefinitionId, "Malformed or conflicting native regeneration.");
             return Result("invalid");
         }
-        var withActivated = NativeCreatureActivatedTraits.Compose(catalog, record.Definition,
-            withRegeneration, capabilityRules ?? [], recipientTraits?.Where(g =>
-                NativeCreatureBreathExecution.Decode(catalog, g.EffectId) is not null).ToArray() ?? []);
-        if (withActivated is null)
+        return withRegeneration with
         {
-            Issue("creature-activated-trait-unresolved", request.DefinitionId, "Malformed or conflicting native activated trait gates.");
-            return Result("invalid");
-        }
-        return withActivated with
-        {
-            CapabilityFacts = NativeCreatureCapabilities.Facts(innate, withActivated, complete)
+            CapabilityFacts = NativeCreatureCapabilities.Facts(innate, withRegeneration, complete)
         };
     }
 }

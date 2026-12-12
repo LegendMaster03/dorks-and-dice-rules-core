@@ -295,7 +295,7 @@ public static class NativeMagicEffectResolution
                     {
                         if (component.Kind != NativeMagicOutcomeKind.Damage)
                             return Fail("partial-effect-unsupported");
-                        sum = NativeSaveDamageReceiving.Half(sum);
+                        sum /= 2;
                     }
                     amount = (int)sum;
                 }

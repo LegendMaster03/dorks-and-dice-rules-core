@@ -67,16 +67,6 @@ public static class NativeResourceResolution
         return new("resolved", resource.Id, current - amount, resource.Maximum);
     }
 
-    // Source-specific owner supplies the actual authored d6 threshold and
-    // actual original start-of-turn roll; no new resource or rest is created.
-    internal static NativeResourceChange RecoverOnD6(NativeResource resource, int minimum, int roll)
-    {
-        if (resource is not { Maximum: 1, Current: 0, Recovery: "short-or-long-rest", SpellLevel: null } ||
-            minimum is < 1 or > 6 || roll is < 1 or > 6)
-            return new("invalid-input", resource.Id, null, null, "Exact expended recharge pool and d6 required.");
-        return new("resolved", resource.Id, roll >= minimum ? 1 : 0, 1);
-    }
-
     public static NativeResourceChange Recover(NativeResource resource, int current, NativeRecoveryEvent rest)
     {
         if (resource.Maximum < 0 || current < 0 || current > resource.Maximum ||

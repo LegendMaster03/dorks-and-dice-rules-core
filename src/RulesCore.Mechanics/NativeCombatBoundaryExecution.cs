@@ -11,15 +11,13 @@ public sealed record NativeCombatBoundaryExecutionRequest(string RulesetId, stri
     long ExpectedEventRevision, string EffectOwnerId, long ExpectedEffectRevision, long ExpectedMagicRevision,
     NativeTurnBoundaryCommand Boundary, NativeMagicLifecycleEvent? EndHeldPayload = null,
     NativeGrappleBoundaryRequest? Grapples = null,
-    NativeCreatureRegenerationRequest? Regeneration = null,
-    NativeCreatureBreathRechargeRequest? BreathRecharge = null);
+    NativeCreatureRegenerationRequest? Regeneration = null);
 
 public sealed record NativeCombatBoundaryExecutionPlan(string Status, NativeCombatExecutionEnvelope? Envelope = null,
     NativeTurnBoundaryPlan? Boundary = null, NativeMagicLifecycleSnapshot? Magic = null, string? Reason = null,
     NativeGrapplePinExpiryPlan? Pins = null,
     NativeHealthState? RegeneratedHealth = null,
-    IReadOnlyList<NativeCreatureRegenerationOutcome>? RegenerationOutcomes = null,
-    IReadOnlyList<NativeCreatureBreathRechargeOutcome>? BreathRechargeOutcomes = null);
+    IReadOnlyList<NativeCreatureRegenerationOutcome>? RegenerationOutcomes = null);
 
 public interface INativeCombatBoundaryExecutionAuthority : INativeCombatTurnBoundaryAuthority,
     INativeMagicalLifecycleAuthority
@@ -125,10 +123,6 @@ public static class NativeCombatBoundaryExecution
         if (regeneration.Status != "resolved")
             return Fail(regeneration.Status, regeneration.Reason ?? "Regeneration receiving rejected.");
         receipts.AddRange(regeneration.ReceiptIds ?? []);
-        var recharge = NativeCreatureBreathRechargeReceiving.Receive(catalog, current, r, authority);
-        if (recharge.Status != "resolved")
-            return Fail(recharge.Status, recharge.Reason ?? "Creature recharge rejected.");
-        receipts.AddRange(recharge.ReceiptIds ?? []);
         if (receipts.Any(id => !Id(id)) || receipts.Distinct(StringComparer.Ordinal).Count() != receipts.Count ||
             magic.Receipts.Any(x => receipts.Contains(x.EventId, StringComparer.Ordinal)) ||
             receipts.Contains(boundary.OccurrenceId, StringComparer.Ordinal))
@@ -156,22 +150,13 @@ public static class NativeCombatBoundaryExecution
             else if (prior.ExpectedRevision != read.ExpectedRevision || read.CandidateRevision != read.ExpectedRevision)
                 return Fail("stale-revision", "Regeneration dependency conflicts with the boundary read set.");
         }
-        foreach (var read in recharge.Revisions ?? [])
-        {
-            var prior = revisions.SingleOrDefault(x => x.Domain == read.Domain && x.OwnerId == read.OwnerId);
-            if (prior is null) revisions = revisions.Append(read).ToArray();
-            else if (prior.ExpectedRevision != read.ExpectedRevision ||
-                read.CandidateRevision != read.ExpectedRevision)
-                return Fail("stale-revision", "Recharge dependency conflicts with the boundary read set.");
-        }
         // The logical turn is the existing activity reference; the actual
         // boundary operation and its due-effect receipt are new claims.
         var envelope = new NativeCombatExecutionEnvelope(catalog.RulesetId, catalog.Fingerprint,
             command.EncounterId, actor.ActorId, actor.ActorId, command.SourceId, boundary.OccurrenceId,
             command.EventId, staged.EffectReceiptId!, Array.AsReadOnly(receipts.ToArray()), Array.AsReadOnly(revisions));
         var candidate = new NativeCombatBoundaryExecutionPlan("ready-for-owner-commit", envelope, staged, nextMagic,
-            Pins: pins, RegeneratedHealth: regeneration.Health, RegenerationOutcomes: regeneration.Outcomes,
-            BreathRechargeOutcomes: recharge.Outcomes);
+            Pins: pins, RegeneratedHealth: regeneration.Health, RegenerationOutcomes: regeneration.Outcomes);
         return authority.CanReceiveAtomically(catalog, current, scheduleRevision, effectRevision, r, candidate) ? candidate :
             Fail("owner-transaction-unavailable", "Boundary, effects, held magic and scheduler receiving must be atomic.");
     }
