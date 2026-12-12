@@ -113,8 +113,8 @@ class OriginCharacteristicFacetTests(unittest.TestCase):
             [entry["sourceId"] for entry in red["sources"]],
         )
         refs = {r["authoredReference"] for r in red["symbolicBindings"]}
-        self.assertIn("selected-dragonborn-leaf", refs)
-        self.assertIn("selected-dragonborn-family-or-leaf", refs)
+        self.assertIn("damageType", refs)
+        self.assertIn("area", refs)
         for ref in red["symbolicBindings"]:
             self.assertEqual("unbound", ref["resolution"])
         fields = {

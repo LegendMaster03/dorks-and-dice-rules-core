@@ -115,7 +115,7 @@ class DragonbornReconciliationTests(unittest.TestCase):
         self.assertTrue(flight["canHover"])
         self.assertFalse(flight["grantsPermanentFlight"])
         self.assertEqual("dragon", base["creatureType"])
-        self.assertEqual("selected-dragonborn-family-or-leaf",
+        self.assertEqual("area",
                          next(x for x in base["traits"]
                               if x["id"] == "breath-weapon")["areaFrom"])
         folder = DRAGONBORN / "ancestry/dragonborn/gem"
