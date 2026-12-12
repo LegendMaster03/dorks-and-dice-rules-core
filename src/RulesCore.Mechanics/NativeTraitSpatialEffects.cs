@@ -9,17 +9,15 @@ internal static class NativeTraitSpatialEffects
 {
     internal static int? Feet(NativeCatalogSnapshot? catalog, string id, string kind)
     {
-        var expected = (id, kind) switch
-        {
-            ("trait.equipment.long-tether", "reach-extension") => 5,
-            ("trait.equipment.push" or "trait.equipment.battery-strike", "push") => 5,
-            ("trait.equipment.pull", "pull") => 5,
-            ("trait.equipment.shockwave", "push") => 10,
-            ("trait.equipment.shield-slam", "push-and-prone") => 5,
-            ("trait.equipment.redirect-strike", "reposition") => 5,
-            _ => 0
-        };
-        if (expected == 0 || catalog is null || !catalog.TryGetById(id, out var definition) ||
+        // Keep the existing receiver admission boundary, but the authored
+        // component supplies the distance, not a second rule table.
+        var supported = (id, kind) is
+            ("trait.equipment.long-tether", "reach-extension") or
+            ("trait.equipment.push" or "trait.equipment.battery-strike" or "trait.equipment.shockwave", "push") or
+            ("trait.equipment.pull", "pull") or
+            ("trait.equipment.shield-slam", "push-and-prone") or
+            ("trait.equipment.redirect-strike", "reposition");
+        if (!supported || catalog is null || !catalog.TryGetById(id, out var definition) ||
             !NativeTraitDefinitionCatalog.IsTrait(definition) ||
             definition.Definition.EnumerateObject().Count(p => p.Name == "spatialEffect") != 1 ||
             !definition.Definition.TryGetProperty("spatialEffect", out var effect) ||
@@ -27,7 +25,7 @@ internal static class NativeTraitSpatialEffects
             effect.EnumerateObject().Select(p => p.Name).Distinct(StringComparer.Ordinal).Count() != 2 ||
             !effect.TryGetProperty("kind", out var k) || k.ValueKind != JsonValueKind.String ||
             k.GetString() != kind || !effect.TryGetProperty("feet", out var value) ||
-            value.ValueKind != JsonValueKind.Number || !value.TryGetInt32(out var feet) || feet != expected)
+            value.ValueKind != JsonValueKind.Number || !value.TryGetInt32(out var feet) || feet <= 0)
             return null;
         return feet;
     }

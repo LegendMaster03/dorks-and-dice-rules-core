@@ -168,7 +168,9 @@ public sealed partial class NativeEquipmentQualifications
             return Fail("reevaluation-required", "Response source or applicable magnitude changed.");
         if (candidate.Effect == NativeEquipmentDefenseEffect.ReactionArmorClass)
         {
-            if (request.DieFace is not null || candidate.DieSides is not null || amount is not (2 or 4))
+            // The exact candidate was restaged from the current authored
+            // Parry or Quick Parry component above; do not repeat its amount.
+            if (request.DieFace is not null || candidate.DieSides is not null || amount <= 0)
                 return Fail("invalid-input", "Parry uses its authored flat AC, no die.");
         }
         else if (candidate.Effect == NativeEquipmentDefenseEffect.ReactionFlatReduction)

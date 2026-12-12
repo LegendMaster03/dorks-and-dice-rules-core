@@ -43,7 +43,7 @@
       "value": 0.5,
       "stacking": "once-same-trait"
     },
-    "description": "Replace one attack. Ordinary damage; damaging hit halves target Speed until wielder's next turn start. No multiplicative stacking with itself.",
+    "description": "Replace one attack. Ordinary damage; damaging hit multiplies target Speed by {speedEffect.value} until wielder's next turn start. No multiplicative stacking with itself.",
     "status": "approved-design; execution-pending"
   },
   {
@@ -80,7 +80,7 @@
       "kind": "push",
       "feet": 5
     },
-    "description": "After damaging hit, reuse ordinary displacement contest and size restrictions to move target up to 5 ft away.",
+    "description": "After damaging hit, reuse ordinary displacement contest and size restrictions to move target up to {spatialEffect.feet} ft away.",
     "status": "approved-design; execution-pending"
   },
   {
@@ -101,7 +101,7 @@
       "kind": "push",
       "feet": 10
     },
-    "description": "Action. Physical weapon sweep/displacement, not magical area damage; up to three distinct reachable creatures, ordinary displacement contest per verified contact, up to 10 ft away on success, no weapon damage.",
+    "description": "Action. Physical weapon sweep/displacement, not magical area damage; up to {techniquePattern.maximumSteps} distinct reachable creatures, ordinary displacement contest per verified contact, up to {spatialEffect.feet} ft away on success, no weapon damage.",
     "status": "approved-design; execution-pending"
   },
   {
@@ -126,7 +126,7 @@
       "stepKind": "attack",
       "verifiedOrdinaryOpportunities": 0
     },
-    "description": "Action. One melee attack per distinct target, up to three targets within reach.",
+    "description": "Action. One melee attack per distinct target, up to {techniquePattern.maximumSteps} targets within reach.",
     "status": "approved-design; execution-pending"
   },
   {
@@ -147,7 +147,7 @@
       "value": 10,
       "stacking": "strongest-same-trait"
     },
-    "description": "Damaging hit reduces target Speed by 10 ft, floor zero, until wielder's next turn starts; strongest applicable Slow rather than additive occurrences.",
+    "description": "Damaging hit reduces target Speed by {speedEffect.value} ft, floor zero, until wielder's next turn starts; strongest applicable Slow rather than additive occurrences.",
     "status": "approved-design; execution-pending"
   },
   {
@@ -159,7 +159,7 @@
       "kind": "reach-extension",
       "feet": 5
     },
-    "description": "Extend one selected eligible melee attack or weapon-mediated maneuver's reach by 5 ft, declared before resolving eligibility. The maneuver must be independently authorized and performed using this weapon. For a multi-constituent technique extend only one selected attack or contact, not the whole technique. No extension to unarmed maneuvers, established holds, persistent threatening reach, or movement Reaction triggers.",
+    "description": "Extend one selected eligible melee attack or weapon-mediated maneuver's reach by {spatialEffect.feet} ft, declared before resolving eligibility. The maneuver must be independently authorized and performed using this weapon. For a multi-constituent technique extend only one selected attack or contact, not the whole technique. No extension to unarmed maneuvers, established holds, persistent threatening reach, or movement Reaction triggers.",
     "status": "approved-design; execution-pending"
   },
   {
@@ -184,7 +184,7 @@
       "stepKind": "trip-contest",
       "verifiedOrdinaryOpportunities": 0
     },
-    "description": "Action. Up to three eligible distinct targets within weapon reach; ordinary Trip contact and opposed check for each, no inherent damage.",
+    "description": "Action. Up to {techniquePattern.maximumSteps} eligible distinct targets within weapon reach; ordinary Trip contact and opposed check for each, no inherent damage.",
     "status": "approved-design; execution-pending"
   },
   {
@@ -196,7 +196,7 @@
       "kind": "flat-reduction-bypass",
       "maximum": 3
     },
-    "description": "Optional hit rider, ignore up to 3 points of applicable flat DR on the triggering attack. Declare after hit but before mitigation; damage immunity and percent modifiers remain. Requires a valid hit and damage profile, not prior final HP loss.",
+    "description": "Optional hit rider, ignore up to {attackEffect.maximum} points of applicable flat DR on the triggering attack. Declare after hit but before mitigation; damage immunity and percent modifiers remain. Requires a valid hit and damage profile, not prior final HP loss.",
     "status": "approved-design; execution-pending"
   },
   {
@@ -264,7 +264,7 @@
       "kind": "critical-threshold",
       "minimumFace": 19
     },
-    "description": "Once per own-turn refresh interval, declare one eligible attack at critical range 19–20 before rolling. Does not reduce a better existing threshold or cumulatively stack duplicate grants. Other critical-range feature composition remains with shared critical system.",
+    "description": "Once per own-turn refresh interval, declare one eligible attack at critical range {attackEffect.minimumFace}–20 before rolling. Does not reduce a better existing threshold or cumulatively stack duplicate grants. Other critical-range feature composition remains with shared critical system.",
     "status": "approved-design; execution-pending"
   },
   {
@@ -281,7 +281,7 @@
       "stepKind": "attack",
       "verifiedOrdinaryOpportunities": 0
     },
-    "description": "Action. Up to three projectile attacks against distinct targets within normal range, spend actual ammunition for each.",
+    "description": "Action. Up to {techniquePattern.maximumSteps} projectile attacks against distinct targets within normal range, spend actual ammunition for each.",
     "status": "approved-design; execution-pending"
   },
   {
@@ -298,7 +298,7 @@
       "stepKind": "attack",
       "verifiedOrdinaryOpportunities": 0
     },
-    "description": "Replace one attack. Up to two aligned targets within normal range, separate attack rolls; second omits positive ability damage modifier and retains penalties. Must verify actual unobstructed delivery geometry and capability; no implicit penetration of barriers. Proposed fictional special technique uses one projectile with two target receipts.",
+    "description": "Replace one attack. Up to {techniquePattern.maximumSteps} aligned targets within normal range, separate attack rolls; second omits positive ability damage modifier and retains penalties. Must verify actual unobstructed delivery geometry and capability; no implicit penetration of barriers. Proposed fictional special technique uses one projectile with two target receipts.",
     "status": "approved-design; execution-pending"
   },
   {
@@ -324,7 +324,7 @@
       "kind": "reaction-armor-class",
       "amount": 4
     },
-    "description": "Improves existing Parry +2 to +4 against one eligible attack, same Reaction and timing.",
+    "description": "Improves existing Parry to +{defenseEffect.amount} against one eligible attack, same Reaction and timing.",
     "status": "approved-design; execution-pending"
   },
   {
@@ -387,7 +387,7 @@
       "stepKind": "attack",
       "verifiedOrdinaryOpportunities": 0
     },
-    "description": "Replace one attack and spend Bonus Action. Three attacks using eligible currently Light-handling weapon. Second/third omit positive ability damage modifier; retain penalties.",
+    "description": "Replace one attack and spend Bonus Action. Make {techniquePattern.maximumSteps} attacks using eligible currently Light-handling weapon. Second/third omit positive ability damage modifier; retain penalties.",
     "status": "approved-design; execution-pending"
   },
   {
@@ -413,7 +413,7 @@
       "basis": "base-die-size",
       "escalation": "none"
     },
-    "description": "On a qualifying critical hit, add one rolled die of the base weapon die size (e.g. d6 for 2d6), once per attack, as supplemental damage. Do not include in maximized/escalated base dice. Complete supplemental critical settlement depends on shared damage procedure. No triple-critical damage inferred.",
+    "description": "On a qualifying critical hit, roll supplemental damage once per attack using {attackEffect.count} as the die count and the base weapon die size (e.g. d6 for 2d6). Do not include in maximized/escalated base dice. Complete supplemental critical settlement depends on shared damage procedure. No triple-critical damage inferred.",
     "status": "approved-design; execution-pending"
   },
   {
@@ -425,7 +425,7 @@
       "kind": "dodge-armor-class",
       "amount": 1
     },
-    "description": "While using eligible relatively Light weapon and no shield, +1 dodge AC during Partial Defense. Existing posture restrictions and suppression apply.",
+    "description": "While using eligible relatively Light weapon and no shield, +{defenseEffect.amount} dodge AC during Partial Defense. Existing posture restrictions and suppression apply.",
     "status": "approved-design; execution-pending"
   },
   {
@@ -462,7 +462,7 @@
       "kind": "pull",
       "feet": 5
     },
-    "description": "Qualifying flexible weapon damaging hit, reuse displacement contest and size restrictions, pull target up to 5 ft toward wielder.",
+    "description": "Qualifying flexible weapon damaging hit, reuse displacement contest and size restrictions, pull target up to {spatialEffect.feet} ft toward wielder.",
     "status": "approved-design; execution-pending"
   },
   {
@@ -499,7 +499,7 @@
       "kind": "brace-armor-class",
       "amount": 2
     },
-    "description": "While in existing Brace posture with eligible weapon, +2 applicable AC against melee attacks.",
+    "description": "While in existing Brace posture with eligible weapon, +{defenseEffect.amount} applicable AC against melee attacks.",
     "status": "approved-design; execution-pending"
   },
   {
@@ -531,7 +531,7 @@
       "kind": "push",
       "feet": 5
     },
-    "description": "Replace one attack and spend Bonus Action. Two attacks against same eligible target; if both hit, second also permits ordinary Push contest for up to 5 ft away.",
+    "description": "Replace one attack and spend Bonus Action. Make {techniquePattern.maximumSteps} attacks against same eligible target; if both hit, second also permits ordinary Push contest for up to {spatialEffect.feet} ft away.",
     "status": "approved-design; execution-pending"
   },
   {
@@ -551,7 +551,7 @@
       "kind": "reposition",
       "feet": 5
     },
-    "description": "When own Block reduces eligible melee weapon damage to zero, use ordinary Reposition contest to move the attacker up to 5 ft if within applicable reach; no additional damage or paid attack.",
+    "description": "When own Block reduces eligible melee weapon damage to zero, use ordinary Reposition contest to move the attacker up to {spatialEffect.feet} ft if within applicable reach; no additional damage or paid attack.",
     "status": "approved-design; execution-pending"
   },
   {
@@ -580,7 +580,7 @@
       "kind": "push-and-prone",
       "feet": 5
     },
-    "description": "Replace one attack. Eligible shield attack; damaging hit permits ordinary displacement contest, up to 5 ft away and Prone on success. Depends on approved shield attack profile.",
+    "description": "Replace one attack. Eligible shield attack; damaging hit permits ordinary displacement contest, up to {spatialEffect.feet} ft away and Prone on success. Depends on approved shield attack profile.",
     "status": "approved-design; execution-pending"
   },
   {
@@ -592,7 +592,7 @@
       "kind": "block-die-replacement",
       "sides": 10
     },
-    "description": "Improve ordinary Block from 1d6 to 1d10, plus shield AC bonus; same Reaction.",
+    "description": "Improve ordinary Block from 1d6 to 1d{defenseEffect.sides}, plus shield AC bonus; same Reaction.",
     "status": "approved-design; execution-pending"
   },
   {
@@ -604,7 +604,7 @@
       "kind": "shield-armor-class",
       "amount": 1
     },
-    "description": "While adjacent to similarly equipped, willing ally with this trait, +1 shield AC against applicable attacks; no stacking per adjacent ally.",
+    "description": "While adjacent to similarly equipped, willing ally with this trait, +{defenseEffect.amount} shield AC against applicable attacks; no stacking per adjacent ally.",
     "status": "approved-design; execution-pending"
   },
   {
@@ -696,7 +696,7 @@
       "kind": "reaction-armor-class",
       "amount": 2
     },
-    "description": "Spend Reaction when targeted by melee weapon attack; +2 applicable AC against that attack, before outcome finalized. No extra Reaction allowance.",
+    "description": "Spend Reaction when targeted by melee weapon attack; +{defenseEffect.amount} applicable AC against that attack, before outcome finalized. No extra Reaction allowance.",
     "status": "approved-design; execution-pending"
   },
   {
@@ -729,7 +729,7 @@
       "stepKind": "attack",
       "verifiedOrdinaryOpportunities": 2
     },
-    "description": "Once per own-turn refresh, commit two verified ordinary attack opportunities from the same Attack Action to resolve one eligible projectile attack. On hit, roll one extra set of selected base weapon dice as supplemental damage, not multiplied, maximized or escalated on critical hits. Apply ability modifier once. No additional attack, no alternate attack payment, and no recursion.",
+    "description": "Once per own-turn refresh, commit {techniquePattern.verifiedOrdinaryOpportunities} verified ordinary attack opportunities from the same Attack Action to resolve one eligible projectile attack. On hit, roll one extra set of selected base weapon dice as supplemental damage, not multiplied, maximized or escalated on critical hits. Apply ability modifier once. No additional attack, no alternate attack payment, and no recursion.",
     "status": "selected-for-playtest; shared-settlement-pending; balance-review-pending"
   },
   {
@@ -746,7 +746,7 @@
       "stepKind": "attack",
       "verifiedOrdinaryOpportunities": 1
     },
-    "description": "Once per own-turn refresh, replace one verified ordinary projectile attack within normal range. On a verified hit or ordinary miss, an aware target has Disadvantage on its next attack until it voluntarily vacates its verified occupied footprint or the wielder's next turn starts. Nonstacking, no damage on miss, no new condition or Reaction.",
+    "description": "Once per own-turn refresh, replace {techniquePattern.verifiedOrdinaryOpportunities} verified ordinary projectile attack within normal range. On a verified hit or ordinary miss, an aware target has Disadvantage on its next attack until it voluntarily vacates its verified occupied footprint or the wielder's next turn starts. Nonstacking, no damage on miss, no new condition or Reaction.",
     "status": "selected-for-playtest; shared-settlement-pending; balance-review-pending"
   }
 ]
