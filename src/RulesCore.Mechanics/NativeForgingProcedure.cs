@@ -6,10 +6,7 @@ namespace RulesCore.Mechanics;
 public enum NativeForgingFailedMagicDisposition { PreservePhysical, DestroyPhysical }
 public sealed record NativeForgingProfile(NativeCraftingReference Manufacturing, NativeCraftingReference Enchanting,
     NativeForgingFailedMagicDisposition? FailedMagic = null,
-    NativeForgingFailedMagicDisposition? Abandonment = null,
-    // Retained for authored profile compatibility; ordinary physical
-    // catastrophe now commits its authorized child failure by default.
-    bool CommitPhysicalFailureWithoutMagic = false);
+    NativeForgingFailedMagicDisposition? Abandonment = null);
 public sealed record NativeForgingOperation(string Action, NativeEnchantingWorkOperation? MagicWork = null);
 public sealed record NativeForgingProgress(string Ability, string CastingContextId,
     NativeManufacturingComposedState? PhysicalChild, string? PhysicalProductId,
@@ -124,7 +121,7 @@ public sealed class NativeForgingProcedure : INativeCraftingProcedure
             (r.Alternatives?.Count ?? 0) == 0 && (r.ContextualSubstitutions?.Count ?? 0) == 0 &&
             r.Default is { } option && option.MechanicKey == "magical-rarity" &&
             option.SubjectId == competency && option.ParticipantRole == checks[0].ParticipantRole &&
-            option.ContributionKey is null && !option.RequiresProficiency && option.MinimumRanks >= 0 &&
+            option.ContributionKey is null && option.MinimumRanks >= 0 &&
             option.MinimumParticipants is >= 1 and <= 128 &&
             (option.MaximumParticipants is null ||
                 (option.MaximumParticipants >= option.MinimumParticipants && option.MaximumParticipants <= 128)) &&

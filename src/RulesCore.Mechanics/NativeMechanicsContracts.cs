@@ -39,7 +39,6 @@ public sealed record NativeCharacterRequest(
     // Raw, distinct earned occurrences supplement the ordinary manually
     // allocated Competency map. Do not supply previously reduced grant ranks.
     IReadOnlyList<NativeCompetencyTrainingGrant>? EarnedCompetencyTraining = null,
-    IReadOnlyList<string>? SuppressedCompetencyProficiencies = null,
     IReadOnlyList<NativeCharacterSkillModifierGrant>? EarnedSkillModifiers = null,
     NativeOriginHitPointContribution? OriginHitPointContribution = null,
     IReadOnlyList<NativeInventoryOccurrenceInput>? InventoryOccurrences = null,
@@ -47,7 +46,6 @@ public sealed record NativeCharacterRequest(
     // Owner-held selections of authored class-entry equipment choices.
     // These are inputs to a preview, not independently verified grants.
     IReadOnlyDictionary<string, IReadOnlyList<string>>? ClassEquipmentSelections = null,
-    IReadOnlyList<NativeLifeExperienceEquipmentReplacement>? EquipmentAlternatives = null,
     NativeSavedLifeExperienceInput? SavedLifeExperiences = null,
     IReadOnlyDictionary<string, string>? EquipmentDuplicateSelections = null,
     // Opt-in owner-declared ordinary armor preview, not combat or mutation authority.

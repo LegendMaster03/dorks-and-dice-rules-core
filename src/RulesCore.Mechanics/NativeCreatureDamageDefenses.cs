@@ -29,6 +29,22 @@ public interface INativeCreatureDamageAuthority : INativeGroupedCombatDamageAuth
     NativeCreatureDamageTargetEvidence? LoadCreatureDefenseTarget(NativeCreatureDamageTargetScope scope);
 }
 
+/// <summary>Exact current configured Origin resistance evidence restored by the
+/// existing grouped damage owner. Ordinary groups exclude the configured
+/// resistance terms. Read revisions include character and applicability dependencies.</summary>
+public sealed record NativeConfiguredResistanceDamageEvidence(NativeVerifiedDamageRequest Request,
+    NativeHealthState Health, Guid CharacterId, long CharacterRevision,
+    IReadOnlyList<NativeCombatExecutionRevision> ReadRevisions,
+    NativePersonalConfiguredResistanceEvidence ConfiguredResistance);
+
+public interface INativeConfiguredResistanceDamageAuthority : INativeGroupedCombatDamageAuthority
+{
+    bool RequiresConfiguredResistanceDamage(NativeCatalogSnapshot catalog, NativeHealthState health,
+        NativeVerifiedDamageRequest request);
+    NativeConfiguredResistanceDamageEvidence? LoadConfiguredResistanceDamage(NativeCatalogSnapshot catalog,
+        NativeHealthState health, NativeVerifiedDamageRequest request);
+}
+
 internal sealed record NativeCreatureDamageDefenseReceivingResult(string Status,
     IReadOnlyList<NativeCombatDamageGroup>? Groups = null,
     IReadOnlyList<NativeCombatExecutionRevision>? Revisions = null, string? Reason = null);
@@ -59,6 +75,13 @@ internal static class NativeCreatureDamageDefenses
         var scope = request.CreatureDefenseTarget;
         var owner = authority as INativeCreatureDamageAuthority;
         bool required = owner?.RequiresCreatureDefenseTarget(catalog, health, request) == true;
+        if (authority is INativeConfiguredResistanceDamageAuthority personal &&
+            personal.RequiresConfiguredResistanceDamage(catalog, health, request))
+        {
+            if (required || scope is not null)
+                return Fail("invalid-input", "A damage target cannot use both personal and creature defense bases.");
+            return ReceiveConfiguredResistance(catalog, health, request, personal);
+        }
         if (scope is null)
             return required ? Fail("creature-defense-target-required", "Actual typed creature defense target required.") : new("resolved");
         if (!required || owner is null)
@@ -116,6 +139,42 @@ internal static class NativeCreatureDamageDefenses
             effective?.DamageDefenses is not { } defenses || !Valid(defenses) ||
             effective.CapabilityFacts?.CompleteCategories.Contains(NativeCreatureCapabilityKind.DamageDefense) != true)
             return Fail("unresolved-creature-defense", "Actual health and complete authored native defense coverage required.");
+        return Compose(groups, defenses, revisions);
+    }
+
+    private static NativeCreatureDamageDefenseReceivingResult ReceiveConfiguredResistance(NativeCatalogSnapshot catalog,
+        NativeHealthState health, NativeVerifiedDamageRequest request, INativeConfiguredResistanceDamageAuthority owner)
+    {
+        NativeCreatureDamageDefenseReceivingResult Fail(string reason) =>
+            new("configured-resistance-defense-required", Reason: reason);
+        if (request.DamageGroups is not { } groups ||
+            owner.LoadConfiguredResistanceDamage(catalog, health, request) is not { } evidence ||
+            evidence.Request != request || evidence.Health != health ||
+            evidence.CharacterId == Guid.Empty || evidence.CharacterRevision < 0 ||
+            !ValidCharacterReadRevisions(evidence.CharacterId,
+                evidence.CharacterRevision, evidence.ReadRevisions) ||
+            evidence.ConfiguredResistance is not { } configured ||
+            !NativeConfiguredResistanceTrait.TryRead(catalog, configured, evidence.CharacterId.ToString("D"),
+                owner as INativeCharacterOriginBaselineAuthority, out var defenses) || !Valid(defenses))
+            return Fail("Exact current authorized lineage, configured resistance and read dependencies required.");
+        return Compose(groups, defenses, evidence.ReadRevisions.ToArray());
+    }
+
+    private static bool ValidCharacterReadRevisions(Guid characterId, long revision,
+        IReadOnlyList<NativeCombatExecutionRevision>? revisions) =>
+        revisions is { Count: > 0 and <= 100 } &&
+        revisions.All(v => v is not null && NativeCreatureAdvancement.Id(v.Domain) &&
+            NativeCreatureAdvancement.Id(v.OwnerId) && v.ExpectedRevision >= 0 &&
+            v.CandidateRevision == v.ExpectedRevision) &&
+        revisions.Select(v => (v.Domain, v.OwnerId)).Distinct().Count() == revisions.Count &&
+        revisions.Any(v => v.Domain == "character" && v.OwnerId == characterId.ToString("D") &&
+            v.ExpectedRevision == revision);
+
+    private static NativeCreatureDamageDefenseReceivingResult Compose(
+        IReadOnlyList<NativeCombatDamageGroup> groups, IReadOnlyList<NativeCreatureDamageDefense> defenses,
+        IReadOnlyList<NativeCombatExecutionRevision> revisions)
+    {
+        NativeCreatureDamageDefenseReceivingResult Fail(string status, string reason) => new(status, Reason: reason);
         var result = new List<NativeCombatDamageGroup>();
         foreach (var group in groups)
         {

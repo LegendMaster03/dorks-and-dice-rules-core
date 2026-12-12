@@ -15,6 +15,11 @@ import math
 from pathlib import Path
 import re
 
+if __package__:
+    from .native_origin_trait_projection import biological_payloads
+else:
+    from native_origin_trait_projection import biological_payloads
+
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_NATIVE = ROOT / "data/rulesets/first-party-001/native"
@@ -440,15 +445,7 @@ def load_native(native: Path) -> dict:
         if identifier in sources:
             raise ValueError(f"Duplicate source ID: {identifier}")
         sources[identifier] = record
-    for path in sorted((native / "origination" / "biological" / "genes").rglob("*.json")):
-        entries = json.loads(path.read_text(encoding="utf-8"))
-        for definition in entries if isinstance(entries, list) else [entries]:
-            identifier = definition["id"]
-            if identifier in traits:
-                raise ValueError(f"Duplicate trait ID: {identifier}")
-            if definition.get("kind") != "origin-trait":
-                raise ValueError(f"Unexpected trait category: {identifier}")
-            traits[identifier] = definition["trait"]
+    traits = biological_payloads(native)
     conditions = json.loads((native / "conditions.json").read_text(encoding="utf-8"))
     if isinstance(conditions, dict):
         entries = conditions.get("conditions", conditions.get("entries", []))
@@ -547,7 +544,7 @@ def _resistance(trait: dict, intrinsics: dict) -> dict[str, float]:
         return {}
     if "percent" in resistance:
         damage_type = resistance.get("damageType")
-        if not damage_type and resistance.get("damageTypeFrom") == "selected-dragonborn-leaf":
+        if not damage_type and resistance.get("damageTypeFrom") == "damageType":
             damage_type = intrinsics.get("damageType")
         return {damage_type: resistance["percent"] / 100} if damage_type else {}
     return {type_: percent / 100 for type_, percent in resistance.items()

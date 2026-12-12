@@ -115,7 +115,7 @@ internal static class NativeCombatTimedRoll
         if (!authority.Authorizes(catalog, actor, events, effectRevision, r))
             return Fail("unauthorized", "Actual eligible roll and complete effect coverage not verified.");
 
-        var timed = NativeEquipmentTimedUse.Plan(effects, authority);
+        var timed = NativeEquipmentTimedUse.Plan(effects, authority, catalog);
         if (timed.Status != "resolved" || timed.ConsumedOccurrenceIds is null || timed.ExpiredOccurrenceIds is null)
             return Fail(timed.Status, timed.Reason ?? "Timed effect use unresolved.");
         NativeVerifiedCombatAttackRequest? committedAttack = null;

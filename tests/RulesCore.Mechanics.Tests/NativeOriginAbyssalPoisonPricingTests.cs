@@ -167,7 +167,7 @@ public sealed class NativeOriginAbyssalPoisonPricingTests
     {
         var catalog = Catalog();
         Assert.True(catalog.TryGetById("trait.potent-venom", out var entity));
-        var trait = entity!.Definition.GetProperty("trait");
+        var trait = entity!.Definition;
         var reduction = trait.GetProperty("damageResistanceReduction");
         Assert.Equal("poison", reduction.GetProperty("damageType").GetString());
         Assert.Equal("damage-you-deal", reduction.GetProperty("scope").GetString());

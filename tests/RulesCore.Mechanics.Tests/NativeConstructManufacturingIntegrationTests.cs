@@ -47,7 +47,7 @@ public sealed class NativeConstructManufacturingIntegrationTests
                 ["character"] = new("character", 4,
                     new(request.RulesetId, request.Fingerprint, new Dictionary<string, int>(), []),
                     new Dictionary<string, NativeCompetencyTrainingState> {
-                        ["competency.woodworking"] = new(1, false)
+                        ["competency.woodworking"] = new(1)
                     }, "verified-actor")
             },
             new Dictionary<string, NativeCraftingHolding> { ["wood"] = new("wood", material, 4) },
@@ -62,7 +62,7 @@ public sealed class NativeConstructManufacturingIntegrationTests
         var actor = savedContext.Participants["character"];
         authority.Context = savedContext with { Participants = new Dictionary<string, NativeCraftingParticipant> {
             ["character"] = actor with { Competencies = new Dictionary<string, NativeCompetencyTrainingState> {
-                ["competency.woodworking"] = new(0, false)
+                ["competency.woodworking"] = new(0)
             } }
         } };
         var unqualified = Resolve();
@@ -300,7 +300,7 @@ public sealed class NativeConstructManufacturingIntegrationTests
                 ["character"] = new("character", 4,
                     new(request.RulesetId, request.Fingerprint, new Dictionary<string, int>(), []),
                     new Dictionary<string, NativeCompetencyTrainingState> {
-                        ["competency.smithing"] = new(2, false)
+                        ["competency.smithing"] = new(2)
                     }, "verified-actor")
             },
             new Dictionary<string, NativeCraftingHolding> {
@@ -423,7 +423,7 @@ public sealed class NativeConstructManufacturingIntegrationTests
                 ["character"] = new("character", 4,
                     new(request.RulesetId, request.Fingerprint, new Dictionary<string, int>(), []),
                     new Dictionary<string, NativeCompetencyTrainingState> {
-                        ["competency.alchemy"] = new(2, false)
+                        ["competency.alchemy"] = new(2)
                     }, "verified-actor")
             },
             new Dictionary<string, NativeCraftingHolding> {

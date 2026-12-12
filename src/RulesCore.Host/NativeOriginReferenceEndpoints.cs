@@ -85,13 +85,14 @@ internal static class NativeOriginReferenceEndpoints
             "biological" => ["species", "ancestry"],
             "upbringing" => ["upbringing"],
             "construct-components" => ["construct-component"],
-            "characteristics" => ["origin-trait"],
+            "characteristics" => ["trait"],
             "backgrounds" => ["background"],
             "construct-options" => ["construct-design", "construct-enhancement", "construct-power-source", "construct-material", "crafting-recipe"],
             _ => []
         };
         if (categories.Length == 0) return Error(404, "origin_family_not_found");
-        if (!TryFamily(catalog, categories, out var members))
+        if (!TryFamily(catalog, categories, out var members,
+            family == "characteristics" ? e => OriginUsageFamilies(catalog, e).Length != 0 : null))
             return Error(422, "origin_reference_family_limit");
         var rows = members.Select(e => new
         {
@@ -107,12 +108,23 @@ internal static class NativeOriginReferenceEndpoints
             capabilities = Strings(e.Definition, "provides"),
             compatibleComponentCapabilities = Strings(e.Definition, "compatibleComponentCapabilities"),
             producesDefinitionId = Text(e.Definition, "producesDefinitionId"),
-            characteristicFamily = e.Category != "origin-trait" ? null :
-                e.SourcePath.StartsWith("native/origination/biological/genes/", StringComparison.Ordinal) ? "biological" :
-                e.SourcePath.StartsWith("native/origination/construct-assembly/", StringComparison.Ordinal) ? "construct" : null
+            characteristicFamilies = OriginUsageFamilies(catalog, e)
         }).ToArray();
         return Results.Ok(new { contractVersion = 1, rulesetId = catalog.RulesetId,
             fingerprint = catalog.Fingerprint, family, complete = true, rows });
+    }
+
+    // Usage membership is contextual metadata, not a property of the
+    // canonical mechanic. The same identity may appear in both families.
+    internal static string[] OriginUsageFamilies(NativeCatalogSnapshot catalog, NativeRuleEntity? entity)
+    {
+        if (!NativeTraitDefinitionCatalog.IsTrait(entity)) return [];
+        var families = new List<string>(2);
+        if (NativeTraitDefinitionCatalog.TryReadBiologicalUsage(catalog, entity.Id, out _))
+            families.Add("biological");
+        if (NativeTraitDefinitionCatalog.TryReadConstructUsage(catalog, entity.Id, out _))
+            families.Add("construct");
+        return families.ToArray();
     }
 
     // Species/Ancestry use the existing preset default. Life experience requires
@@ -197,6 +209,13 @@ internal static class NativeOriginReferenceEndpoints
             slot = candidate.Identity.IntrinsicSlotId,
             offeredValue = candidate.OfferedValue,
             authoredParameters = candidate.OfferedParameters,
+            // Reference preview only; never replace the authored/evidence payload.
+            descriptionPresentation = candidate.Identity.Kind == NativeOriginCharacteristicKind.Trait &&
+                candidate.OfferedValue is { } offered
+                ? NativeTraitPresentation.Describe(offered, candidate.OfferedParameters) : null,
+            alternateStrikeModeDescriptionPresentation = candidate.Identity.Kind == NativeOriginCharacteristicKind.Trait &&
+                candidate.OfferedValue is { } alternateOffer
+                ? NativeTraitPresentation.DescribeAlternateStrikeMode(alternateOffer, candidate.OfferedParameters) : null,
             requiredChoices = candidate.RequiredChoices,
             unresolvedEvidence = candidate.UnresolvedEvidence,
             sourceRestriction = candidate.SelectionBasis.Eligibility == NativeOriginEligibility.Restricted
@@ -220,7 +239,9 @@ internal static class NativeOriginReferenceEndpoints
     private sealed record FixedIntrinsic(string Slot, JsonElement Value, string SourceId, string Path);
 
     private sealed record TraitOccurrence(string SourceId, string Path, int Index,
-        string? CanonicalTraitId, string? LocalId, JsonElement Trait);
+        string? CanonicalTraitId, string? LocalId, JsonElement Trait,
+        NativeTraitDescription.Result? DescriptionPresentation = null,
+        NativeTraitDescription.Result? AlternateStrikeModeDescriptionPresentation = null);
 
     private static TraitOccurrence[] Occurrences(NativeCatalogSnapshot catalog, NativeRuleEntity entity)
     {
@@ -229,7 +250,9 @@ internal static class NativeOriginReferenceEndpoints
             traits.ValueKind != JsonValueKind.Array) return [];
         return traits.EnumerateArray().Select((trait, index) =>
             new TraitOccurrence(entity.Id, "/traits/" + index, index,
-                catalog.OriginTraitDefinitionId(entity.Id, index), Text(trait, "id"), trait)).ToArray();
+                catalog.OriginTraitDefinitionId(entity.Id, index), Text(trait, "id"), trait,
+                NativeTraitPresentation.Describe(trait),
+                NativeTraitPresentation.DescribeAlternateStrikeMode(trait))).ToArray();
     }
 
     private sealed record SourceLink(string SourceId, string Name, string Kind, string Path, string Relation);
@@ -237,12 +260,14 @@ internal static class NativeOriginReferenceEndpoints
     private static IResult TraitSources(NativeCatalogSnapshot catalog, string traitId)
     {
         if (!ValidId(traitId)) return Error(400, "invalid_rule_id");
-        if (!catalog.TryGetById(traitId, out var trait) || trait?.Category != "origin-trait")
+        if (!catalog.TryGetById(traitId, out var trait) ||
+            OriginUsageFamilies(catalog, trait).Length == 0)
             return Error(404, "origin_trait_not_found");
         if (!TryFamily(catalog, ["species", "ancestry", "construct-component", "construct-design",
             "construct-enhancement", "construct-power-source", "construct-material"], out var members))
             return Error(422, "origin_reference_family_limit");
         if (members.Sum(e => (long)ArrayLength(e.Definition, "traits") +
+            ArrayLength(e.Definition, "installedOriginTraitIds") +
             ArrayLength(e.Definition, "operationalOriginTraitIds")) > RelationshipLimit)
             return Error(422, "origin_reference_relationship_limit");
         var sources = new List<SourceLink>();
@@ -251,16 +276,19 @@ internal static class NativeOriginReferenceEndpoints
             foreach (var occurrence in Occurrences(catalog, e))
                 if (occurrence.CanonicalTraitId == traitId)
                     sources.Add(new(e.Id, e.Name, e.Category, occurrence.Path, "biological-occurrence"));
-            if (e.Category.StartsWith("construct-", StringComparison.Ordinal) &&
-                e.Definition.TryGetProperty("operationalOriginTraitIds", out var ids) &&
-                ids.ValueKind == JsonValueKind.Array)
+            if (!e.Category.StartsWith("construct-", StringComparison.Ordinal))
+                continue;
+            foreach (var field in new[] { "installedOriginTraitIds", "operationalOriginTraitIds" })
             {
+                if (!e.Definition.TryGetProperty(field, out var ids) || ids.ValueKind != JsonValueKind.Array)
+                    continue;
                 var index = 0;
                 foreach (var id in ids.EnumerateArray())
                 {
                     if (id.ValueKind == JsonValueKind.String && id.GetString() == traitId)
-                        sources.Add(new(e.Id, e.Name, e.Category, "/operationalOriginTraitIds/" + index,
-                            "construct-operational-reference"));
+                        sources.Add(new(e.Id, e.Name, e.Category, "/" + field + "/" + index,
+                            field == "operationalOriginTraitIds"
+                                ? "construct-operational-reference" : "construct-installed-reference"));
                     index++;
                 }
             }
@@ -333,14 +361,19 @@ internal static class NativeOriginReferenceEndpoints
 
     // Complete-family semantics: never return a silently truncated tree or reverse lookup.
     // Only named Origin categories are scanned, not the entire catalog.
-    private static bool TryFamily(NativeCatalogSnapshot catalog, string[] categories, out NativeRuleEntity[] members)
+    private static bool TryFamily(NativeCatalogSnapshot catalog, string[] categories, out NativeRuleEntity[] members,
+        Func<NativeRuleEntity, bool>? include = null)
     {
         members = [];
-        if (categories.Sum(catalog.CountByCategory) > FamilyLimit) return false;
+        if (include is null && categories.Sum(catalog.CountByCategory) > FamilyLimit) return false;
         var result = new List<NativeRuleEntity>();
         foreach (var category in categories)
             for (var offset = 0; offset < catalog.CountByCategory(category); offset += 100)
-                result.AddRange(catalog.Search(category: category, offset: offset, limit: 100).Items);
+            {
+                var page = catalog.Search(category: category, offset: offset, limit: 100).Items;
+                result.AddRange(include is null ? page.AsEnumerable() : page.Where(include));
+                if (result.Count > FamilyLimit) return false;
+            }
         members = result.OrderBy(e => e.Id, StringComparer.Ordinal).ToArray();
         return true;
     }

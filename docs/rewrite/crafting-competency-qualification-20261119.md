@@ -62,7 +62,7 @@ The new unit tests check all six rarity boundaries and rank 0 Untrained, higher-
 
 ## Archaeology and relic restoration
 
-`NativeRelicReconstruction.Evaluate` checks source-verified fragment counts and provenance, a qualified historical method, required knowledge and facilities, and the existing rarity-to-Competency-rank gate for magical results. Warcraft's six matching fragments are a configurable default, not an assumption that all relics in every setting require six fragments. This operation evaluates **whether reconstruction may be attempted**. It neither gathers fragments in travel, selects an arbitrary magic item, grants an item, nor bypasses the source-defined restoration check.
+`NativeRelicReconstruction.Evaluate` receives source-verified fragments separately from the reconstruction request and checks their counts and provenance, a qualified historical method, required knowledge and facilities, and the existing rarity-to-Competency-rank gate for magical results. Warcraft's six matching fragments are a configurable default, not an assumption that all relics in every setting require six fragments. This operation evaluates **whether reconstruction may be attempted**. It neither gathers fragments in travel, selects an arbitrary magic item, grants an item, nor bypasses the source-defined restoration check.
 
 ## Implementation scope and future wiring
 

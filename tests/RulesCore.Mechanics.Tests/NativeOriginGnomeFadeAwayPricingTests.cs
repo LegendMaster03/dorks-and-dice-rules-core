@@ -146,7 +146,7 @@ public sealed class NativeOriginGnomeFadeAwayPricingTests
     {
         var catalog = Catalog();
         Assert.True(catalog.TryGetById("trait.fade-away", out var entity));
-        var trait = entity!.Definition.GetProperty("trait");
+        var trait = entity!.Definition;
         var activation = trait.GetProperty("activation");
         Assert.Equal("reaction", activation.GetProperty("action").GetString());
         Assert.Equal("immediately-after-you-take-damage",

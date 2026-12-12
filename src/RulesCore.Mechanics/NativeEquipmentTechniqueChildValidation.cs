@@ -87,6 +87,9 @@ public sealed partial class NativeEquipmentQualifications
             !ValidId(checkpoint.CommandId) || checkpoint.CommandId == child.DeclarationEventId ||
             children.Any(x => x.ChildEventId == checkpoint.CommandId))
             return Fail("invalid-input", "Exact committed technique, child, holding and completion checkpoint required.");
+        if (!NativeTraitTechniquePatterns.TryRead(catalog, activation.TraitId, out var pattern) ||
+            !pattern.MatchesDeclaration(commitment.Technique!))
+            return Fail("invalid-input", "Committed technique must match the current canonical constituent and payment pattern.");
         if (!settledChildEventIds.SequenceEqual(children.Take(child.StepIndex).Select(x => x.ChildEventId),
             StringComparer.Ordinal))
             return Fail("invalid-child-order", "Every earlier constituent must be settled exactly once; this child must be unconsumed.");

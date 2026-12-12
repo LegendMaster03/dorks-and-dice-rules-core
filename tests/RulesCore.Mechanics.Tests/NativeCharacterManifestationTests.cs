@@ -306,7 +306,7 @@ public sealed class NativeCharacterManifestationTests
             Overrides = new(Skills: new(false,
                 new Dictionary<string, NativeSheetTrainingPatch>
                 {
-                    ["survival"] = new(Ranks: new(4))
+                    ["survival"] = new(MiscModifier: new(4))
                 }))
         };
         var hybrid = Hybrid() with
@@ -324,19 +324,18 @@ public sealed class NativeCharacterManifestationTests
             {
                 Skills = new Dictionary<string, NativeSkillTraining>
                 {
-                    ["survival"] = new(1, false, 2, "wisdom")
+                    ["survival"] = new(0, false, 2, "wisdom")
                 }
             }
         };
         var ledger = Coexisting(
-            [new(NativeInfluenceCharacteristic.SkillRanks, "survival")],
+            [new(NativeInfluenceCharacteristic.SkillMiscModifier, "survival")],
             [new(NativeInfluenceCharacteristic.SkillProficient, "survival")]);
         var result = Resolve(character, ledger);
         Assert.Equal("partial", result.Status);
         var training = result.EffectiveMechanics!.Skills!["survival"];
-        Assert.Equal(4, training.Ranks);
         Assert.True(training.Proficient);
-        Assert.Equal(2, training.MiscModifier);
+        Assert.Equal(4, training.MiscModifier);
         Assert.Equal("wisdom", training.Ability);
     }
 
@@ -348,7 +347,7 @@ public sealed class NativeCharacterManifestationTests
             Overrides = new(Skills: new(false,
                 new Dictionary<string, NativeSheetTrainingPatch>
                 {
-                    ["survival"] = new(Ranks: new(4))
+                    ["survival"] = new(Ability: new("dexterity"))
                 }))
         };
         var hybrid = Hybrid() with
@@ -366,11 +365,11 @@ public sealed class NativeCharacterManifestationTests
             {
                 Skills = new Dictionary<string, NativeSkillTraining>
                 {
-                    ["survival"] = new(1, false, 2, "wisdom")
+                    ["survival"] = new(0, false, 2, "wisdom")
                 }
             }
         };
-        // A Ranks-only patch does not itself define MiscModifier, even
+        // An Ability-only patch does not itself define MiscModifier, even
         // though the inherited training view has a numeric modifier.
         var result = Resolve(character, Coexisting(
             [new(NativeInfluenceCharacteristic.SkillMiscModifier, "survival")],
@@ -541,7 +540,7 @@ public sealed class NativeCharacterManifestationTests
         var state = Character(sheets: [Werewolf(), wolf, Hybrid()]);
         var ledger = Coexisting(
             [new(competency ? NativeInfluenceCharacteristic.CompetencyRanks :
-                NativeInfluenceCharacteristic.SkillRanks, "training")],
+                NativeInfluenceCharacteristic.SkillMiscModifier, "training")],
             [new(NativeInfluenceCharacteristic.AbilityScore, "dexterity")]);
 
         var result = Resolve(state, ledger);
@@ -1699,8 +1698,7 @@ public sealed class NativeCharacterManifestationTests
             NativeCharacterTrainingComposer.Compose(catalog, primary, life.EarnedProjection,
                 [new("fixture.independent-training", "class-skill-1", "skill.survival")],
                 [new("fixture.independent-training", "class-competency-1", "competency.disguise", Proficient: true)],
-                new Dictionary<string, string> { ["class-skill-1"] = "skill.stealth" },
-                new Dictionary<string, string>(), NativeCompetencyDuplicateProficiencyPolicy.AddRank);
+                new Dictionary<string, string> { ["class-skill-1"] = "skill.stealth" });
         var composed = Compose(unaggregated);
         Assert.Equal("resolved", composed.Status);
         Assert.NotNull(composed.ComposedPrimary);

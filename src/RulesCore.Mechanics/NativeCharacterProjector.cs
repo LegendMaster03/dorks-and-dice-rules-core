@@ -154,14 +154,13 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             request.CurrentResources?.Count > 200 || request.AbilityImprovements?.Count > 100 ||
             request.ClassSkillSelections?.Count > 100 || request.SuppressedSkillProficiencies?.Count > 500 ||
             request.EarnedSkillProficiencies?.Count > 500 || request.SkillDuplicateSelections?.Count > 500 ||
-            request.EarnedCompetencyTraining?.Count > 500 || request.SuppressedCompetencyProficiencies?.Count > 500 ||
+            request.EarnedCompetencyTraining?.Count > 500 ||
             request.EarnedSkillModifiers?.Count > 500 ||
             request.EarnedSkillModifiers?.Any(grant => grant is null ||
                 string.IsNullOrWhiteSpace(grant.SourceId) || grant.SourceId.Length > 240 ||
                 string.IsNullOrWhiteSpace(grant.OccurrenceId) || grant.OccurrenceId.Length > 500 ||
                 string.IsNullOrWhiteSpace(grant.SkillId) || grant.SkillId.Length > 160 ||
                 grant.Amount is <= 0 or > maxMagnitude) == true ||
-            request.SuppressedCompetencyProficiencies?.Any(id => id is null || id.Length > 160) == true ||
             request.SkillDuplicateSelections?.Any(pair => pair.Key.Length > 160 || pair.Value is null || pair.Value.Length > 160) == true ||
             request.ClassSkillSelections?.Any(pair => pair.Key.Length > 160 || pair.Value is null || pair.Value.Length > 160) == true ||
             request.SuppressedSkillProficiencies?.Any(id => id is null || id.Length > 160) == true ||

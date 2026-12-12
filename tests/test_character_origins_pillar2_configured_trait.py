@@ -72,7 +72,7 @@ class Pillar2ConfiguredTraitTests(unittest.TestCase):
         self.assertNotIn("typeFrom", configured["damage"])
         self.assertNotIn("areaFrom", configured)
         self.assertEqual(
-            "selected-dragonborn-leaf",
+            "damageType",
             original["damage"]["typeFrom"],
         )
         self.assertEqual(

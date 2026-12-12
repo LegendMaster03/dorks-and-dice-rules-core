@@ -1,20 +1,9 @@
 {
   "id": "trait.fire-bolt",
   "name": "Fire Bolt",
-  "kind": "origin-trait",
-  "trait": {
-    "id": "fire-bolt",
-    "originBindings": {
-      "spellcastingAbility": {
-        "lookup": "manifested-intrinsic",
-        "intrinsicSlot": "spellcastingAbility",
-        "scope": "source"
-      }
-    },
-    "name": "Fire Bolt",
-    "description": "At character level 1, know Fire Bolt and cast it at will.",
-    "spell": "fire-bolt",
-    "level": 1,
-    "atWill": true
-  }
+  "kind": "trait",
+  "description": "At character level {level}, know Fire Bolt and cast it at will.",
+  "spell": "fire-bolt",
+  "level": 1,
+  "atWill": true
 }

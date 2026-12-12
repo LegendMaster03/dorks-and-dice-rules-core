@@ -153,14 +153,14 @@ internal static class NativeCombatTimedActivity
         else
         {
             // Existing callers retain the verified pre-equipment input.
-            speed = NativeEquipmentTimedUse.Plan(observation, authority);
+            speed = NativeEquipmentTimedUse.Plan(observation, authority, catalog);
             if (speed.Status != "resolved" || speed.Speed is not decimal legacySpeed)
                 return Fail(speed.Status, speed.Reason ?? "Effective movement Speed unresolved.");
             effectiveSpeed = legacySpeed;
         }
 
         var guard = NativeEquipmentTimedUse.Plan(observation with { Kind = NativeEquipmentTimedUseKind.VoluntaryMovement,
-            ApplicableSpeed = null }, authority);
+            ApplicableSpeed = null }, authority, catalog);
         if (guard.Status != "resolved")
             return Fail(guard.Status, guard.Reason ?? "Movement restriction unresolved.");
         if (guard.VoluntaryMovementPrevented && departure.Cause == NativeCombatMovementCause.OwnMovementOrAction)
@@ -241,7 +241,7 @@ internal static class NativeCombatTimedActivity
         if (!authority.Authorizes(catalog, mover, reactor, events, effectRevision, r))
             return Fail("unauthorized", "Actual movement Reaction and current effects not verified.");
         var effects = NativeEquipmentTimedUse.Plan(new(reactor.EncounterId, pay.EventId, reactor.ActorId,
-            NativeEquipmentTimedUseKind.Reaction, r.Scope.Effects), authority);
+            NativeEquipmentTimedUseKind.Reaction, r.Scope.Effects), authority, catalog);
         if (effects.Status != "resolved" || effects.ConsumedOccurrenceIds is null || effects.ExpiredOccurrenceIds is null)
             return Fail(effects.Status, effects.Reason ?? "Reaction restrictions unresolved.");
         if (effects.ReactionsPrevented)
@@ -296,7 +296,7 @@ internal static class NativeCombatTimedActivity
         if (!authority.AuthorizesReaction(catalog, actor, events, effectRevision, r))
             return Fail("unauthorized", "Actual trigger, applicable payment, restrictions or effects not verified.");
         var effects = NativeEquipmentTimedUse.Plan(new(actor.EncounterId, pay.EventId, actor.ActorId,
-            NativeEquipmentTimedUseKind.Reaction, r.Scope.Effects), authority);
+            NativeEquipmentTimedUseKind.Reaction, r.Scope.Effects), authority, catalog);
         if (effects.Status != "resolved" || effects.ConsumedOccurrenceIds is null || effects.ExpiredOccurrenceIds is null)
             return Fail(effects.Status, effects.Reason ?? "Reaction restrictions unresolved.");
         if (effects.ReactionsPrevented)

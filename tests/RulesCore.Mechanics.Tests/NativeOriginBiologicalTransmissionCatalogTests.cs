@@ -138,7 +138,7 @@ public sealed class NativeOriginBiologicalTransmissionCatalogTests
         })
         {
             Assert.True(catalog.TryGetById(id, out var gene), id);
-            Assert.Equal("origin-trait", gene!.Category);
+            Assert.Equal("trait", gene!.Category);
             Assert.StartsWith("native/origination/biological/genes/", gene.SourcePath);
         }
     }

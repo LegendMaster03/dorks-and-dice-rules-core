@@ -53,6 +53,52 @@ public static class NativeCharacterEquipmentComposer
             alternatives, lifeReplacements, verifiedClassEquipment);
     }
 
+    /// <summary>Apply owner-restored choices against the complete verified source
+    /// set. The issued key, not caller-constructed provenance, identifies the
+    /// duplicate. The ordinary preview uses the same choice resolver.</summary>
+    public static NativeCharacterEquipmentComposition ComposeSelected(
+        NativeCatalogSnapshot catalog, NativeEquipmentQualificationProjection life,
+        NativeEquipmentQualificationRequest otherSources,
+        IReadOnlyDictionary<string, string>? selections,
+        IReadOnlyList<NativeLifeExperienceEquipmentReplacement>? lifeReplacements = null,
+        NativeEquipmentQualificationProjection? verifiedClassEquipment = null)
+    {
+        var selected = Select(alternatives => Compose(catalog, life, otherSources, alternatives,
+            lifeReplacements, verifiedClassEquipment), selections, out var invalid);
+        return invalid ? selected with { Status = "invalid", Equipment = null } : selected;
+    }
+
+    internal static NativeCharacterEquipmentComposition Select(
+        Func<IReadOnlyList<NativeLifeExperienceEquipmentReplacement>, NativeCharacterEquipmentComposition> compose,
+        IReadOnlyDictionary<string, string>? selections, out bool invalid)
+    {
+        var baseline = compose([]);
+        var selected = baseline;
+        invalid = false;
+        if (selections is { Count: > 0 } && baseline.Status != "invalid")
+        {
+            var choices = baseline.RequiredChoices.ToDictionary(c => c.ChoiceKey, StringComparer.Ordinal);
+            if (selections.Count > 100 || selections.Any(p =>
+                !choices.TryGetValue(p.Key, out var choice) ||
+                !choice.EligibleQualificationIds.Contains(p.Value, StringComparer.Ordinal)))
+                invalid = true;
+            else
+            {
+                var candidate = compose(selections.Select(p => new NativeLifeExperienceEquipmentReplacement(
+                    choices[p.Key].Provenance, choices[p.Key].OriginalQualificationId, p.Value)).ToArray());
+                invalid = candidate.Status == "invalid";
+                if (!invalid) selected = candidate;
+            }
+            if (invalid)
+                selected = baseline with
+                {
+                    Issues = baseline.Issues.Append(new NativeIssue("equipment-duplicate-selections-invalid",
+                        "equipmentDuplicateSelections", "Review saved replacement choices against the current authored sources.")).ToArray()
+                };
+        }
+        return selected with { DuplicateChoiceOptions = baseline.RequiredChoices };
+    }
+
     // The ordinary character path independently derives the known source
     // subset. It can not certify that omitted Origin/acquired sources are absent.
     internal static NativeCharacterEquipmentComposition ComposeKnown(NativeCatalogSnapshot catalog,

@@ -75,7 +75,7 @@ public sealed class NativeOriginOrcFoundationTests
     {
         var catalog = Catalog();
         Assert.True(catalog.TryGetById("trait.orcish-fury", out var entity));
-        var trait = entity!.Definition.GetProperty("trait");
+        var trait = entity!.Definition;
         var onHit = trait.GetProperty("onWeaponHit");
         Assert.Equal("when-you-hit-with-simple-or-martial-weapon",
             onHit.GetProperty("trigger").GetString());

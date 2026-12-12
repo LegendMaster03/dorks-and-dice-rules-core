@@ -197,13 +197,12 @@ internal static class NativeConstructOriginOfferCompiler
                         "." + field + "." + ordinal;
                     if (string.IsNullOrWhiteSpace(id) || !seen.Add(id) ||
                         !catalog.TryGetById(id, out var nativeTrait) ||
-                        nativeTrait?.Category != "origin-trait" ||
-                        !nativeTrait.Definition.TryGetProperty("trait", out var canonical) ||
-                        canonical.ValueKind != JsonValueKind.Object)
+                        !NativeTraitDefinitionCatalog.TryReadConstructPayload(catalog, nativeTrait,
+                            field == "operationalOriginTraitIds", out var canonical))
                     {
                         Issue("construct-origin-trait-reference-invalid", referencePath,
                             NativeOriginIssueSeverity.Invalid,
-                            "An installed characteristic must reference a distinct canonical origin-trait.");
+                            "An installed characteristic must reference a distinct canonical trait with Construct usage.");
                         continue;
                     }
 
@@ -307,11 +306,7 @@ internal static class NativeConstructOriginOfferCompiler
                     if (!canonical.EnumerateObject().Any(property =>
                         property.Name is not ("id" or "name" or "description" or "reviewNotes")))
                         unresolved.Add("Source trait has no normalized mechanical properties.");
-                    if (canonical.GetRawText().Contains("selected-dragonborn-",
-                            StringComparison.Ordinal) &&
-                        (!canonical.TryGetProperty("originBindings", out var sourceBindings) ||
-                         sourceBindings.ValueKind != JsonValueKind.Object ||
-                         parameters.Count != sourceBindings.EnumerateObject().Count()))
+                    if (NativeOriginDependentBinder.HasUnboundDirectParameters(canonical, parameters))
                         unresolved.Add("Source-dependent trait parameters remain unbound.");
 
                     offers.Add(new(candidateId,

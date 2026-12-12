@@ -306,9 +306,9 @@ public sealed partial class NativeEnchantingProcedure
     {
         if (stage.Check is not { } check) return false;
         var actor = scope.ParticipantsForRole(Role).Single();
-        var definition = new NativeCraftingRecipeCheckDefinition("enchanting-pass", Check, Role, new("enchanting-skill"));
-        var input = NativeCraftingRecipeChecks.Inspect(scope, definition, "period-" + op.PeriodId, actor.CharacterId,
+        var binding = NativeCraftingCheckEvidence.Binding(scope, Role, actor.CharacterId, null,
             JsonSerializer.SerializeToElement(StageCheckContext(scope, stage, op, selection)));
+        var input = binding is null ? null : NativeCraftingCheckEvidence.Inspect(scope, Check, "period-" + op.PeriodId, binding);
         if (input is null || !NativeCraftingRecipeDefinitionCodec.TryRead<NativeEnchantingRoll>(input.Value, out var roll) || roll is null)
             return false;
         var total = NativeEnchantingChecks.Total(scope.Catalog, actor, check.SkillId, selection.Ability,
@@ -321,12 +321,12 @@ public sealed partial class NativeEnchantingProcedure
         NativeEnchantingSelection selection)
     {
         var actor = scope.ParticipantsForRole(Role).Single();
-        var definition = new NativeCraftingRecipeCheckDefinition("enchanting-pass", Check, Role, new("enchanting-skill"));
-        var context = JsonSerializer.SerializeToElement(mechanical);
-        var input = NativeCraftingRecipeChecks.Claim(scope, definition, occurrence, actor.CharacterId, context);
+        var binding = NativeCraftingCheckEvidence.Binding(scope, Role, actor.CharacterId, null,
+            JsonSerializer.SerializeToElement(mechanical));
+        var input = binding is null ? null : NativeCraftingCheckEvidence.Claim(scope, Check, occurrence, binding);
         if (input is null)
         {
-            var required = NativeCraftingRecipeChecks.Request(scope, definition, occurrence, actor.CharacterId, context);
+            var required = binding is null ? null : NativeCraftingCheckEvidence.Request(Check, occurrence, binding);
             return required is null || scope.InputOccurrences(Check).Any(i => i.OccurrenceId == occurrence) ||
                 scope.IsInputOccurrenceCommitted(Check, occurrence) ? Stop("enchanting-pass-check-invalid") :
                 new(NativeCraftingPlanStatus.NeedsInput, "enchanting-pass-check-required", [], [], [required]);

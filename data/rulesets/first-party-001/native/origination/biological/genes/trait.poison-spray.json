@@ -1,20 +1,9 @@
 {
   "id": "trait.poison-spray",
   "name": "Poison Spray",
-  "kind": "origin-trait",
-  "trait": {
-    "id": "poison-spray",
-    "originBindings": {
-      "spellcastingAbility": {
-        "lookup": "manifested-intrinsic",
-        "intrinsicSlot": "spellcastingAbility",
-        "scope": "source"
-      }
-    },
-    "name": "Poison Spray",
-    "description": "At character level 1, know Poison Spray and cast it at will.",
-    "spell": "poison-spray",
-    "level": 1,
-    "atWill": true
-  }
+  "kind": "trait",
+  "description": "At character level {level}, know Poison Spray and cast it at will.",
+  "spell": "poison-spray",
+  "level": 1,
+  "atWill": true
 }

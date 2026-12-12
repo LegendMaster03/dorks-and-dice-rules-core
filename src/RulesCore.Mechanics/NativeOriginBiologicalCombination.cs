@@ -12,7 +12,8 @@ public sealed record NativeOriginBiologicalOffer(
     NativeOriginCandidate Candidate,
     IReadOnlyList<string> AttemptedManifestationIds,
     IReadOnlyList<string> EffectiveGrantIds,
-    bool ProposedForTransmission = false);
+    bool ProposedForTransmission = false,
+    NativeTraitDescription.Result? DescriptionPresentation = null);
 
 /// <summary>
 /// Combines eligible occurrences of one mechanical identity without erasing
@@ -34,7 +35,8 @@ public sealed record NativeOriginBiologicalCharacteristicGroup(
 /// </summary>
 public sealed record NativeOriginBiologicalCharacteristicPresentation(
     string Name, string? Description, string? Category,
-    IReadOnlyList<string> RecombinableParameters);
+    IReadOnlyList<string> RecombinableParameters,
+    IReadOnlyList<string>? UnresolvedDescriptionPaths = null);
 
 /// <summary>
 /// Source-preserving Combine output for biological origination. Availability,
@@ -153,7 +155,11 @@ internal static class NativeOriginBiologicalCombinationProjector
                                 grant.SourceCandidateIds.Contains(candidate.Id,
                                     StringComparer.Ordinal))
                             .Select(grant => grant.Id).ToArray(),
-                        proposed.Contains(candidate.Id)))
+                        proposed.Contains(candidate.Id),
+                        candidate.Identity.Kind == NativeOriginCharacteristicKind.Trait &&
+                        candidate.OfferedValue is { } offered
+                            ? NativeTraitPresentation.Describe(offered, candidate.OfferedParameters)
+                            : null))
                     .ToArray();
                 return new NativeOriginBiologicalCharacteristicGroup(
                     group.Key.Kind, group.Key.Id, candidateOffers, expressions,
@@ -191,11 +197,8 @@ internal static class NativeOriginBiologicalCombinationProjector
         NativeCatalogSnapshot catalog, NativeOriginCharacteristicKind kind, string id)
     {
         if (kind != NativeOriginCharacteristicKind.Trait ||
-            !catalog.TryGetById(id, out var entity) || entity is null ||
-            entity.Category != "origin-trait" ||
-            entity.Definition.ValueKind != JsonValueKind.Object ||
-            !entity.Definition.TryGetProperty("trait", out var trait) ||
-            trait.ValueKind != JsonValueKind.Object)
+            !catalog.TryGetById(id, out var entity) ||
+            !NativeTraitDefinitionCatalog.TryReadBiologicalPayload(catalog, entity, out var trait))
             return null;
 
         static string? Text(JsonElement source, string key, int maximum) =>
@@ -207,7 +210,8 @@ internal static class NativeOriginBiologicalCombinationProjector
         var name = Text(trait, "name", 160) ?? Text(entity.Definition, "name", 160);
         if (name is null) return null;
         string[] keys = [];
-        if (entity.Definition.TryGetProperty("originComposition", out var composition) &&
+        if (NativeTraitDefinitionCatalog.TryReadBiologicalUsage(catalog, id, out var usage) &&
+            usage.TryGetProperty("originComposition", out var composition) &&
             composition.ValueKind == JsonValueKind.Object &&
             composition.TryGetProperty("recombinableParameters", out var parameters) &&
             parameters.ValueKind == JsonValueKind.Array &&
@@ -226,7 +230,7 @@ internal static class NativeOriginBiologicalCombinationProjector
              trait.TryGetProperty("spell", out _) ? "Innate magic" :
              trait.TryGetProperty("damageResistance", out _) ? "Defenses" :
              trait.TryGetProperty("activation", out _) ? "Active abilities" : null);
-        return new(name, Text(trait, "description", 4000) ??
-            Text(entity.Definition, "description", 4000), category, keys);
+        var presentation = NativeTraitPresentation.Describe(trait);
+        return new(name, presentation?.Text, category, keys, presentation?.UnresolvedPaths);
     }
 }

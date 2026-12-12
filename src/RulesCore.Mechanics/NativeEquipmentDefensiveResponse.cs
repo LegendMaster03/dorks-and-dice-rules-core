@@ -168,15 +168,17 @@ public sealed partial class NativeEquipmentQualifications
             return Fail("reevaluation-required", "Response source or applicable magnitude changed.");
         if (candidate.Effect == NativeEquipmentDefenseEffect.ReactionArmorClass)
         {
-            if (request.DieFace is not null || candidate.DieSides is not null || amount is not (2 or 4))
+            // The exact candidate was restaged from the current authored
+            // Parry or Quick Parry component above; do not repeat its amount.
+            if (request.DieFace is not null || candidate.DieSides is not null || amount <= 0)
                 return Fail("invalid-input", "Parry uses its authored flat AC, no die.");
         }
         else if (candidate.Effect == NativeEquipmentDefenseEffect.ReactionFlatReduction)
         {
-            if (candidate.DieSides is not (6 or 10) || request.DieFace is not int die ||
-                die < 1 || die > candidate.DieSides.Value || (long)amount + die > 1_000_000)
+            if (candidate.DieSides is not int sides || request.DieFace is not int die ||
+                NativeTraitActivityDefenseEffects.BlockReduction(amount, sides, die) is not int reduction)
                 return Fail("invalid-input", "Exact eligible Block die and applicable shield AC required.");
-            amount += die;
+            amount = reduction;
         }
         else return Fail("invalid-input", "Only paid reactive effects can settle here.");
         var settled = NativeDefensiveResponseResolution.Settle(events, pending.Pending,

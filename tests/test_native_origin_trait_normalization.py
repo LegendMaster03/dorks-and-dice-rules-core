@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from tools.native_origin_trait_projection import expand_species_traits
+from tools.native_origin_trait_projection import biological_payloads, expand_species_traits
 
 NATIVE = (Path(__file__).resolve().parents[1]
           / "data/rulesets/first-party-001/native")
@@ -23,6 +23,7 @@ class NativeOriginTraitNormalizationTests(unittest.TestCase):
             for path in (NATIVE / "origination" / "biological" / "species").rglob("*.json")
             for row in records(path)
         }
+        cls.payloads = biological_payloads(NATIVE)
         cls.definitions = {}
         for path in (NATIVE / "origination" / "biological" / "genes").rglob("*.json"):
             for record in records(path):
@@ -45,11 +46,13 @@ class NativeOriginTraitNormalizationTests(unittest.TestCase):
                     definition_id = occurrence["traitId"]
                     self.assertIn(definition_id, self.definitions)
                     definition = self.definitions[definition_id]
-                    self.assertEqual("origin-trait", definition["kind"])
+                    self.assertEqual("trait", definition["kind"])
+                    self.assertNotIn("originFamily", definition)
+                    self.assertNotIn("trait", definition)
+                    self.assertNotIn("originBindings", definition)
                     self.assertTrue(definition["name"])
                     self.assertEqual(definition_id, definition["id"])
-                    self.assertIsInstance(definition["trait"], dict)
-                    local_id = definition["trait"]["id"]
+                    local_id = self.payloads[definition_id]["id"]
                     self.assertNotIn(local_id, local_ids)
                     local_ids.add(local_id)
                     referenced.add(definition_id)
@@ -85,7 +88,7 @@ class NativeOriginTraitNormalizationTests(unittest.TestCase):
         self.assertEqual(2, len(owners["trait.darkness"]))
 
     def test_unified_powerful_build_has_both_mechanical_benefits(self):
-        trait = self.definitions["trait.powerful-build"]["trait"]
+        trait = self.payloads["trait.powerful-build"]
         self.assertEqual("condition.grappled",
                          trait["advantageOnAbilityChecksToEndCondition"])
         self.assertEqual(1, trait["effectiveSizeCategoriesHigherForCarryingCapacity"])
@@ -95,7 +98,7 @@ class NativeOriginTraitNormalizationTests(unittest.TestCase):
                           self.sources[f"species.{species}"]["traits"])
 
     def test_darkness_retains_its_casting_resource_and_source_bindings(self):
-        trait = self.definitions["trait.darkness"]["trait"]
+        trait = self.payloads["trait.darkness"]
         self.assertEqual("darkness", trait["spell"])
         self.assertEqual(5, trait["level"])
         self.assertEqual(1, trait["freeUses"])
@@ -120,10 +123,18 @@ class NativeOriginTraitNormalizationTests(unittest.TestCase):
             }
             source_path.write_text(json.dumps(source), encoding="utf-8")
 
+            rule_path = native / "rules" / "creature-origination.json"
+            rule_path.parent.mkdir(parents=True)
+
             def write_trait(local_id):
                 trait_path.write_text(json.dumps({
                     "id": "trait.example", "name": "Example",
-                    "kind": "origin-trait", "trait": {"id": local_id},
+                    "kind": "trait", "speedFeet": 15,
+                }), encoding="utf-8")
+                rule_path.write_text(json.dumps({
+                    "biologicalTransmission": {"genes": {
+                        "trait.example": {"id": local_id}
+                    }}
                 }), encoding="utf-8")
 
             write_trait("before")
@@ -137,7 +148,7 @@ class NativeOriginTraitNormalizationTests(unittest.TestCase):
 
     def test_approved_choice_and_parameter_shapes_remain_in_definitions(self):
         def trait(identity):
-            return self.definitions[identity]["trait"]
+            return self.payloads[identity]
 
         human = trait("trait.skillful")
         self.assertEqual("any-native-skill", human["chooseFrom"])

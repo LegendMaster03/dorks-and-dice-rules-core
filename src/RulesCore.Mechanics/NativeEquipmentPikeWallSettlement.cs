@@ -251,6 +251,8 @@ public sealed partial class NativeEquipmentQualifications
         NativeEquipmentTimedOccurrence? occurrence = null;
         if (success)
         {
+            if (NativeTraitActivityDefenseEffects.Restriction(catalog, trait) != NativeEquipmentTimedUseKind.VoluntaryMovement)
+                return Fail("mastery-effect-unresolved", "Current canonical activity restriction required.");
             var timing = new NativeEffectTimingOccurrence(r.EffectOccurrenceId!, reactor.EncounterId, trait,
                 use.EventId, mover.ActorId, use.EventId, r.ActivatedAtSeconds,
                 [new("mastery-deadline", NativeEffectCriterionKind.TurnBoundary, Boundary: r.Deadline)]);
@@ -274,7 +276,7 @@ internal interface INativeEquipmentMovementUseAuthority : INativeEquipmentTimedU
 internal static class NativeEquipmentMovementUse
 {
     internal static NativeEquipmentTimedUsePlan Plan(NativeEquipmentMovementUseRequest request,
-        INativeEquipmentMovementUseAuthority authority)
+        INativeEquipmentMovementUseAuthority authority, RulesCore.Content.NativeCatalogSnapshot? catalog = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(authority);
@@ -282,7 +284,7 @@ internal static class NativeEquipmentMovementUse
             return new("invalid-input", Reason: "Exact movement cause and scoped effect query required.");
         if (!authority.Authorizes(request))
             return new("unauthorized", Reason: "Actual movement cause and complete applicable effects not verified.");
-        var effects = NativeEquipmentTimedUse.Plan(request.Effects, authority);
+        var effects = NativeEquipmentTimedUse.Plan(request.Effects, authority, catalog);
         if (effects.Status != "resolved") return effects;
         return effects with { VoluntaryMovementPrevented = request.Cause == NativeCombatMovementCause.OwnMovementOrAction &&
             effects.VoluntaryMovementPrevented };

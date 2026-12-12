@@ -30,18 +30,7 @@ public sealed class NativeConstructOriginProjectionTests
                  "nativeRoot":"native/","runtimeContentRoot":"native/","workingRoot":"working/"}
                 """);
             File.WriteAllText(Path.Combine(native, "rule.json"), """
-                {"id":"rule.creature-origination","kind":"rule","name":"Origination",
-                 "methodDefinitions":[{"id":"construct-assembly","name":"Construct Assembly",
-                                       "initialConstructionAllowance":20,
-                                       "constructIntrinsics":{"creatureType":"construct",
-                                           "sizeChoice":{"from":["small","medium","large"]}}}],
-                 "originSynergies":[
-                   {"id":"sensor-guard","resultTraitId":"trait.fixture.sensor-guard",
-                    "inputs":[
-                     {"anyOf":[{"mechanicalDefinitionId":"trait.fixture.passive-plate"}],"count":1},
-                     {"anyOf":[{"mechanicalDefinitionId":"trait.fixture.extended-senses"}],"count":1}
-                    ]}
-                 ]}
+                {"id":"rule.creature-origination","kind":"rule","name":"Origination","methodDefinitions":[{"id":"construct-assembly","name":"Construct Assembly","initialConstructionAllowance":20,"constructIntrinsics":{"creatureType":"construct","sizeChoice":{"from":["small","medium","large"]}},"traitUsages":{"trait.fixture.passive-plate":{"id":"passive-plate"},"trait.fixture.extended-senses":{"id":"extended-senses"},"trait.fixture.tether":{"id":"tether"},"trait.fixture.blast":{"id":"blast"},"trait.fixture.sensor-guard":{"id":"sensor-guard"},"trait.fixture.choice":{"id":"choice"},"trait.fixture.ability-choice":{"id":"aptitude"},"trait.fixture.aptitude-dependent":{"id":"aptitude-dependent","originBindings":{"aptitude":{"lookup":"manifested-trait-choice","scope":"contributor","mechanicalDefinitionId":"trait.fixture.ability-choice","choiceRequirementId":"abilityChoice"}}},"trait.fixture.material-trait":{"id":"steel"},"trait.fixture.design-trait":{"id":"reinforced"},"trait.fixture.enhancement-active":{"id":"active-plate"},"trait.fixture.source-passive":{"id":"source-passive"},"trait.fixture.source-active":{"id":"source-active"}}}],"originSynergies":[{"id":"sensor-guard","resultTraitId":"trait.fixture.sensor-guard","inputs":[{"anyOf":[{"mechanicalDefinitionId":"trait.fixture.passive-plate"}],"count":1},{"anyOf":[{"mechanicalDefinitionId":"trait.fixture.extended-senses"}],"count":1}]}]}
                 """);
             File.WriteAllText(Path.Combine(native, "type.json"), """
                 {"id":"creature-type.construct","kind":"creatureType","name":"Construct",
@@ -203,54 +192,92 @@ public sealed class NativeConstructOriginProjectionTests
                 """);
             File.WriteAllText(Path.Combine(native, "trait.json"), """
                 [
-                 {"id":"trait.fixture.passive-plate","kind":"origin-trait",
-                  "name":"Passive Plate",
-                  "trait":{"id":"passive-plate","name":"Passive Plate",
-                           "mechanicalEffect":"fixture.passive-protection"}},
-                 {"id":"trait.fixture.extended-senses","kind":"origin-trait",
-                  "name":"Extended Senses",
-                  "trait":{"id":"extended-senses","name":"Extended Senses",
-                           "mechanicalEffect":"fixture.extended-senses"}},
-                 {"id":"trait.fixture.tether","kind":"origin-trait",
-                  "name":"Tether Handling",
-                  "trait":{"id":"tether","name":"Tether Handling",
-                           "mechanicalEffect":"fixture.tether"}},
-                 {"id":"trait.fixture.blast","kind":"origin-trait",
-                  "name":"Blast Configuration",
-                  "trait":{"id":"blast","name":"Blast Configuration",
-                           "mechanicalEffect":"fixture.blast"}},
-                 {"id":"trait.fixture.sensor-guard","kind":"origin-trait",
-                  "name":"Sensor Guard",
-                  "trait":{"id":"sensor-guard","name":"Sensor Guard",
-                           "mechanicalEffect":"fixture.sensor-guard"}},
-                 {"id":"trait.fixture.choice","kind":"origin-trait",
-                  "name":"A Choice",
-                  "trait":{"id":"choice","name":"A Choice",
-                           "chooseFrom":"fixture:any","choiceCount":1}},
-                 {"id":"trait.fixture.ability-choice","kind":"origin-trait",
-                  "name":"Aptitude","trait":{"id":"aptitude","name":"Aptitude",
-                   "mechanicalEffect":"fixture.aptitude",
-                   "abilityChoice":{"from":["intelligence","wisdom"],"perCharacter":true}}},
-                 {"id":"trait.fixture.aptitude-dependent","kind":"origin-trait",
-                  "name":"Aptitude Dependent",
-                  "trait":{"id":"aptitude-dependent",
-                   "mechanicalEffect":"fixture.aptitude-dependent",
-                   "originBindings":{"aptitude":{"lookup":"manifested-trait-choice",
-                    "scope":"contributor","mechanicalDefinitionId":"trait.fixture.ability-choice",
-                    "choiceRequirementId":"abilityChoice"}}}},
-                 {"id":"trait.fixture.material-trait","kind":"origin-trait",
-                  "name":"Material Trait","trait":{"id":"steel","mechanicalEffect":"fixture.steel"}},
-                 {"id":"trait.fixture.design-trait","kind":"origin-trait",
-                  "name":"Design Trait","trait":{"id":"reinforced","mechanicalEffect":"fixture.design"}},
-                 {"id":"trait.fixture.enhancement-active","kind":"origin-trait",
-                  "name":"Active Enhancement","trait":{"id":"active-plate",
-                   "mechanicalEffect":"fixture.enhancement"}},
-                 {"id":"trait.fixture.source-passive","kind":"origin-trait",
-                  "name":"Source Passive","trait":{"id":"source-passive",
-                   "mechanicalEffect":"fixture.source-passive"}},
-                 {"id":"trait.fixture.source-active","kind":"origin-trait",
-                  "name":"Source Active","trait":{"id":"source-active",
-                   "mechanicalEffect":"fixture.source-active"}}
+                  {
+                    "id": "trait.fixture.passive-plate",
+                    "kind": "trait",
+                    "name": "Passive Plate",
+                    "mechanicalEffect": "fixture.passive-protection"
+                  },
+                  {
+                    "id": "trait.fixture.extended-senses",
+                    "kind": "trait",
+                    "name": "Extended Senses",
+                    "mechanicalEffect": "fixture.extended-senses"
+                  },
+                  {
+                    "id": "trait.fixture.tether",
+                    "kind": "trait",
+                    "name": "Tether Handling",
+                    "mechanicalEffect": "fixture.tether"
+                  },
+                  {
+                    "id": "trait.fixture.blast",
+                    "kind": "trait",
+                    "name": "Blast Configuration",
+                    "mechanicalEffect": "fixture.blast"
+                  },
+                  {
+                    "id": "trait.fixture.sensor-guard",
+                    "kind": "trait",
+                    "name": "Sensor Guard",
+                    "mechanicalEffect": "fixture.sensor-guard"
+                  },
+                  {
+                    "id": "trait.fixture.choice",
+                    "kind": "trait",
+                    "name": "A Choice",
+                    "chooseFrom": "fixture:any",
+                    "choiceCount": 1
+                  },
+                  {
+                    "id": "trait.fixture.ability-choice",
+                    "kind": "trait",
+                    "name": "Aptitude",
+                    "mechanicalEffect": "fixture.aptitude",
+                    "abilityChoice": {
+                      "from": [
+                        "intelligence",
+                        "wisdom"
+                      ],
+                      "perCharacter": true
+                    }
+                  },
+                  {
+                    "id": "trait.fixture.aptitude-dependent",
+                    "kind": "trait",
+                    "name": "Aptitude Dependent",
+                    "mechanicalEffect": "fixture.aptitude-dependent"
+                  },
+                  {
+                    "id": "trait.fixture.material-trait",
+                    "kind": "trait",
+                    "name": "Material Trait",
+                    "mechanicalEffect": "fixture.steel"
+                  },
+                  {
+                    "id": "trait.fixture.design-trait",
+                    "kind": "trait",
+                    "name": "Design Trait",
+                    "mechanicalEffect": "fixture.design"
+                  },
+                  {
+                    "id": "trait.fixture.enhancement-active",
+                    "kind": "trait",
+                    "name": "Active Enhancement",
+                    "mechanicalEffect": "fixture.enhancement"
+                  },
+                  {
+                    "id": "trait.fixture.source-passive",
+                    "kind": "trait",
+                    "name": "Source Passive",
+                    "mechanicalEffect": "fixture.source-passive"
+                  },
+                  {
+                    "id": "trait.fixture.source-active",
+                    "kind": "trait",
+                    "name": "Source Active",
+                    "mechanicalEffect": "fixture.source-active"
+                  }
                 ]
                 """);
             // CA-01 fixtures deliberately author overlapping canonical traits.

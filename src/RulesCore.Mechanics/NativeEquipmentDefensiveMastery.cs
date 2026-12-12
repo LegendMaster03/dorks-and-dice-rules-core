@@ -114,49 +114,60 @@ public sealed partial class NativeEquipmentQualifications
                 use, context.AttackEventId, item.HoldingId, item.Revision);
         }
 
+        NativeEquipmentDefenseCandidate StageArmorClass(NativeEquipmentDefenseEffect effect,
+            string componentId, bool reaction = false, bool activated = false, string? improvement = null) =>
+            NativeTraitActivityDefenseEffects.ArmorClass(catalog, componentId) is int amount
+                ? Stage(effect, context.ActorId, amount, reaction: reaction, activated: activated, improvement: improvement)
+                : Fail("mastery-effect-unresolved");
+
+        NativeEquipmentDefenseCandidate StageBlock(string target, bool improved, bool activated,
+            string? improvement = null) =>
+            NativeTraitActivityDefenseEffects.BlockDieSides(catalog, improved) is int sides
+                ? Stage(NativeEquipmentDefenseEffect.ReactionFlatReduction, target,
+                    context.ShieldAcBonus!.Value, sides, reaction: true, activated: activated, improvement: improvement)
+                : Fail("mastery-effect-unresolved");
+
         switch (traitId)
         {
             case "trait.equipment.parry" when ordinary && meleeSource && self && beforeOutcome &&
                 context.MeleeWeaponAttack && Available("trait.equipment.parry"):
                 bool quick = Available("trait.equipment.quick-parry");
-                return Stage(NativeEquipmentDefenseEffect.ReactionArmorClass, context.ActorId,
-                    quick ? 4 : 2, reaction: true, activated: quick,
-                    improvement: "trait.equipment.quick-parry");
+                return StageArmorClass(NativeEquipmentDefenseEffect.ReactionArmorClass,
+                    quick ? "trait.equipment.quick-parry" : "trait.equipment.parry",
+                    reaction: true, activated: quick, improvement: "trait.equipment.quick-parry");
             case "ordinary-block" when ordinary && shieldHit && self && training.Coverage.Proficient == true:
                 bool bulwark = Available("trait.equipment.bulwark");
-                return Stage(NativeEquipmentDefenseEffect.ReactionFlatReduction, context.ActorId,
-                    context.ShieldAcBonus!.Value, bulwark ? 10 : 6, reaction: true, activated: bulwark,
+                return StageBlock(context.ActorId, bulwark, activated: bulwark,
                     improvement: "trait.equipment.bulwark");
             case "trait.equipment.quick-parry" when meleeSource && self && beforeOutcome &&
                 context.MeleeWeaponAttack && Available("trait.equipment.parry"):
-                return Stage(NativeEquipmentDefenseEffect.ReactionArmorClass, context.ActorId, 4,
+                return StageArmorClass(NativeEquipmentDefenseEffect.ReactionArmorClass, traitId,
                     reaction: true, activated: true);
             case "trait.equipment.bulwark" when shieldHit && self:
-                return Stage(NativeEquipmentDefenseEffect.ReactionFlatReduction, context.ActorId,
-                    context.ShieldAcBonus!.Value, 10, reaction: true, activated: true);
+                return StageBlock(context.ActorId, improved: true, activated: true);
             case "trait.equipment.interception" when shieldHit && !self &&
                 context.AdjacentAllyInterpositionVerified:
                 // Bulwark changes the same Block die, not a second response.
-                return Stage(NativeEquipmentDefenseEffect.ReactionFlatReduction, context.ProtectedTargetId,
-                    context.ShieldAcBonus!.Value,
-                    Available("trait.equipment.bulwark") ? 10 : 6, reaction: true, activated: true);
+                return StageBlock(context.ProtectedTargetId,
+                    Available("trait.equipment.bulwark"), activated: true);
             case "trait.equipment.shield-wall" when shield && self && beforeOutcome &&
                 context.MatchingWillingShieldWallAllyVerified:
-                return Stage(NativeEquipmentDefenseEffect.ShieldArmorClass, context.ActorId, 1);
+                return StageArmorClass(NativeEquipmentDefenseEffect.ShieldArmorClass, traitId);
             case "trait.equipment.nimble-duelist" when !shield && self && beforeOutcome &&
                 resolved.Handling?.Handling == NativeEquipmentHandlingCategory.Light &&
                 context.PartialDefenseWithoutShieldVerified:
-                return Stage(NativeEquipmentDefenseEffect.DodgeArmorClass, context.ActorId, 1);
+                return StageArmorClass(NativeEquipmentDefenseEffect.DodgeArmorClass, traitId);
             case "trait.equipment.fortified-position" when meleeSource && self && beforeOutcome &&
                 context.BraceVerified && (context.MeleeAttackVerified || context.MeleeWeaponAttack):
-                return Stage(NativeEquipmentDefenseEffect.BraceArmorClass, context.ActorId, 2);
+                return StageArmorClass(NativeEquipmentDefenseEffect.BraceArmorClass, traitId);
             case "trait.equipment.redirect-strike" when shield && self &&
                 context.Window == NativeEquipmentDefenseWindow.OwnBlockSettled &&
                 context.MeleeWeaponAttack && context.PhysicalWeaponAttack &&
                 context.OwnBlockReducedMeleeDamageToZeroVerified &&
                 context.AttackerWithinRepositionReachVerified:
-                return Stage(NativeEquipmentDefenseEffect.RepositionContest, context.AttackerId, 5,
-                    activated: true);
+                return NativeTraitSpatialEffects.Feet(catalog, traitId, "reposition") is int reposition
+                    ? Stage(NativeEquipmentDefenseEffect.RepositionContest, context.AttackerId, reposition, activated: true)
+                    : Fail("mastery-effect-unresolved");
             default:
                 return Fail("mastery-defense-trigger-inapplicable");
         }

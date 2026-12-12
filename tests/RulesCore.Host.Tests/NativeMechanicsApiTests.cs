@@ -124,36 +124,125 @@ public sealed class NativeMechanicsApiTests
             // A compact first-party Origin fixture proves that only the
             // authenticated server may populate catalog eligibility evidence.
             File.WriteAllText(Path.Combine(package, "native", "origin-fixture.json"), """
-                {"entries":[
-                  {"id":"rule.creature-origination","name":"Origination",
-                   "kind":"rule","methodDefinitions":[
-                     {"id":"biological","name":"Biological"}]},
-                  {"id":"rule.low-light-vision","name":"Low-Light Vision","kind":"rule",
-                   "effects":[{"actualLightLevel":"dim","perceivedLightLevel":"bright"}]},
-                  {"id":"creature-type.humanoid","name":"Humanoid",
-                   "kind":"creatureType","parent":"creature",
-                   "originationMethods":["biological"]},
-                  {"id":"species.human","name":"Human","kind":"species",
-                   "selectable":true,"creatureType":"humanoid",
-                   "sizeChoice":{"from":["small","medium"],"when":"character-creation"},
-                   "walkingSpeedFeet":30},
-                  {"id":"species.plain","name":"Plain","kind":"species",
-                   "selectable":true,"creatureType":"humanoid",
-                   "size":"medium","walkingSpeedFeet":30},
-                  {"id":"species.elf","name":"Elf","kind":"species",
-                   "selectable":true,"creatureType":"fey","size":"medium",
-                   "walkingSpeedFeet":30},
-                  {"id":"species.fixture","name":"Fixture Species","kind":"species",
-                   "selectable":true,"creatureType":"humanoid",
-                   "size":"medium","walkingSpeedFeet":30,"traits":[
-                     {"id":"skilled","name":"Skilled",
-                      "grantType":"skill-proficiency",
-                      "chooseFrom":"any-native-skill","choiceCount":1},
-                     {"id":"low-light-vision","name":"Low-Light Vision",
-                      "rule":"rule.low-light-vision"}]},
-                  {"id":"skill.intimidation","name":"Intimidation","kind":"skill"},
-                  {"id":"competency.alchemy","name":"Alchemy","kind":"competency"}
-                ]}
+                {
+                  "entries": [
+                    {
+                      "id": "rule.creature-origination",
+                      "name": "Origination",
+                      "kind": "rule",
+                      "methodDefinitions": [
+                        {
+                          "id": "biological",
+                          "name": "Biological"
+                        }
+                      ],
+                      "biologicalTransmission": {
+                        "genes": {
+                          "trait.skilled": {
+                            "id": "skilled"
+                          },
+                          "trait.low-light-vision": {
+                            "id": "low-light-vision"
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "id": "rule.low-light-vision",
+                      "name": "Low-Light Vision",
+                      "kind": "rule",
+                      "effects": [
+                        {
+                          "actualLightLevel": "dim",
+                          "perceivedLightLevel": "bright"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "creature-type.humanoid",
+                      "name": "Humanoid",
+                      "kind": "creatureType",
+                      "parent": "creature",
+                      "originationMethods": [
+                        "biological"
+                      ]
+                    },
+                    {
+                      "id": "species.human",
+                      "name": "Human",
+                      "kind": "species",
+                      "selectable": true,
+                      "creatureType": "humanoid",
+                      "sizeChoice": {
+                        "from": [
+                          "small",
+                          "medium"
+                        ],
+                        "when": "character-creation"
+                      },
+                      "walkingSpeedFeet": 30
+                    },
+                    {
+                      "id": "species.plain",
+                      "name": "Plain",
+                      "kind": "species",
+                      "selectable": true,
+                      "creatureType": "humanoid",
+                      "size": "medium",
+                      "walkingSpeedFeet": 30
+                    },
+                    {
+                      "id": "species.elf",
+                      "name": "Elf",
+                      "kind": "species",
+                      "selectable": true,
+                      "creatureType": "fey",
+                      "size": "medium",
+                      "walkingSpeedFeet": 30
+                    },
+                    {
+                      "id": "species.fixture",
+                      "name": "Fixture Species",
+                      "kind": "species",
+                      "selectable": true,
+                      "creatureType": "humanoid",
+                      "size": "medium",
+                      "walkingSpeedFeet": 30,
+                      "traits": [
+                        {
+                          "traitId": "trait.skilled"
+                        },
+                        {
+                          "traitId": "trait.low-light-vision"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "skill.intimidation",
+                      "name": "Intimidation",
+                      "kind": "skill"
+                    },
+                    {
+                      "id": "competency.alchemy",
+                      "name": "Alchemy",
+                      "kind": "competency"
+                    },
+                    {
+                      "id": "trait.skilled",
+                      "kind": "trait",
+                      "name": "Skilled",
+                      "grantType": "skill-proficiency",
+                      "chooseFrom": "any-native-skill",
+                      "choiceCount": 1
+                    },
+                    {
+                      "id": "trait.low-light-vision",
+                      "kind": "trait",
+                      "name": "Low-Light Vision",
+                      "rule": "rule.low-light-vision"
+                    }
+                  ]
+                }
                 """);
             // Use an isolated copy of the real native package for synthetic
             // future-catalog tests. No fixture spell or feat enters production.
@@ -2894,8 +2983,7 @@ public sealed class NativeMechanicsApiTests
         provider.Stored = new(SupernaturalCharacter, 1, 2, primary, proposal, life!.Authorization,
             [new("class.fixture-training", "class-skill-1", "skill.survival")],
             [new("class.fixture-training", "class-competency-1", "competency.disguise", Proficient: true)],
-            new Dictionary<string, string>(), new Dictionary<string, string>(),
-            NativeCompetencyDuplicateProficiencyPolicy.AddRank);
+            new Dictionary<string, string>());
         using var stale = await Send(1);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, stale.StatusCode);
         using var pending = await Send();
@@ -2915,7 +3003,7 @@ public sealed class NativeMechanicsApiTests
         Assert.Equal("skill.stealth", Assert.Single(result.GetProperty("skillReplacements")
             .EnumerateArray()).GetProperty("replacementSkillId").GetString());
         var disguise = result.GetProperty("competencies").GetProperty("training").GetProperty("competency.disguise");
-        Assert.False(disguise.GetProperty("proficient").GetBoolean());
+        Assert.False(disguise.TryGetProperty("proficient", out _));
         Assert.Equal(1, disguise.GetProperty("ranks").GetInt32());
         Assert.False(json.RootElement.GetProperty("committed").GetBoolean());
         Assert.Equal(JsonValueKind.Null, json.RootElement.GetProperty("originProgression").ValueKind);
@@ -2943,6 +3031,7 @@ public sealed class NativeMechanicsApiTests
         using var progressedJson = JsonDocument.Parse(raw);
         var progression = progressedJson.RootElement.GetProperty("originProgression");
         Assert.Equal(5, progression.GetProperty("characterLevel").GetInt32());
+        Assert.False(progression.TryGetProperty("skillRanks", out _));
         var hp = progression.GetProperty("hitPoints");
         Assert.Equal("resolved", hp.GetProperty("status").GetString());
         Assert.Equal(5, hp.GetProperty("maximumHitPointBonus").GetInt32());
@@ -3042,8 +3131,7 @@ public sealed class NativeMechanicsApiTests
                 ["intelligence"] = 10, ["wisdom"] = 10, ["charisma"] = 10 },
             [new("class.fixture-training", 1, "class-1")]);
         provider.Stored = new(SupernaturalCharacter, 1, 2, primary, proposal, authorization, [], [],
-            new Dictionary<string, string>(), new Dictionary<string, string>(),
-            NativeCompetencyDuplicateProficiencyPolicy.AddRank,
+            new Dictionary<string, string>(),
             new(catalog.RulesetId, catalog.Fingerprint, [new("class.fixture-training", "class-1")]));
         const string endpoint = "/api/mechanics/v1/characters/training/resolve";
         async Task<HttpResponseMessage> Send()
@@ -3065,10 +3153,14 @@ public sealed class NativeMechanicsApiTests
         Assert.Equal("equipment.tool.thieves-tools", choice.GetProperty("originalQualificationId").GetString());
         Assert.DoesNotContain(choice.GetProperty("eligibleQualificationIds").EnumerateArray(),
             x => x.GetString() == "equipment.tool.dice-set");
-        var provenance = new NativeEquipmentQualificationProvenance("class.fixture-training", "class-1", "tool-thieves-tools");
+        var key = choice.GetProperty("choiceKey").GetString()!;
+        var provenance = choice.GetProperty("provenance");
+        Assert.False(string.IsNullOrWhiteSpace(key));
+        Assert.False(string.IsNullOrWhiteSpace(provenance.GetProperty("sourceOccurrenceId").GetString()));
         provider.Stored = provider.Stored with
         {
-            EquipmentAlternatives = [new(provenance, "equipment.tool.thieves-tools", "equipment.tool.playing-card-set")]
+            EquipmentDuplicateSelections = new Dictionary<string, string>
+            { [key] = "equipment.tool.playing-card-set" }
         };
         using var completed = await Send();
         raw = await completed.Content.ReadAsStringAsync();
@@ -3077,7 +3169,9 @@ public sealed class NativeMechanicsApiTests
         var result = json.RootElement.GetProperty("equipment");
         var qualifications = result.GetProperty("equipment").GetProperty("qualifications").EnumerateArray().ToArray();
         Assert.Single(qualifications, q => q.GetProperty("qualificationId").GetString() == "equipment.tool.thieves-tools");
-        Assert.Single(qualifications, q => q.GetProperty("qualificationId").GetString() == "equipment.tool.playing-card-set");
+        var replacement = Assert.Single(qualifications, q => q.GetProperty("qualificationId").GetString() == "equipment.tool.playing-card-set");
+        Assert.True(JsonElement.DeepEquals(provenance, Assert.Single(replacement.GetProperty("provenance").EnumerateArray())));
+        Assert.Equal(key, Assert.Single(result.GetProperty("duplicateChoiceOptions").EnumerateArray()).GetProperty("choiceKey").GetString());
         var shortbow = Assert.Single(qualifications, q => q.GetProperty("qualificationId").GetString() == "equipment.weapon.shortbow");
         Assert.Equal(2, shortbow.GetProperty("provenance").GetArrayLength());
 
@@ -3119,10 +3213,18 @@ public sealed class NativeMechanicsApiTests
         {
             Primary = primary,
             OtherEquipmentSources = verifiedSources,
-            EquipmentAlternatives = [new(provenance, "equipment.tool.thieves-tools", "equipment.tool.dice-set")]
+            EquipmentDuplicateSelections = new Dictionary<string, string>
+            { [key] = "equipment.tool.dice-set" }
         };
         using var covered = await Send();
         Assert.Equal(HttpStatusCode.UnprocessableEntity, covered.StatusCode);
+        provider.Stored = provider.Stored with
+        {
+            EquipmentDuplicateSelections = new Dictionary<string, string>
+            { ["stale-choice-key"] = "equipment.tool.playing-card-set" }
+        };
+        using var stale = await Send();
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, stale.StatusCode);
     }
 
     [Fact]
@@ -4406,7 +4508,7 @@ public sealed class NativeMechanicsApiTests
         // Skill and Competency summaries are safe identities only, not raw
         // native definitions or private content. Empty result sets are valid.
         foreach (var category in new[] { "species", "ancestry", "skill", "competency", "monster", "item", "feat", "spell",
-            "origin-trait", "construct-component", "construct-power-source", "construct-material",
+            "trait", "construct-component", "construct-power-source", "construct-material",
             "construct-design", "construct-enhancement", "upbringing", "background" })
         {
             using var catalogSearch = await fixture.Client.SendAsync(fixture.Authenticated(

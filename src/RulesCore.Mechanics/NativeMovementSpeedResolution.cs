@@ -5,7 +5,7 @@ namespace RulesCore.Mechanics;
 
 // Non-equipment adjustments are already selected and scoped by their
 // actual source owners (including their own stacking/exception rules).
-// Slow/Hamstring remain the exclusive responsibility of timed equipment.
+// Timed equipment retains its existing source-specific receiving.
 public enum NativeMovementSpeedOperation { Add, Multiply, Cap }
 public sealed record NativeMovementSpeedAdjustment(string SourceId, string OccurrenceId,
     NativeMovementSpeedOperation Operation, decimal Value);
@@ -72,7 +72,8 @@ internal static class NativeMovementSpeedResolution
             decimal beforeTimed = Math.Max(0m, r.BaseSpeed + r.Adjustments.Where(a =>
                 a.Operation == NativeMovementSpeedOperation.Add).Sum(a => a.Value));
             var timed = NativeEquipmentTimedUse.Plan(new(r.EncounterId, r.EventId, r.ActorId,
-                NativeEquipmentTimedUseKind.Speed, scope.Effects, ApplicableSpeed: beforeTimed), authority);
+                NativeEquipmentTimedUseKind.Speed, scope.Effects, ApplicableSpeed: beforeTimed), authority,
+                catalog);
             if (timed.Status != "resolved" || timed.Speed is not decimal speed ||
                 timed.ConsumedOccurrenceIds is not { Count: 0 } || timed.ExpiredOccurrenceIds is null)
                 return Fail(timed.Status == "resolved" ? "invalid-input" : timed.Status,

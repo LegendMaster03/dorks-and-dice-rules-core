@@ -153,7 +153,7 @@ internal static class NativeManufacturingChecks
         var other = 0;
         if (values["allowOtherModifier"].GetBoolean())
         {
-            var modifierBinding = NativeCraftingRecipeChecks.Binding(scope, check, actor.CharacterId, context);
+            var modifierBinding = NativeCraftingCheckEvidence.Binding(scope, check.ParticipantRole, actor.CharacterId, check.ContributionKey, context);
             if (modifierBinding is null) return Fail("manufacturing-modifier-binding-unresolved");
             var modifier = planning ? scope.InspectInput(ModifierKey, occurrence, modifierBinding) :
                 scope.GetInput(ModifierKey, occurrence, modifierBinding);
@@ -170,7 +170,7 @@ internal static class NativeManufacturingChecks
                 return Fail("manufacturing-modifier-evidence-invalid");
         }
         var rollContext = JsonSerializer.SerializeToElement(new { check = context, other, allowManual });
-        var binding = NativeCraftingRecipeChecks.Binding(scope, check, actor.CharacterId, rollContext);
+        var binding = NativeCraftingCheckEvidence.Binding(scope, check.ParticipantRole, actor.CharacterId, check.ContributionKey, rollContext);
         if (binding is null) return Fail("manufacturing-check-binding-unresolved");
         var roll = planning ? scope.InspectInput(CheckKey, occurrence, binding) :
             scope.GetInput(CheckKey, occurrence, binding);

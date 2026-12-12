@@ -140,6 +140,7 @@ public static partial class NativeOriginApiEndpoints
                 innateSpells = NativeOriginInnateSpellProgressionProjector.Project(catalog, result, request.CharacterLevel),
                 hitPointProgression = NativeOriginHitPointProgressionProjector.Project(catalog, result, request.CharacterLevel),
                 allocation = BiologicalAllocation(catalog, result),
+                traitPresentation = NativeOriginTraitPresentation.Project(result),
                 result
             });
         });
@@ -393,6 +394,7 @@ public static partial class NativeOriginApiEndpoints
                 originHitPointContribution = NativeOriginHitPointProgressionProjector.Describe(catalog, result),
                 primaryProjectionCoverage = NativeOriginPrimaryProjectionCoverage.Project(catalog, result),
                 allocation = BiologicalAllocation(catalog, result),
+                traitPresentation = NativeOriginTraitPresentation.Project(result),
                 result
             });
         });
@@ -455,6 +457,7 @@ public static partial class NativeOriginApiEndpoints
                 intrinsics = NativeOriginPrimaryProjectionCoverage.ProjectConstructIntrinsics(result),
                 primaryProjectionCoverage = NativeOriginPrimaryProjectionCoverage.ProjectConstruct(catalog, result),
                 movementModes = NativeOriginMovementModeProjector.ProjectConstruct(catalog, result),
+                traitPresentation = NativeOriginTraitPresentation.Project(result.Origin),
                 result
             });
         });

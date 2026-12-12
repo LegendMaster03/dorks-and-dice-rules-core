@@ -1,3 +1,5 @@
+using RulesCore.Content;
+
 namespace RulesCore.Mechanics;
 
 internal enum NativeEquipmentTechniqueStepKind : byte
@@ -112,87 +114,82 @@ public sealed partial class NativeEquipmentQualifications
             return Fail("mastery-trait-unavailable");
         bool withinReach = profile.ReachFeet is decimal reach &&
             context.Targets.Select((t, i) => t.DistanceFeet <= reach ||
-                (context.LongTetherStepIndex == i && t.DistanceFeet - reach <= 5)).All(x => x);
+                (context.LongTetherStepIndex == i && NativeTraitSpatialEffects.WithinExtendedReach(catalog, reach, t.DistanceFeet))).All(x => x);
         bool withinNormal = profile.NormalRangeFeet is decimal normal &&
             context.Targets.All(t => t.DistanceFeet <= normal);
         bool withinRange = melee ? withinReach : profile.MaximumRangeFeet is decimal maximum &&
             context.Targets.All(t => t.DistanceFeet <= maximum);
         int count = context.Targets.Count;
-        bool distinct = context.Targets.Select(t => t.TargetId).Distinct(StringComparer.Ordinal).Count() == count;
+        if (!NativeTraitTechniquePatterns.TryRead(catalog, traitId, out var pattern))
+            return Fail("mastery-effect-unresolved");
+        if (!pattern.MatchesTargets(context.Targets.Select(t => t.TargetId).ToArray()))
+            return Fail("mastery-technique-trigger-inapplicable");
 
-        string? activity = "replace-attack";
-        bool bonus = false;
-        NativeEquipmentTechniqueStepKind kind = NativeEquipmentTechniqueStepKind.Attack;
+        string? activity = pattern.Activity;
+        bool bonus = pattern.BonusAction;
+        NativeEquipmentTechniqueStepKind kind = pattern.StepKind;
         int? displacement = null, cap = null;
         int omitAfter = int.MaxValue;
         bool sharedProjectile = false;
         NativeEquipmentDamageDice? supplemental = null;
         NativeEquipmentOrdinaryAttackCommitment? commitment = null;
-        bool VerifyOrdinaryCommitment(int count) =>
+        // The component already supplies constituent count and the exact
+        // ordinary-opportunity count. Keep source/trigger and identity checks here.
+        bool VerifyOrdinaryCommitment() =>
             context.OrdinaryAttackCommitment is { Verified: true } payment &&
             ValidId(payment.AttackActionId) && payment.OpportunityIds is { } ids &&
-            ids.Count == count && ids.All(ValidId) &&
-            ids.Distinct(StringComparer.Ordinal).Count() == count;
+            ids.Count == pattern.VerifiedOrdinaryOpportunities && ids.All(ValidId) &&
+            ids.Distinct(StringComparer.Ordinal).Count() == ids.Count;
         switch (name)
         {
-            case "concentrated-shot" when projectile && damage && withinRange && count == 1 &&
-                profile.Dice is { } dice && VerifyOrdinaryCommitment(2):
+            case "concentrated-shot" when projectile && damage && withinRange &&
+                profile.Dice is { } dice && VerifyOrdinaryCommitment():
                 supplemental = dice;
                 commitment = context.OrdinaryAttackCommitment;
-                activity = "replace-two-ordinary-attacks";
                 break;
-            case "suppressive-shot" when projectile && damage && withinNormal && count == 1 &&
-                VerifyOrdinaryCommitment(1):
+            case "suppressive-shot" when projectile && damage && withinNormal &&
+                VerifyOrdinaryCommitment():
                 commitment = context.OrdinaryAttackCommitment;
                 break;
-            case "battery-strike" when melee && damage && withinReach && count == 2 && !distinct:
-                bonus = true;
+            case "battery-strike" or "whirling-strike" when melee && damage && withinReach:
                 break;
-            case "flurry" when damage && withinRange && count == 3 &&
+            case "flurry" when damage && withinRange &&
                 profile.Handling?.Handling == NativeEquipmentHandlingCategory.Light:
-                bonus = true;
                 omitAfter = 0;
                 break;
-            case "hail-of-ammunition" when projectile && damage && withinNormal && distinct:
-                activity = "action";
+            case "hail-of-ammunition" when projectile && damage && withinNormal:
                 break;
-            case "piercing-shot" when projectile && damage && withinNormal && distinct && count <= 2 &&
+            case "piercing-shot" when projectile && damage && withinNormal &&
                 (count == 1 || context.AlignedDeliveryVerified) && profile.Ammunition is { } ammo &&
                 Number(ammo, "perAttack") == 1:
                 omitAfter = 0;
                 sharedProjectile = true;
                 break;
-            case "whirling-strike" when melee && damage && withinReach && distinct:
-                activity = "action";
+            case "shockwave" when melee && withinReach:
+                displacement = NativeTraitSpatialEffects.Feet(catalog, traitId, "push");
+                if (displacement is null) return Fail("mastery-effect-unresolved");
                 break;
-            case "shockwave" when melee && withinReach && distinct:
-                activity = "action";
-                kind = NativeEquipmentTechniqueStepKind.DisplacementContest;
-                displacement = 10;
+            case "sweeping-trip" when melee && withinReach:
                 break;
-            case "sweeping-trip" when melee && withinReach && distinct:
-                activity = "action";
-                kind = NativeEquipmentTechniqueStepKind.TripContest;
+            case "hamstring" or "reeling-blow" when damage && withinRange:
+                if (name == "hamstring" && !NativeMovementSpeedTrait.TryRead(catalog, traitId, out _) ||
+                    name == "reeling-blow" && NativeTraitActivityDefenseEffects.Restriction(catalog, traitId) !=
+                        NativeEquipmentTimedUseKind.Reaction)
+                    return Fail("mastery-effect-unresolved");
                 break;
-            case "hamstring" or "reeling-blow" when damage && withinRange && count == 1:
-                break;
-            case "skewer" when melee && profile.DamageType == "piercing" && damage && withinReach && count == 1:
+            case "skewer" when melee && profile.DamageType == "piercing" && damage && withinReach:
                 break;
             case "shield-slam" when CategoryOf(source.EquipmentTypeId) == "shield" &&
-                melee && damage && withinReach && count == 1:
+                melee && damage && withinReach:
                 break;
-            case "wrap" when melee && withinReach && count == 1 &&
+            case "wrap" when melee && withinReach &&
                 GroupCovers("equipment.group.weapon.flexible", source.EquipmentTypeId) == true:
-                kind = NativeEquipmentTechniqueStepKind.WeaponGrappleContest;
                 break;
             case "cleave" when melee && damage && withinReach:
-                activity = null;
                 omitAfter = -1;
                 break;
             case "heavy-cleave" when melee && damage && withinReach &&
                 context.OriginalOrdinaryZeroHpDamageVerified && context.ExcessHpDamage is > 0:
-                activity = null;
-                kind = NativeEquipmentTechniqueStepKind.ExcessDamageTransferAttack;
                 cap = context.ExcessHpDamage;
                 break;
             default:
@@ -226,7 +223,8 @@ public sealed partial class NativeEquipmentQualifications
     // activation or rider entitlement. The host preserves the original
     // plan and pays all costs before any constituent attack.
     internal static NativeEquipmentTechniqueOutcomeCandidate StageTechniqueOutcome(
-        NativeEquipmentTechniqueCandidate plan, NativeEquipmentTechniqueOutcomeContext context)
+        NativeEquipmentTechniqueCandidate plan, NativeEquipmentTechniqueOutcomeContext context,
+        NativeCatalogSnapshot? effectCatalog = null)
     {
         ArgumentNullException.ThrowIfNull(plan);
         ArgumentNullException.ThrowIfNull(context);
@@ -269,6 +267,13 @@ public sealed partial class NativeEquipmentQualifications
             _ => (NativeEquipmentTechniqueOutcomeEffect?)null
         };
         if (effect is null) return Fail("mastery-technique-outcome-inapplicable");
+        int? displacement = null;
+        if (effect is NativeEquipmentTechniqueOutcomeEffect.PushContest or NativeEquipmentTechniqueOutcomeEffect.PushAndProneContest)
+        {
+            displacement = NativeTraitSpatialEffects.Feet(effectCatalog, activation.TraitId,
+                effect == NativeEquipmentTechniqueOutcomeEffect.PushContest ? "push" : "push-and-prone");
+            if (displacement is null) return Fail("mastery-effect-unresolved");
+        }
         var use = new NativeEquipmentMasteryUse(context.OperationId, context.ActorId,
             context.TurnRefreshId, activation.TraitId, context.EventId, activation.HoldingId,
             activation.HoldingRevision, context.AttackEventId, ProfileId: source.ProfileId,
@@ -276,8 +281,7 @@ public sealed partial class NativeEquipmentQualifications
         var usage = NativeEquipmentMasteryUsage.Check(use, context.CommittedUses);
         if (usage != "available") return Fail(usage);
         return new("staged", use, effect, context.TargetId,
-            effect is NativeEquipmentTechniqueOutcomeEffect.PushContest or
-                NativeEquipmentTechniqueOutcomeEffect.PushAndProneContest ? 5 : null,
+            displacement,
             effect is NativeEquipmentTechniqueOutcomeEffect.HalfSpeed or
                 NativeEquipmentTechniqueOutcomeEffect.PreventReactions or
                 NativeEquipmentTechniqueOutcomeEffect.NextAttackDisadvantageUntilVoluntaryDeparture

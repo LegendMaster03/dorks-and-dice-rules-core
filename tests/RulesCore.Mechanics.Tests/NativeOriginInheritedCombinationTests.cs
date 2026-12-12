@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using RulesCore.Content;
 using RulesCore.Mechanics;
 using Xunit;
@@ -45,6 +46,16 @@ public sealed class NativeOriginInheritedCombinationTests
             var destination = Path.Combine(package.FullName, Path.GetRelativePath(previous, file));
             Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
             File.Copy(file, destination);
+        }
+        var definition = JsonNode.Parse(mechanics)!.AsObject();
+        if (definition["kind"]?.GetValue<string>() == "trait")
+        {
+            var rulePath = Path.Combine(package.FullName, "native", "rules", "creature-origination.json");
+            var rule = JsonNode.Parse(File.ReadAllText(rulePath))!.AsObject();
+            var genes = rule["biologicalTransmission"]!["genes"]!.AsObject();
+            var id = definition["id"]!.GetValue<string>();
+            genes[id] = new JsonObject { ["id"] = id };
+            File.WriteAllText(rulePath, rule.ToJsonString());
         }
         File.WriteAllText(Path.Combine(package.FullName, "native", "unfamiliar.json"), mechanics);
         return NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(temporary.FullName, "first-party-001"));
@@ -284,12 +295,11 @@ public sealed class NativeOriginInheritedCombinationTests
         var temporary = Directory.CreateTempSubdirectory("origin-unfamiliar-");
         try
         {
-            using var payload = JsonDocument.Parse(trait);
-            var catalog = CatalogWithAdditionalDefinition(temporary, JsonSerializer.Serialize(new
-            {
-                id = resultId, kind = "origin-trait", name = "Unfamiliar Effect",
-                trait = payload.RootElement
-            }));
+            var definition = JsonNode.Parse(trait)!.AsObject();
+            definition["id"] = resultId;
+            definition["kind"] = "trait";
+            definition["name"] = "Unfamiliar Effect";
+            var catalog = CatalogWithAdditionalDefinition(temporary, definition.ToJsonString());
             var (proposal, _) = Choose(catalog, tableRules: [Rule(result: resultId)]);
             var pricedKeys = new[] { "intrinsic:creatureType", "intrinsic:size",
                 "intrinsic:walkingSpeedFeet", "trait:" + resultId };

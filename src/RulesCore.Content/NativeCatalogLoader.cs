@@ -109,6 +109,7 @@ public static class NativeCatalogLoader
         // own source-specific reference validation before promotion.
         if (expected.RulesetId == "first-party-001")
         {
+            NativeTraitDefinitionCatalog.ValidateOriginUsages(entities);
             (resolvedEntities, traitReferences) = ResolveOriginTraitReferences(entities);
             ValidateConditionReferences(resolvedEntities);
             ValidateEquipmentReferences(resolvedEntities);
@@ -335,12 +336,12 @@ public static class NativeCatalogLoader
     /// entities. Only the canonical entity stores the mechanical definition on
     /// disk; the projection is for existing catalog consumers. Source paths and
     /// array indices remain authored occurrence identities, not definition IDs.
-    /// Legacy inline occurrences are accepted for isolated catalog fixtures.
     /// </summary>
     private static (List<NativeRuleEntity> Entities, Dictionary<string, string> References)
         ResolveOriginTraitReferences(IReadOnlyList<NativeRuleEntity> entities)
     {
         var byId = entities.ToDictionary(e => e.Id, StringComparer.Ordinal);
+        byId.TryGetValue("rule.creature-origination", out var originRule);
         var references = new Dictionary<string, string>(StringComparer.Ordinal);
         var resolved = new List<NativeRuleEntity>(entities.Count);
 
@@ -379,38 +380,24 @@ public static class NativeCatalogLoader
                             throw Invalid("invalid_origin_trait_reference",
                                 "Trait occurrences must be objects.");
 
-                        // Only reference entries acquire a canonical mechanical ID.
-                        // Inline entries remain supported for legacy test fixtures.
-                        var isReference = occurrence.TryGetProperty("traitId", out var reference);
-                        JsonElement payload;
-                        if (isReference)
-                        {
-                            if (occurrence.EnumerateObject().Count() != 1 ||
-                                reference.ValueKind != JsonValueKind.String ||
-                                !byId.TryGetValue(reference.GetString()!, out var definition) ||
-                                definition.Category != "origin-trait" ||
-                                !definition.Definition.TryGetProperty("trait", out var trait) ||
-                                trait.ValueKind != JsonValueKind.Object)
-                                throw Invalid("invalid_origin_trait_reference",
-                                    "Trait reference must identify an independent origin-trait definition.");
-                            payload = trait;
-                            references.Add(entity.Id + "#" + index, definition.Id);
-                        }
-                        else
-                        {
-                            payload = occurrence;
-                        }
+                        // Only explicit biological usage authorizes this source view.
+                        // The canonical ID remains independent of its occurrence index.
+                        if (occurrence.EnumerateObject().Count() != 1 ||
+                            !occurrence.TryGetProperty("traitId", out var reference) ||
+                            reference.ValueKind != JsonValueKind.String ||
+                            string.IsNullOrWhiteSpace(reference.GetString()) ||
+                            !byId.TryGetValue(reference.GetString()!, out var definition) ||
+                            !NativeTraitDefinitionCatalog.TryReadBiologicalPayload(originRule, definition, out var payload))
+                            throw Invalid("invalid_origin_trait_reference",
+                                "Trait reference must identify a flat canonical trait with explicit biological usage.");
 
-                        // Older consumers also identify traits by their local
-                        // source-qualified ID. Two occurrences with that same ID
-                        // become indistinguishable in inventories even when their
-                        // canonical definition IDs differ.
                         var localId = ReadString(payload, "id");
-                        if ((isReference && (string.IsNullOrWhiteSpace(localId) ||
-                                !string.Equals(localId, localId.Trim(), StringComparison.Ordinal))) ||
-                            (localId is not null && !seenLocalIds.Add(localId)))
+                        if (string.IsNullOrWhiteSpace(localId) ||
+                            !string.Equals(localId, localId.Trim(), StringComparison.Ordinal) ||
+                            !seenLocalIds.Add(localId))
                             throw Invalid("invalid_origin_trait_reference",
                                 "Source trait local IDs must be nonempty and unique.");
+                        references.Add(entity.Id + "#" + index, definition.Id);
 
                         payload.WriteTo(writer);
                         index++;

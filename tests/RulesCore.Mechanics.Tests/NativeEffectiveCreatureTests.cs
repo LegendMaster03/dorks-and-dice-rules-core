@@ -468,6 +468,8 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         return NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(root, "first-party-001"));
     }
 
+    // The creature is deliberately a fixture, not a new ruling about an SRD
+    // creature. Its trait definition is the actual native Dragonborn gene.
     private NativeEffectiveCreatureRequest Request(string occurrence = "runner-a",
         string definition = "monster.native-test-runner") =>
         new(catalog.RulesetId, catalog.Fingerprint, definition, occurrence, [],

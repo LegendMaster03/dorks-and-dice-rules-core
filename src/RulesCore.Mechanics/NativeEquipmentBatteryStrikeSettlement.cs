@@ -163,11 +163,13 @@ public sealed partial class NativeEquipmentQualifications
             return Fail("invalid-input", "Distinct declaration, attacks, damage, outcome and contest receipts required.");
         if (!authorize())
             return Fail("unauthorized", "Actual hit trigger and complete consequence evidence not verified.");
-        var staged = StageTechniqueOutcome(r.Commitment.Technique!, context);
+        var staged = StageTechniqueOutcome(r.Commitment.Technique!, context, catalog);
         if (staged.Status != "staged" || staged.Use is not { } use)
             return Fail(staged.Status, "Technique follow-up rejected.");
-        if (staged.Effect != (shield ? NativeEquipmentTechniqueOutcomeEffect.PushAndProneContest :
-                NativeEquipmentTechniqueOutcomeEffect.PushContest) || staged.Magnitude != 5)
+        // StageTechniqueOutcome has just decoded the authored distance.
+        // Keep the exact follow-up source and effect checks, not a second decode.
+        if (use.TraitId != trait || staged.Effect != (shield ? NativeEquipmentTechniqueOutcomeEffect.PushAndProneContest :
+                NativeEquipmentTechniqueOutcomeEffect.PushContest) || staged.Magnitude is not int maximum || maximum <= 0)
             return Fail("invalid-input", "Exact authored Push outcome required.");
         var live = ResolveVerifiedItemAttackProfile(projection, item, r.Source);
         if (live.Status != "resolved" || live.Profile is not { } profile)
@@ -193,7 +195,7 @@ public sealed partial class NativeEquipmentQualifications
                 d.SourceActorId != actor.ActorId || d.SourceId != trait || d.TargetId != context.TargetId ||
                 d.Resolution != checkpoint || d.ExpectedGrappleRevision != grapples.Revision ||
                 d.ExpectedConditionRevision != conditions.Revision || d.RequestedDistance <= 0 ||
-                d.RequestedDistance > 5 || d.ConditionEventId is not null && !receipts.Add(d.ConditionEventId) ||
+                d.RequestedDistance > maximum || d.ConditionEventId is not null && !receipts.Add(d.ConditionEventId) ||
                 d.HoldReach is null || d.HoldReach.Any(x => x is null ||
                     x.BreakEventId is not null && !receipts.Add(x.BreakEventId)))
                 return Fail("invalid-input", "Exact outward path within five-foot maximum required.");

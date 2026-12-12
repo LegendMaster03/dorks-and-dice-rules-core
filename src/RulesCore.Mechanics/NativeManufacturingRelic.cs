@@ -133,10 +133,9 @@ internal static class NativeManufacturingRelic
                 return Fail("manufacturing-relic-check-invalid");
             total = n;
         }
-        // The merged helper reconstructs matching fragments from exact
-        // holdings rather than trusting an aggregate caller fragment list.
+        // The shared helper derives matching fragments from exact holdings.
         var attemptRequest = new NativeRelicAssemblyRequest(
-            new(rule.OriginId, rule.MagicalResult, rarity?.ToString(), rank, [], true, true, true, rule.RequiredFragments),
+            new(rule.OriginId, rule.MagicalResult, rarity?.ToString(), rank, true, true, true, rule.RequiredFragments),
             total, rule.HistoryDifficultyClass, history?.PreviousAttemptFailed ?? false,
             history?.AdditionalMatchingFragmentsSinceFailure);
         var resolved = NativeCraftingRecipeRelic.Resolve(scope, attemptRequest, rule.FragmentDefinitions, allocations, authority.Facts);

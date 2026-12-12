@@ -79,7 +79,7 @@ public sealed partial class NativeEquipmentQualifications
             return Fail("unresolved-equipment-group", equipmentId);
 
         var definitions = new List<NativeTraitInheritanceDefinition>();
-        foreach (var trait in EquipmentOfKind("trait"))
+        foreach (var trait in EquipmentOfKind("trait").Where(NativeTraitDefinitionCatalog.IsTrait))
         {
             if (!NativeTraitGrantCatalog.TryReadGrants(trait.Definition, out var grants))
                 return Fail("invalid-trait-grants", trait.Id);

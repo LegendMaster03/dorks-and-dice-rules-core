@@ -129,7 +129,7 @@ internal static class NativeOriginDependentBinder
                     x.RequirementId == choiceId).ToArray() ?? [];
                 if (selection.Length != 1 ||
                     selection[0].SelectedOptionIds is not { Count: 1 } ||
-                    !NativeChoicePermits(catalog, id, selection[0].SelectedOptionIds[0]))
+                    !NativeChoicePermits(catalog, owner.Identity, selection[0].SelectedOptionIds[0]))
                 {
                     Issue("origin-binding-choice-invalid",
                         grant.Id + ":" + binding.Name,
@@ -221,20 +221,19 @@ internal static class NativeOriginDependentBinder
     {
         var id = grant.Identity.MechanicalDefinitionId;
         return id is not null &&
-            catalog.TryGetById(id, out var entity) && entity is not null &&
-            entity.Category == "origin-trait" &&
-            entity.Definition.TryGetProperty("trait", out var trait) &&
+            catalog.TryGetById(id, out var entity) &&
+            NativeOriginOccurrenceTraitReader.TryRead(catalog, entity, grant.Identity, out var trait) &&
             trait.TryGetProperty("originBindings", out var bindings) &&
             bindings.TryGetProperty(key, out var canonical) &&
             JsonElement.DeepEquals(canonical, actual);
     }
 
     private static bool NativeChoicePermits(NativeCatalogSnapshot catalog,
-        string traitId, string value)
+        NativeOriginCharacteristicIdentity identity, string value)
     {
-        return catalog.TryGetById(traitId, out var entity) &&
-            entity is not null && entity.Category == "origin-trait" &&
-            entity.Definition.TryGetProperty("trait", out var trait) &&
+        return identity.MechanicalDefinitionId is { } traitId &&
+            catalog.TryGetById(traitId, out var entity) &&
+            NativeOriginOccurrenceTraitReader.TryRead(catalog, entity, identity, out var trait) &&
             trait.TryGetProperty("abilityChoice", out var choice) &&
             choice.TryGetProperty("from", out var from) &&
             from.ValueKind == JsonValueKind.Array &&
@@ -294,4 +293,29 @@ internal static class NativeOriginDependentBinder
         obj.ValueKind == JsonValueKind.Object &&
         obj.TryGetProperty(key, out var item) &&
         item.ValueKind == JsonValueKind.String ? item.GetString() : null;
+
+    // These direct-binding fields already existed in the native trait grammar.
+    // Check the referenced parameter itself, not an ancestry-specific literal
+    // embedded anywhere in the JSON text. Deferred bindings still use Bind.
+    internal static bool HasUnboundDirectParameters(JsonElement trait,
+        IReadOnlyDictionary<string, JsonElement> parameters)
+    {
+        var bindings = trait.TryGetProperty("originBindings", out var declared)
+            ? declared : default;
+        bool Missing(JsonElement value, string field, string parameter)
+        {
+            if (Text(value, field) != parameter) return false;
+            return bindings.ValueKind != JsonValueKind.Object ||
+                !bindings.TryGetProperty(parameter, out var binding) ||
+                Text(binding, "lookup") is not ("leaf" or "nearest") ||
+                !parameters.ContainsKey(parameter);
+        }
+        return Missing(trait, "areaFrom", "area") ||
+            (trait.TryGetProperty("damage", out var damage) &&
+                Missing(damage, "typeFrom", "damageType")) ||
+            (trait.TryGetProperty("damageResistance", out var resistance) &&
+                Missing(resistance, "damageTypeFrom", "damageType")) ||
+            (trait.TryGetProperty("damageResistanceOverride", out var immunity) &&
+                Missing(immunity, "damageTypeFrom", "damageType"));
+    }
 }

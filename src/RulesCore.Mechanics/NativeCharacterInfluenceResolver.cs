@@ -613,8 +613,7 @@ public static class NativeCharacterInfluenceResolver
             return (effect.Operation is NativeInfluenceOperation.Add or NativeInfluenceOperation.Suppress) &&
                 effect.NumericValue is null && effect.BooleanValue is null && effect.TextValue is null;
 
-        var isBool = effect.Characteristic is NativeInfluenceCharacteristic.SkillProficient
-            or NativeInfluenceCharacteristic.CompetencyProficient;
+        var isBool = effect.Characteristic == NativeInfluenceCharacteristic.SkillProficient;
         if (isBool)
             return effect.Operation == NativeInfluenceOperation.Replace &&
                 effect.BooleanValue is not null && effect.NumericValue is null && effect.TextValue is null;
@@ -639,11 +638,6 @@ public static class NativeCharacterInfluenceResolver
         NativeCharacterInfluenceEffect effect,
         IReadOnlyDictionary<string, string> expression,
         HashSet<string> sheets) =>
-        // Legacy persisted effect shapes remain readable for provenance,
-        // but the native progression authoring path must not issue these
-        // retired mechanical characteristics again.
-        effect.Characteristic is not (NativeInfluenceCharacteristic.SkillRanks or
-            NativeInfluenceCharacteristic.CompetencyProficient) &&
         ValidEffect(effect with { AuthorizationEvidenceId = "planner.structural-validation" },
             sheets) &&
         NumericExpressionValid(expression, effect.ExpressionConditions);
@@ -654,12 +648,10 @@ public static class NativeCharacterInfluenceResolver
         return effect.Characteristic switch
         {
             NativeInfluenceCharacteristic.AbilityScore => "abilityScores." + key,
-            NativeInfluenceCharacteristic.SkillRanks => "skills." + key + ".ranks",
             NativeInfluenceCharacteristic.SkillProficient => "skills." + key + ".proficient",
             NativeInfluenceCharacteristic.SkillMiscModifier => "skills." + key + ".miscModifier",
             NativeInfluenceCharacteristic.SkillAbility => "skills." + key + ".ability",
             NativeInfluenceCharacteristic.CompetencyRanks => "competencies." + key + ".ranks",
-            NativeInfluenceCharacteristic.CompetencyProficient => "competencies." + key + ".proficient",
             NativeInfluenceCharacteristic.CompetencyMiscModifier => "competencies." + key + ".miscModifier",
             NativeInfluenceCharacteristic.CompetencyAbility => "competencies." + key + ".ability",
             NativeInfluenceCharacteristic.DefenseContribution => "defenseContributions." + key,
@@ -685,10 +677,8 @@ public static class NativeCharacterInfluenceResolver
             if (change.Replacement is not null) return true;
             return target switch
             {
-                NativeInfluenceCharacteristic.SkillRanks or
-                    NativeInfluenceCharacteristic.CompetencyRanks => change.Ranks is not null,
-                NativeInfluenceCharacteristic.SkillProficient or
-                    NativeInfluenceCharacteristic.CompetencyProficient => change.Proficient is not null,
+                NativeInfluenceCharacteristic.CompetencyRanks => change.Ranks is not null,
+                NativeInfluenceCharacteristic.SkillProficient => change.Proficient is not null,
                 NativeInfluenceCharacteristic.SkillMiscModifier or
                     NativeInfluenceCharacteristic.CompetencyMiscModifier => change.MiscModifier is not null,
                 NativeInfluenceCharacteristic.SkillAbility or
@@ -699,13 +689,11 @@ public static class NativeCharacterInfluenceResolver
         return effect.Characteristic switch
         {
             NativeInfluenceCharacteristic.AbilityScore => Map(patch.AbilityScores, key),
-            NativeInfluenceCharacteristic.SkillRanks or
             NativeInfluenceCharacteristic.SkillProficient or
             NativeInfluenceCharacteristic.SkillMiscModifier or
             NativeInfluenceCharacteristic.SkillAbility =>
                 Training(patch.Skills, key, effect.Characteristic),
             NativeInfluenceCharacteristic.CompetencyRanks or
-            NativeInfluenceCharacteristic.CompetencyProficient or
             NativeInfluenceCharacteristic.CompetencyMiscModifier or
             NativeInfluenceCharacteristic.CompetencyAbility =>
                 Training(patch.Competencies, key, effect.Characteristic),
@@ -735,8 +723,7 @@ public static class NativeCharacterInfluenceResolver
         var valid = characteristic switch
         {
             NativeInfluenceCharacteristic.AbilityScore => value is >= 0 and <= 1000,
-            NativeInfluenceCharacteristic.SkillRanks or
-                NativeInfluenceCharacteristic.CompetencyRanks or
+            NativeInfluenceCharacteristic.CompetencyRanks or
                 NativeInfluenceCharacteristic.HitPointGain or
                 NativeInfluenceCharacteristic.BaseWalkSpeed => value is >= 0 and <= maxMagnitude,
             NativeInfluenceCharacteristic.SkillMiscModifier or
@@ -782,8 +769,7 @@ public static class NativeCharacterInfluenceResolver
                 effect.Operation == NativeInfluenceOperation.Add ? [key] : [],
                 effect.Operation == NativeInfluenceOperation.Suppress ? [key] : []));
 
-        var isSkill = c is NativeInfluenceCharacteristic.SkillRanks
-            or NativeInfluenceCharacteristic.SkillProficient
+        var isSkill = c is NativeInfluenceCharacteristic.SkillProficient
             or NativeInfluenceCharacteristic.SkillMiscModifier
             or NativeInfluenceCharacteristic.SkillAbility;
         var existingMap = isSkill ? current.Skills : current.Competencies;
@@ -792,9 +778,9 @@ public static class NativeCharacterInfluenceResolver
             existingMap.TryGetValue(key, out existing);
         NativeSheetTrainingPatch training = c switch
         {
-            NativeInfluenceCharacteristic.SkillRanks or NativeInfluenceCharacteristic.CompetencyRanks =>
+            NativeInfluenceCharacteristic.CompetencyRanks =>
                 new(Ranks: new(Number(existing?.Ranks))),
-            NativeInfluenceCharacteristic.SkillProficient or NativeInfluenceCharacteristic.CompetencyProficient =>
+            NativeInfluenceCharacteristic.SkillProficient =>
                 new(Proficient: new(effect.BooleanValue!.Value)),
             NativeInfluenceCharacteristic.SkillMiscModifier or NativeInfluenceCharacteristic.CompetencyMiscModifier =>
                 new(MiscModifier: new(Number(existing?.MiscModifier))),

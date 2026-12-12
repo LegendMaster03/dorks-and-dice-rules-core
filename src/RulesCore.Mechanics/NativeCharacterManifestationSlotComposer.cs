@@ -216,13 +216,11 @@ internal static class NativeCharacterManifestationSlotComposer
                 (conditions.Replace ||
                  conditions.Added.Contains(key, StringComparer.Ordinal) ||
                  conditions.Removed?.Contains(key, StringComparer.Ordinal) == true),
-            NativeInfluenceCharacteristic.SkillRanks or
-                NativeInfluenceCharacteristic.SkillProficient or
+            NativeInfluenceCharacteristic.SkillProficient or
                 NativeInfluenceCharacteristic.SkillMiscModifier or
                 NativeInfluenceCharacteristic.SkillAbility =>
                 HasTrainingProperty(patch.Skills, key, slot.Characteristic),
             NativeInfluenceCharacteristic.CompetencyRanks or
-                NativeInfluenceCharacteristic.CompetencyProficient or
                 NativeInfluenceCharacteristic.CompetencyMiscModifier or
                 NativeInfluenceCharacteristic.CompetencyAbility =>
                 HasTrainingProperty(patch.Competencies, key, slot.Characteristic),
@@ -244,11 +242,8 @@ internal static class NativeCharacterManifestationSlotComposer
         if (item.Replacement is not null) return true;
         return characteristic switch
         {
-            NativeInfluenceCharacteristic.SkillRanks or
-                NativeInfluenceCharacteristic.CompetencyRanks => item.Ranks is not null,
-            NativeInfluenceCharacteristic.SkillProficient or
-                NativeInfluenceCharacteristic.CompetencyProficient =>
-                item.Proficient is not null,
+            NativeInfluenceCharacteristic.CompetencyRanks => item.Ranks is not null,
+            NativeInfluenceCharacteristic.SkillProficient => item.Proficient is not null,
             NativeInfluenceCharacteristic.SkillMiscModifier or
                 NativeInfluenceCharacteristic.CompetencyMiscModifier =>
                 item.MiscModifier is not null,
@@ -287,7 +282,6 @@ internal static class NativeCharacterManifestationSlotComposer
                     present ? [key] : [], present ? [] : [key]));
             default:
                 var skill = slot.Characteristic is
-                    NativeInfluenceCharacteristic.SkillRanks or
                     NativeInfluenceCharacteristic.SkillProficient or
                     NativeInfluenceCharacteristic.SkillMiscModifier or
                     NativeInfluenceCharacteristic.SkillAbility;
@@ -301,11 +295,9 @@ internal static class NativeCharacterManifestationSlotComposer
                     return null;
                 var change = slot.Characteristic switch
                 {
-                    NativeInfluenceCharacteristic.SkillRanks or
-                        NativeInfluenceCharacteristic.CompetencyRanks =>
+                    NativeInfluenceCharacteristic.CompetencyRanks =>
                         new NativeSheetTrainingPatch(Ranks: new(training.Ranks)),
-                    NativeInfluenceCharacteristic.SkillProficient or
-                        NativeInfluenceCharacteristic.CompetencyProficient =>
+                    NativeInfluenceCharacteristic.SkillProficient =>
                         new NativeSheetTrainingPatch(Proficient: new(training.Proficient)),
                     NativeInfluenceCharacteristic.SkillMiscModifier or
                         NativeInfluenceCharacteristic.CompetencyMiscModifier =>

@@ -27,7 +27,7 @@ internal static class NativeManufacturingQualifications
         NativeCraftingScope scope, NativeCraftingRequirementOption requirement,
         IReadOnlyList<NativeCraftingParticipant> participants, NativeCraftingItemRarity? rarity)
     {
-        if (rarity is null || requirement.RequiresProficiency ||
+        if (rarity is null ||
             requirement.Quantifier == NativeCraftingParticipantQuantifier.Collective)
             return new(null);
         return Combine(requirement, participants.Select(actor => {
@@ -63,7 +63,7 @@ internal static class NativeManufacturingQualifications
     }
 
     private static bool ValidOption(NativeCraftingRequirementOption option) =>
-        option.MinimumRanks == 0 && !option.RequiresProficiency &&
+        option.MinimumRanks == 0 &&
         option.Quantifier is NativeCraftingParticipantQuantifier.Any or NativeCraftingParticipantQuantifier.All;
 
     private static NativeCraftingRequirementDecision Combine(NativeCraftingRequirementOption requirement,

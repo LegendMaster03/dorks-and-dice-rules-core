@@ -25,8 +25,8 @@ public static class NativeCraftingRecipeRelic
             authoredMatchingFragmentDefinitions is not { Count: > 0 })
             return new(NativeCraftingPlanStatus.Unresolved, null, null, ["invalid-relic-material-requirement"]);
 
-        // Catalog source and historical provenance are distinct. No fragment
-        // quantity or provenance is accepted from the old aggregate request.
+        // Catalog source and historical provenance are distinct. Fragment
+        // quantities and provenance come exclusively from verified allocations.
         var materials = NativeCraftingRecipeMaterials.Plan(scope,
             [new("fragments", request.RequiredFragments,
                 new(Definitions: authoredMatchingFragmentDefinitions, ProvenanceIds: [request.OriginId]))],
@@ -37,9 +37,7 @@ public static class NativeCraftingRecipeRelic
         var verifiedFragments = materials.Materials.Select(m =>
             new NativeRelicFragment(request.OriginId, request.MagicalResult,
                 checked((int)m.Allocation.Quantity))).ToArray();
-        var result = NativeRelicAssembly.Resolve(verifiedAttempt with {
-            Reconstruction = request with { AvailableFragments = verifiedFragments }
-        });
+        var result = NativeRelicAssembly.Resolve(verifiedAttempt, verifiedFragments);
         if (result.Status != "resolved" || result.Assembled is null)
             return new(result.Status == "ineligible" ? NativeCraftingPlanStatus.Ineligible :
                 NativeCraftingPlanStatus.Unresolved, null, null, result.Reasons);

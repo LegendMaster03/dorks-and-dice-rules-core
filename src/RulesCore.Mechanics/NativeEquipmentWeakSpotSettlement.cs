@@ -103,8 +103,7 @@ public sealed partial class NativeEquipmentQualifications
                 !NativeDefensiveResponseResolution.ValidGrant(damage.DefensiveDamageGrant))
             return Fail("invalid-input", "Exact original defensive grant and applicable bypass required.");
         var original = damage.ApplicableDamageReduction ?? [];
-        if (original.Count != r.FlatBypass.Count || original.Count > 100 ||
-            original.Any(x => x < 0) || r.FlatBypass.Where((x, i) => x < 0 || x > original[i]).Any())
+        if (!NativeTraitAttackEffects.TryAllocateFlatBypass(original, r.FlatBypass, out var remainingFlat))
             return Fail("invalid-input", "Each bypass must refer to an applicable flat reduction.");
         long bypass = r.FlatBypass.Sum(x => (long)x) + r.DefensiveFlatBypass;
         IReadOnlyList<NativeCombatDamageGroup>? adjustedGroups = damage.DamageGroups;
@@ -127,23 +126,23 @@ public sealed partial class NativeEquipmentQualifications
                 }
                 var type = group.TypeDamageReduction ?? [];
                 var scoped = group.ScopedDamageReduction ?? [];
-                static bool ValidAllocation(IReadOnlyList<int> original, IReadOnlyList<int>? allocated) =>
-                    allocated is not null && original.Count <= 100 && original.Count == allocated.Count &&
-                    original.All(v => v >= 0) && allocated.Where((v, i) => v < 0 || v > original[i]).Any() == false;
-                if (!ValidAllocation(type, allocation.TypeBypass) || !ValidAllocation(scoped, allocation.ScopedBypass))
+                if (!NativeTraitAttackEffects.TryAllocateFlatBypass(type, allocation.TypeBypass, out var remainingType) ||
+                    !NativeTraitAttackEffects.TryAllocateFlatBypass(scoped, allocation.ScopedBypass, out var remainingScoped))
                     return Fail("invalid-input", "Each group bypass must refer to an applicable flat reduction.");
                 bypass += allocation.TypeBypass.Sum(v => (long)v) + allocation.ScopedBypass.Sum(v => (long)v);
                 modified.Add(group with {
-                    TypeDamageReduction = Array.AsReadOnly(type.Select((v, i) => v - allocation.TypeBypass[i]).ToArray()),
-                    ScopedDamageReduction = Array.AsReadOnly(scoped.Select((v, i) => v - allocation.ScopedBypass[i]).ToArray())
+                    TypeDamageReduction = remainingType,
+                    ScopedDamageReduction = remainingScoped
                 });
             }
             adjustedGroups = modified.AsReadOnly();
         }
-        if (bypass > 3)
-            return Fail("invalid-input", "Weak Spot ignores at most three total points of flat reduction.");
+        if (NativeTraitAttackEffects.FlatBypassLimit(catalog, trait) is not int limit)
+            return Fail("mastery-effect-unresolved", "Current canonical flat bypass limit required.");
+        if (bypass > limit)
+            return Fail("invalid-input", $"Weak Spot ignores at most {limit} total points of flat reduction.");
         var adjusted = r.Damage with { Damage = damage with {
-            ApplicableDamageReduction = Array.AsReadOnly(original.Select((x, i) => x - r.FlatBypass[i]).ToArray()),
+            ApplicableDamageReduction = remainingFlat,
             DamageGroups = adjustedGroups,
             DefensiveBypass = r.DefensiveFlatBypass == 0 ? null : new(context.EventId, context.OperationId,
                 damage.DefensiveDamageGrant!.SettlementEvidenceId, r.DefensiveFlatBypass)

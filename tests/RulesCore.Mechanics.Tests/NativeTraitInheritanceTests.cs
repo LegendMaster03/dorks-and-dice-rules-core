@@ -78,6 +78,29 @@ public sealed class NativeTraitInheritanceTests
     }
 
     [Fact]
+    public void RepeatedEdgesPreserveDistinctQualificationGatesAndSourceLoss()
+    {
+        NativeTraitInheritanceDefinition[] definitions =
+            [new("root", [new("shared", 1, ["fact-a"]), new("shared", 2, ["fact-b"]),
+                new("shared", 1, ["fact-a"])]), new("shared", [])];
+        var nested = new NativeTraitGrantSource("group", "group", [new("root")]);
+        var direct = new NativeTraitGrantSource("type", "type", [new("shared", 1)]);
+        var facts = new Dictionary<string, bool> { ["fact-a"] = false, ["fact-b"] = true };
+
+        NativeResolvedTrait Shared(params NativeTraitGrantSource[] sources) =>
+            Assert.Single(NativeTraitInheritance.Resolve(definitions, sources, 2, facts)
+                .Traits.Where(t => t.TraitId == "shared"));
+
+        var both = Shared(nested, direct);
+        Assert.Equal("available", both.Status);
+        Assert.Equal(3, both.Routes.Count);
+        Assert.Equal(2, Shared(nested).Routes.Count);
+        Assert.Equal("available", Shared(nested).Status);
+        Assert.Single(Shared(direct).Routes);
+        Assert.Equal("available", Shared(direct).Status);
+    }
+
+    [Fact]
     public void UnknownReferencesAndCyclesFailWithoutPartialResults()
     {
         var unknown = NativeTraitInheritance.Resolve(

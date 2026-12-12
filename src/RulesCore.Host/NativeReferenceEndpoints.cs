@@ -37,7 +37,8 @@ public static class NativeReferenceEndpoints
                     .Select(snapshot => new
                     {
                         id = snapshot.RulesetId,
-                        entityCount = snapshot.Count,
+                        entityCount = snapshot.Count - (snapshot.RulesetId == "first-party-001"
+                            ? snapshot.CountByCategory("trait") : 0),
                         fingerprint = snapshot.Fingerprint,
                         metadata = snapshot.Metadata,
                         capabilities = snapshot.RulesetId == "first-party-001"
@@ -67,7 +68,10 @@ public static class NativeReferenceEndpoints
                 !PageNumber(rawOffset, 0, 0, 1_000_000, out var offset))
                 return Results.BadRequest(new { error = "invalid_query" });
 
-            var page = snapshot.Search(query, category, offset, limit);
+            // First-party traits are internal mechanical templates, not Wiki browse entries.
+            // Keep the raw catalog and exact-ID contextual reads available to existing consumers.
+            var excludedCategory = snapshot.RulesetId == "first-party-001" ? "trait" : null;
+            var page = snapshot.Search(query, category, offset, limit, excludedCategory);
             return Results.Ok(new
             {
                 rulesetId = snapshot.RulesetId,
@@ -75,7 +79,9 @@ public static class NativeReferenceEndpoints
                 total = page.Total,
                 offset = page.Offset,
                 limit = page.Limit,
-                categoryFacets = snapshot.CountsByCategory.OrderBy(p => p.Key, StringComparer.Ordinal)
+                categoryFacets = snapshot.CountsByCategory
+                    .Where(p => !string.Equals(p.Key, excludedCategory, StringComparison.OrdinalIgnoreCase))
+                    .OrderBy(p => p.Key, StringComparer.Ordinal)
                     .Select(p => new { kind = p.Key, count = p.Value }).ToArray(),
                 rules = page.Items.Select(e => new { id = e.Id, name = e.Name, kind = e.Category }).ToArray()
             });
@@ -93,6 +99,23 @@ public static class NativeReferenceEndpoints
                 return Results.BadRequest(new { error = "invalid_rule_id" });
             if (!snapshot.TryGetById(ruleId, out var rule) || rule is null)
                 return Results.NotFound(new { error = "rule_not_found" });
+            // Existing contextual equipment reference readers follow exact IDs
+            // from type/group/property relationships. Render the authored preview
+            // here, not in the canonical definition, and do not claim an acquired
+            // or modified occurrence. Generic traits remain excluded from browse.
+            if (snapshot.RulesetId == "first-party-001" && rule.Category == "trait" &&
+                rule.Definition.TryGetProperty("traitCategory", out var traitCategory) &&
+                traitCategory.ValueKind == System.Text.Json.JsonValueKind.String &&
+                traitCategory.GetString() is "equipment-mastery" or "equipment-property")
+                return Results.Ok(new
+                {
+                    rulesetId = snapshot.RulesetId,
+                    fingerprint = snapshot.Fingerprint,
+                    rule = new { id = rule.Id, name = rule.Name, kind = rule.Category, definition = rule.Definition },
+                    descriptionScope = "authored-reference",
+                    descriptionPresentation = NativeTraitPresentation.Describe(rule.Definition)
+                });
+
             return Results.Ok(new
             {
                 rulesetId = snapshot.RulesetId,

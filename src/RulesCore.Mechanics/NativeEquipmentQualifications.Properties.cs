@@ -74,11 +74,14 @@ public sealed partial class NativeEquipmentQualifications
                     !NativeTraitGrantCatalog.TryReadGrants(definition.Definition, out var grants))
                     return Failure("unresolved-equipment-property", property.PropertyId);
 
-                // A retained property may itself be a canonical trait. Its
-                // inheritance follows the same graph as any other trait.
-                // Otherwise its definition supplies ordinary direct grants.
-                IReadOnlyList<NativeTraitGrant> direct = definition.Category == "trait"
-                    ? [new NativeTraitGrant(definition.Id)] : grants;
+                // Only the existing equipment-property classification permits
+                // a verified retained property to supply itself as a root.
+                // A generic trait reference (including a Mastery definition)
+                // is not an acquired property. Origin usage is independent.
+                IReadOnlyList<NativeTraitGrant> direct = NativeTraitDefinitionCatalog.IsTrait(definition)
+                    ? Text(definition.Definition, "traitCategory") == "equipment-property"
+                        ? [new NativeTraitGrant(definition.Id)] : []
+                    : grants;
                 if (direct.Count != 0)
                     sources.Add(new(definition.Id, property.PropertyId, direct));
             }

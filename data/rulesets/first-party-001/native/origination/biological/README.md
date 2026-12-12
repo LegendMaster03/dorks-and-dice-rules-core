@@ -1,14 +1,11 @@
 # Biological Origination
 
-This method owns one canonical gene catalog and the Species/Ancestry presets
-that refer to it:
+This method owns biological usage metadata and Species/Ancestry presets that
+refer to the shared canonical trait catalog:
 
-- `genes/trait.<mechanical-gene-id>.json`: one canonical `origin-trait` definition
-  per JSON file, directly under `genes/`. The filename is the definition's
+- `genes/trait.<mechanical-gene-id>.json`: one flat canonical `trait` definition per JSON file, directly under `genes/`. The filename is the definition's
   stable ID plus `.json`, not an Ancestry-based category or an eligibility gate.
-  Active IDs name the mechanic, not its original Species or Ancestry. The
-  conversion from the prior canonical IDs is recorded only in the explicit
-  profile migration manifest outside the native catalog.
+  Active IDs name the mechanic, not its original Species or Ancestry.
 - `species/base/`: shared Species presets and foundations.
 - `species/ancestry/`: Ancestry presets, including intermediate family
   presets. Explicit `parent` IDs establish their grouping and inheritance,
@@ -23,18 +20,17 @@ must not be dropped or silently turned into unrelated free genes. See
 `docs/rewrite/character-origins/pillar2-biological-preset-intrinsic-audit-20261120.md`
 for the separate migration analysis.
 
-Gene classification follows a canonical definition's trusted source location
-under `native/origination/biological/genes/`. A gene being there makes it an
-available biological building block **when a valid contributor and origination
-method provide the offer**. It does not automatically manifest the gene, make
-every parameter independent, or waive authored source bindings, dependencies,
-resource relationships, conflicts, and table authority. Previously manifested
-contributors offer only verified current characteristics, not every gene of
-historical ancestors.
+Biological gene usage follows the explicit map keyed by canonical trait ID in
+`rule.creature-origination.biologicalTransmission.genes`. Source-local identity,
+ancestry/contributor parameter binding, and recombination metadata belong to this
+usage, not the canonical mechanical definition. Directory location does not confer
+eligibility. A valid contributor and origination method must provide the offer;
+usage alone does not manifest a gene or waive authored dependencies, resource
+relationships, conflicts, and table authority. Previously manifested contributors
+offer only verified current characteristics, not every gene of historical ancestors.
 
-The `inheritanceMethods: ["biological"]` six-gene proof of concept was
-retired earlier. The loader still uses the universal `origin-trait` kind;
-there is no second gene definition engine. The current catalog contains **97**
+There is no separate gene definition engine or exclusive Origin family.
+The current catalog contains **97**
 active canonical biological gene IDs. The earlier 85-gene count was a historical
 normalization snapshot before further consolidation and additions. Two of the
 current genes represent the November 22 approved ordinary Dragonborn Natural
@@ -51,13 +47,11 @@ Drow and Infernal Darkness now share a spell grant without any prepared-spell
 mode; both retain their source-scoped casting abilities, level-5 unlock,
 one free casting per Long Rest and spell-slot casting.
 
-Construct Assembly and other origination methods have separate catalogs and
-are unaffected by the biological layout.
+Construct Assembly has separate owner usage and installed/operational source
+references, not a second canonical trait category. A shared trait identity does
+not make every Origin method eligible.
 
-Saved Origin profiles carrying previous mechanical definition IDs require an
-explicit migration using `tools/migrate_biological_gene_ids.py` and the
-`data/migrations/biological-gene-ids-20261121.json` map; migration never
-changes contributor provenance or source occurrence paths automatically.
-Saved grants with earlier Powerful Build effects or prepared-spell payloads
-must be re-evaluated against the updated catalog before use; replacing only
-the identity string does not recompute mechanical effects.
+Saved development profiles from superseded catalogs are unsupported. Recreate
+profiles against the current native catalog; no old gene ID or legacy ledger
+fingerprint is accepted as a current identity. Current source occurrence,
+contributor, authorization, and revision validation remain required.

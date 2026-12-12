@@ -91,7 +91,7 @@ public sealed partial class NativeEquipmentQualifications
         // reject an otherwise verified attack merely for using Long Tether.
         bool extendedReach = resolved.Status == "out-of-range" && profile.Delivery == "melee" &&
             profile.ReachFeet is decimal reach && request.DistanceFeet is decimal distance &&
-            distance > reach && distance - reach <= 5 &&
+            distance > reach && NativeTraitSpatialEffects.WithinExtendedReach(catalog, reach, distance) &&
             context.CommittedUses?.Any(x => x is not null && x.TraitId == "trait.equipment.long-tether" &&
                 x.ActorId == context.ActorId && x.OriginatingAttackId == context.OriginatingAttackId &&
                 x.OriginatingAttackId is not null && x.HoldingId == item.HoldingId &&
@@ -109,6 +109,10 @@ public sealed partial class NativeEquipmentQualifications
         if (profile.Training?.Traits.Traits.Any(t =>
             t.TraitId == traitId && t.Status == "available") != true)
             return Fail("mastery-trait-unavailable");
+
+        if (NativeTraitRollMode.Supports(traitId) &&
+            !NativeTraitRollMode.TryRead(catalog, traitId, out _))
+            return Fail("mastery-effect-unresolved");
 
         const string prefix = "trait.equipment.";
         if (!traitId.StartsWith(prefix, StringComparison.Ordinal)) return Fail("mastery-adapter-pending");
@@ -142,17 +146,23 @@ public sealed partial class NativeEquipmentQualifications
         switch (name)
         {
             case "push" when damaging && melee:
-                return Stage(NativeEquipmentMasteryEffect.PushContest, context.TargetId, 5);
+                return NativeTraitSpatialEffects.Feet(catalog, traitId, "push") is int pushFeet
+                    ? Stage(NativeEquipmentMasteryEffect.PushContest, context.TargetId, pushFeet)
+                    : Fail("mastery-effect-unresolved");
             case "pull" when damaging && melee &&
                 GroupCovers("equipment.group.weapon.flexible", request.EquipmentTypeId) == true:
-                return Stage(NativeEquipmentMasteryEffect.PullContest, context.TargetId, 5);
+                return NativeTraitSpatialEffects.Feet(catalog, traitId, "pull") is int pullFeet
+                    ? Stage(NativeEquipmentMasteryEffect.PullContest, context.TargetId, pullFeet)
+                    : Fail("mastery-effect-unresolved");
             case "topple" when damaging && melee:
                 return Stage(NativeEquipmentMasteryEffect.TripContest, context.TargetId);
             case "disarming-strike" when damaging && melee && ValidId(context.EligibleHeldTargetItemId):
                 return Stage(NativeEquipmentMasteryEffect.DisarmContest, context.TargetId,
                     targetItem: context.EligibleHeldTargetItemId);
             case "slow" when damaging:
-                return Stage(NativeEquipmentMasteryEffect.SpeedReduction, context.TargetId, 10,
+                if (!NativeMovementSpeedTrait.TryRead(catalog, traitId, out var speedEffect))
+                    return Fail("mastery-effect-unresolved");
+                return Stage(NativeEquipmentMasteryEffect.SpeedReduction, context.TargetId, (int)speedEffect.Value,
                     deadline: NativeEquipmentMasteryDeadline.WielderNextStart);
             case "sap" when damaging:
                 return Stage(NativeEquipmentMasteryEffect.NextAttackDisadvantage, context.TargetId,
@@ -167,27 +177,36 @@ public sealed partial class NativeEquipmentQualifications
                     context.TargetId, deadline: NativeEquipmentMasteryDeadline.WielderNextStart);
             case "graze" when context.Phase == NativeEquipmentMasteryPhase.SettledOrdinaryMiss &&
                 profile.DamageType is not null && context.GoverningAbilityModifier is > 0:
-                return Stage(NativeEquipmentMasteryEffect.MissDamage, context.TargetId,
-                    context.GoverningAbilityModifier, profile.DamageType);
+                return NativeTraitAttackEffects.OrdinaryMissDamage(catalog, traitId,
+                    context.GoverningAbilityModifier.Value) is int missDamage
+                    ? Stage(NativeEquipmentMasteryEffect.MissDamage, context.TargetId, missDamage, profile.DamageType)
+                    : Fail("mastery-effect-unresolved");
             case "weak-spot" when context.Phase == NativeEquipmentMasteryPhase.HitBeforeMitigation &&
                 profile.DamageType is not null:
-                return Stage(NativeEquipmentMasteryEffect.FlatReductionBypass, context.TargetId, 3);
+                return NativeTraitAttackEffects.FlatBypassLimit(catalog, traitId) is int bypass
+                    ? Stage(NativeEquipmentMasteryEffect.FlatReductionBypass, context.TargetId, bypass)
+                    : Fail("mastery-effect-unresolved");
             case "deadeye" when context.Phase == NativeEquipmentMasteryPhase.BeforeAttackRoll &&
                 context.ExistingCriticalThreshold is >= 2 and <= 20:
-                return Stage(NativeEquipmentMasteryEffect.CriticalThreshold, context.TargetId,
-                    Math.Min(19, context.ExistingCriticalThreshold.Value));
+                return NativeTraitAttackEffects.CriticalThreshold(catalog, traitId,
+                    context.ExistingCriticalThreshold.Value) is int threshold
+                    ? Stage(NativeEquipmentMasteryEffect.CriticalThreshold, context.TargetId, threshold)
+                    : Fail("mastery-effect-unresolved");
             case "long-tether" when (context.Phase is NativeEquipmentMasteryPhase.BeforeAttackEligibility or
                 NativeEquipmentMasteryPhase.BeforeManeuverEligibility) && melee &&
                 (request.DistanceFeet is null || (profile.ReachFeet is decimal baseReach &&
-                    request.DistanceFeet.Value - baseReach <= 5)):
-                return Stage(NativeEquipmentMasteryEffect.ReachExtension, context.TargetId, 5);
+                    NativeTraitSpatialEffects.WithinExtendedReach(catalog, baseReach, request.DistanceFeet.Value))):
+                return NativeTraitSpatialEffects.ReachExtension(catalog) is int extension
+                    ? Stage(NativeEquipmentMasteryEffect.ReachExtension, context.TargetId, extension)
+                    : Fail("mastery-effect-unresolved");
             case "focused-strike" when context.Phase == NativeEquipmentMasteryPhase.BeforeFocusedAttack:
                 return Stage(NativeEquipmentMasteryEffect.FocusedAttackAdvantage, context.ActorId,
                     deadline: NativeEquipmentMasteryDeadline.WielderCurrentEnd, activity: "bonus-action");
             case "vicious-strike" when context.Phase == NativeEquipmentMasteryPhase.HitBeforeMitigation &&
                 context.QualifyingCritical && profile.Dice is { } dice && profile.DamageType is not null:
-                return Stage(NativeEquipmentMasteryEffect.SupplementalCriticalDie, context.TargetId,
-                    dice.Sides, profile.DamageType);
+                return NativeTraitAttackEffects.SupplementalDieSides(catalog, traitId, dice.Sides) is int sides
+                    ? Stage(NativeEquipmentMasteryEffect.SupplementalCriticalDie, context.TargetId, sides, profile.DamageType)
+                    : Fail("mastery-effect-unresolved");
             default:
                 return Fail(name is "push" or "pull" or "topple" or "disarming-strike" or
                     "slow" or "sap" or "vex" or "concussive-blow" or "graze" or "weak-spot" or

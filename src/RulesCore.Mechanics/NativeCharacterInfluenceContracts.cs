@@ -23,10 +23,11 @@ public sealed record NativeCharacterPersistentInfluence(
 /// </summary>
 public enum NativeInfluenceCharacteristic
 {
-    AbilityScore,
-    SkillRanks, SkillProficient, SkillMiscModifier, SkillAbility,
-    CompetencyRanks, CompetencyProficient, CompetencyMiscModifier, CompetencyAbility,
-    DefenseContribution, HitPointGain, BaseWalkSpeed, ConditionId
+    AbilityScore = 0,
+    // Preserve the numeric identities of current targets; retired values are undefined.
+    SkillProficient = 2, SkillMiscModifier = 3, SkillAbility = 4,
+    CompetencyRanks = 5, CompetencyMiscModifier = 7, CompetencyAbility = 8,
+    DefenseContribution = 9, HitPointGain = 10, BaseWalkSpeed = 11, ConditionId = 12
 }
 
 /// <summary>

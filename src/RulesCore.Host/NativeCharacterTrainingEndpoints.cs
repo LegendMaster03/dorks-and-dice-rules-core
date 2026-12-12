@@ -36,10 +36,8 @@ public sealed record VerifiedCharacterTrainingAuthorization(
     IReadOnlyList<NativeCharacterSkillProficiencyGrant> OtherSkills,
     IReadOnlyList<NativeCompetencyTrainingGrant> OtherCompetencies,
     IReadOnlyDictionary<string, string> SkillAlternatives,
-    IReadOnlyDictionary<string, string> CompetencyAlternatives,
-    NativeCompetencyDuplicateProficiencyPolicy DuplicatePolicy,
     NativeEquipmentQualificationRequest? OtherEquipmentSources = null,
-    IReadOnlyList<NativeLifeExperienceEquipmentReplacement>? EquipmentAlternatives = null,
+    IReadOnlyDictionary<string, string>? EquipmentDuplicateSelections = null,
     NativeOriginConstructionResult? VerifiedOrigin = null,
     VerifiedOriginInnateAdvancement? InnateAdvancement = null,
     NativeVerifiedBardTraining? Bard = null);
@@ -125,7 +123,7 @@ public static class NativeCharacterTrainingEndpoints
                 return Error(422, "bard_training_authority_unverified");
             var result = NativeCharacterTrainingComposer.Compose(catalog, verified.Primary, earned,
                 verified.OtherSkills, verified.OtherCompetencies, verified.SkillAlternatives,
-                verified.CompetencyAlternatives, verified.DuplicatePolicy, context.RequestAborted, verified.Bard);
+                context.RequestAborted, verified.Bard);
             // Equipment aggregation is an independent supported subset.
             // An omitted source list is not evidence of zero equipment grants.
             if (verified.OtherEquipmentSources is not null &&
@@ -134,8 +132,8 @@ public static class NativeCharacterTrainingEndpoints
                     (verifiedProjection.ClassDecisionTracks ?? []).Any(track => track.RequiredChoiceKeys.Contains(key)))))
                 return Error(422, "character_equipment_class_sources_unresolved");
             var equipment = verified.OtherEquipmentSources is null ? null :
-                NativeCharacterEquipmentComposer.Compose(catalog, earned.Equipment,
-                    verified.OtherEquipmentSources, verified.EquipmentAlternatives ?? [], earned.EquipmentReplacements,
+                NativeCharacterEquipmentComposer.ComposeSelected(catalog, earned.Equipment,
+                    verified.OtherEquipmentSources, verified.EquipmentDuplicateSelections, earned.EquipmentReplacements,
                     result.Projection?.EarnedClassEquipment);
             if (result.Projection is { } equipmentCharacter && equipment is { Status: "resolved", Equipment: { } composedEquipment })
                 result = result with { Projection = NativeInventoryResolver.WithVerifiedCharacterEquipmentCoverage(
@@ -250,7 +248,6 @@ public static class NativeCharacterTrainingEndpoints
             status = "partial",
             characterLevel = level,
             hitPoints = NativeOriginHitPointProgressionProjector.Combine(catalog, origin, character),
-            skillRanks = NativeOriginSkillRankEntitlementProjector.ForCharacter(catalog, origin, character),
             innateSpells = NativeOriginInnateSpellProgressionProjector.ForCharacter(catalog, origin, character),
             darkvision = mixed
                 ? NativeOriginDarkvisionProjector.ProjectApprovedMixed(catalog, origin, level)

@@ -180,7 +180,7 @@ public static class NativeMechanicsEndpoints
                 category is not ("species" or "ancestry" or "class" or "subclass" or "patron" or "pact" or
                     "invocation" or "condition" or "leveled-condition" or
                     "skill" or "competency" or "monster" or "item" or
-                    "feat" or "spell" or "origin-trait" or "construct-component" or
+                    "feat" or "spell" or "trait" or "construct-component" or
                     "construct-power-source" or "construct-material" or
                     "construct-design" or "construct-enhancement" or
                     "upbringing" or "background") ||
@@ -207,6 +207,7 @@ public static class NativeMechanicsEndpoints
                             ? parentClass.GetString() : null,
                     // Bounded role facet for the component browser; do not
                     // disclose source bodies or infer roles from names.
+                    characteristicFamilies = NativeOriginReferenceEndpoints.OriginUsageFamilies(snapshot, item),
                     componentCategory = item.Category == "construct-component" &&
                         item.Definition.TryGetProperty("componentCategory", out var role) &&
                         role.ValueKind == JsonValueKind.String && role.GetString() is { Length: <= 160 } label

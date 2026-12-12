@@ -85,16 +85,14 @@ public static class NativeOriginPassiveEntitlementProjector
                         .StartsWith("/traits/", StringComparison.Ordinal) == true ||
                     definitionId is not null &&
                     catalog.TryGetById(definitionId, out var masquerading) &&
-                    masquerading is not null && masquerading.Category == "origin-trait")
+                    NativeTraitDefinitionCatalog.TryReadBiologicalPayload(catalog, masquerading, out _))
                     return Unresolved("native-characteristic-kind-unverified:" + grant.Id);
                 continue;
             }
 
             if (string.IsNullOrWhiteSpace(definitionId) ||
                 !catalog.TryGetById(definitionId, out var definition) ||
-                definition is null || definition.Category != "origin-trait" ||
-                !definition.Definition.TryGetProperty("trait", out var canonical) ||
-                canonical.ValueKind != JsonValueKind.Object ||
+                !NativeTraitDefinitionCatalog.TryReadBiologicalPayload(catalog, definition, out var canonical) ||
                 grant.EffectiveValue is not { ValueKind: JsonValueKind.Object } effect ||
                 !JsonElement.DeepEquals(canonical, effect) ||
                 !seenGrants.Add(grant.Id) ||
@@ -225,9 +223,7 @@ public static class NativeOriginPassiveEntitlementProjector
         advantage = null;
         if (value.ValueKind != JsonValueKind.Object) return false;
         var properties = value.EnumerateObject().Select(x => x.Name).ToArray();
-        if (properties.Length == 1 && properties[0] == "advantageAgainst" &&
-            value.TryGetProperty("advantageAgainst", out var against) &&
-            TryStrings(against, out var effects))
+        if (NativePassiveResistanceTrait.TryReadSaveAdvantageAgainst(value, out var effects))
         {
             advantage = new(effects, [], null);
             return true;

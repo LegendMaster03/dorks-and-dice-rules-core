@@ -245,7 +245,7 @@ public sealed partial class NativeEnchantingProcedure : INativeCraftingProcedure
         if (requirement.MechanicKey == "skill-proficiency")
             return NativeCraftingRecipeQualifications.SkillProficiency(scope, requirement, participants);
         if (Configuration(scope) is not { } config || participants.Count != 1 ||
-            requirement.MinimumRanks != 0 || requirement.RequiresProficiency ||
+            requirement.MinimumRanks != 0 ||
             requirement.MechanicKey is not (Capability or ForgingCapability or Knowledge or "verified-capability"))
             return new(null);
         if (requirement.MechanicKey == ForgingCapability &&
@@ -400,13 +400,13 @@ public sealed partial class NativeEnchantingProcedure : INativeCraftingProcedure
         var outcome = NativeCraftingOutcomes.Checkless();
         if (p.Check is { } check)
         {
-            var definition = new NativeCraftingRecipeCheckDefinition("enchanting", Check, Role, new("enchanting-skill"));
             var context = JsonSerializer.SerializeToElement(new { recipe = scope.Recipe!.Reference,
                 actor.StateRevision, check.SkillId, check.Dc, selection, operation = scope.OperationId });
-            var input = NativeCraftingRecipeChecks.Claim(scope, definition, "enchanting", actor.CharacterId, context);
+            var binding = NativeCraftingCheckEvidence.Binding(scope, Role, actor.CharacterId, null, context);
+            var input = binding is null ? null : NativeCraftingCheckEvidence.Claim(scope, Check, "enchanting", binding);
             if (input is null)
             {
-                var required = NativeCraftingRecipeChecks.Request(scope, definition, "enchanting", actor.CharacterId, context);
+                var required = binding is null ? null : NativeCraftingCheckEvidence.Request(Check, "enchanting", binding);
                 return required is null || scope.InputOccurrences(Check).Any(i => i.OccurrenceId == "enchanting") ||
                     scope.IsInputOccurrenceCommitted(Check, "enchanting")
                     ? Fail("enchanting-check-evidence-invalid")

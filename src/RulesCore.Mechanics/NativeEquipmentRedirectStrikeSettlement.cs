@@ -78,9 +78,9 @@ public sealed partial class NativeEquipmentQualifications
             response.EquipmentOccurrenceId != grant.EquipmentOccurrenceId ||
             block.TargetId != actor.ActorId || block.AttackEventId != grant.AttackEventId ||
             block.HoldingId != item.HoldingId || block.HoldingRevision != item.Revision ||
-            ac is < 0 or > 1_000_000 || sides is not (6 or 10) ||
-            evidence.DieFace < 1 || evidence.DieFace > sides || (long)ac + evidence.DieFace != grant.Amount ||
-            (sides == 10 ? block.Use is not { TraitId: "trait.equipment.bulwark" } : block.Use is not null) ||
+            block.Use is { TraitId: not "trait.equipment.bulwark" } ||
+            sides != NativeTraitActivityDefenseEffects.BlockDieSides(catalog, block.Use is not null) ||
+            NativeTraitActivityDefenseEffects.BlockReduction(ac, sides, evidence.DieFace) != grant.Amount ||
             block.Use is { } improvement && (improvement.ActorId != actor.ActorId ||
                 improvement.EventId != grant.ResponseEventId || improvement.OriginatingAttackId != grant.AttackEventId ||
                 improvement.HoldingId != item.HoldingId || improvement.HoldingRevision != item.Revision) ||
@@ -145,8 +145,10 @@ public sealed partial class NativeEquipmentQualifications
         var staged = StageDefensiveMastery(projection, item, r.Source, trait, context);
         if (staged.Status != "staged" || staged.Use is not { } use)
             return Fail(staged.Status, "Redirect Strike activation rejected.");
-        if (staged.Effect != NativeEquipmentDefenseEffect.RepositionContest ||
-            staged.TargetId != grant.AttackerId || staged.Amount != 5 || staged.RequiredActivity is not null)
+        // The freshly staged source already resolved its authored distance.
+        if (use.TraitId != trait || staged.Effect != NativeEquipmentDefenseEffect.RepositionContest ||
+            staged.TargetId != grant.AttackerId || staged.Amount is not int maximum ||
+            maximum <= 0 || staged.RequiredActivity is not null)
             return Fail("invalid-input", "Exact free Reposition outcome required.");
         var size = NativeSpatialResolution.ManeuverSize(NativeSpatialManeuver.Reposition,
             contest.Initiator.SizeId, contest.Opponent.SizeId, r.VerifiedSizeException);
@@ -163,7 +165,7 @@ public sealed partial class NativeEquipmentQualifications
                 d.SourceActorId != actor.ActorId || d.SourceId != trait || d.TargetId != grant.AttackerId ||
                 d.Resolution != checkpoint || d.ExpectedGrappleRevision != grapples.Revision ||
                 d.ExpectedConditionRevision != conditions.Revision || d.RequestedDistance <= 0 ||
-                d.RequestedDistance > 5 || d.ConditionEventId is not null && !receipts.Add(d.ConditionEventId) ||
+                d.RequestedDistance > maximum || d.ConditionEventId is not null && !receipts.Add(d.ConditionEventId) ||
                 d.HoldReach is null || d.HoldReach.Any(x => x is null ||
                     x.BreakEventId is not null && !receipts.Add(x.BreakEventId)))
                 return Fail("invalid-input", "Exact Reposition path within five feet required.");

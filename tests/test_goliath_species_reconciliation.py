@@ -134,7 +134,7 @@ class GoliathSpeciesReconciliationTests(unittest.TestCase):
         aptitude = base_traits["ancestral-aptitude"]
         self.assertEqual(["strength", "constitution"], aptitude["abilityChoice"]["from"])
         self.assertEqual("goliath-ancestry-selection", aptitude["abilityChoice"]["when"])
-        self.assertEqual("8 + proficiency-bonus + chosen-giant-ancestry-ability-modifier",
+        self.assertEqual("8 + proficiency-bonus + giantAncestryAbility-modifier",
                          aptitude["savingThrowDC"])
         ids = {"cloud": "clouds-jaunt", "fire": "fires-burn",
                "frost": "frosts-chill", "hill": "hills-tumble",
