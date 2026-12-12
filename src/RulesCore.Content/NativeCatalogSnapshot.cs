@@ -122,7 +122,8 @@ public sealed class NativeCatalogSnapshot
     /// searches; short queries use the precomputed category or full index.
     /// </summary>
     public CatalogSearchPage Search(
-        string? query = null, string? category = null, int offset = 0, int limit = 50)
+        string? query = null, string? category = null, int offset = 0, int limit = 50,
+        string? excludedCategory = null)
     {
         if (offset < 0) throw new ArgumentOutOfRangeException(nameof(offset));
         if (limit is < 1 or > 100) throw new ArgumentOutOfRangeException(nameof(limit));
@@ -148,6 +149,10 @@ public sealed class NativeCatalogSnapshot
         var total = 0;
         foreach (var entry in source)
         {
+            // Presentation exclusions must precede both counting and pagination.
+            if (string.Equals(entry.Entity.Category, excludedCategory, StringComparison.OrdinalIgnoreCase))
+                continue;
+
             if (!string.IsNullOrWhiteSpace(category) &&
                 !string.Equals(entry.Entity.Category, category.Trim(),
                     StringComparison.OrdinalIgnoreCase))
