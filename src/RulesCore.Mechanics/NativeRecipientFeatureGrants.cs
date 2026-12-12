@@ -364,7 +364,7 @@ internal static class NativeRecipientFeatureGrants
                     amount is not null || executor is not null ||
                     provider is not null || repeatable.GetBoolean() ||
                     persistence is not ("entitlement" or "relationship-dependent") ||
-                    !NativeAcquiredPassiveTraits.Supports(catalog, effectId, recipient))
+                    !NativeAcquiredPassiveTraits.Supports(catalog, effectId))
                     return null;
             }
             else if (kind == "capability")

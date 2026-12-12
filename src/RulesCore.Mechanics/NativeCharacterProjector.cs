@@ -30,16 +30,6 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
         return NativePassiveLightTrait.PerceivePersonal(catalog, scope, authority);
     }
 
-    /// <summary>Read current owner-restored innate Darkvision range and its
-    /// required drawback. This does not resolve detection, light perception,
-    /// condition settlement or temporary magical vision.</summary>
-    public NativePersonalDarkvisionResult ProjectOwnerLoadedDarkvision(
-        NativePersonalDarkvisionScope scope, INativePersonalDarkvisionReadAuthority authority)
-    {
-        ArgumentNullException.ThrowIfNull(authority);
-        return NativePassiveDarkvisionTrait.ReadPersonal(catalog, scope, authority);
-    }
-
     // Only the host-authorized binding supplies acquisition-time Expertise choices.
     // Ordinary projection exposes outstanding choices but cannot acquire them.
     internal NativeCharacterProjection ProjectWithVerifiedExpertise(NativeCharacterRequest request,
