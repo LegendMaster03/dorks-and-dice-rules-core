@@ -151,7 +151,7 @@ internal static class NativeCreatureDamageDefenses
             owner.LoadConfiguredResistanceDamage(catalog, health, request) is not { } evidence ||
             evidence.Request != request || evidence.Health != health ||
             evidence.CharacterId == Guid.Empty || evidence.CharacterRevision < 0 ||
-            !NativeAcquiredPassiveTraits.ValidPersonalReadRevisions(evidence.CharacterId,
+            !ValidCharacterReadRevisions(evidence.CharacterId,
                 evidence.CharacterRevision, evidence.ReadRevisions) ||
             evidence.ConfiguredResistance is not { } configured ||
             !NativeConfiguredResistanceTrait.TryRead(catalog, configured, evidence.CharacterId.ToString("D"),
@@ -159,6 +159,16 @@ internal static class NativeCreatureDamageDefenses
             return Fail("Exact current authorized lineage, configured resistance and read dependencies required.");
         return Compose(groups, defenses, evidence.ReadRevisions.ToArray());
     }
+
+    private static bool ValidCharacterReadRevisions(Guid characterId, long revision,
+        IReadOnlyList<NativeCombatExecutionRevision>? revisions) =>
+        revisions is { Count: > 0 and <= 100 } &&
+        revisions.All(v => v is not null && NativeCreatureAdvancement.Id(v.Domain) &&
+            NativeCreatureAdvancement.Id(v.OwnerId) && v.ExpectedRevision >= 0 &&
+            v.CandidateRevision == v.ExpectedRevision) &&
+        revisions.Select(v => (v.Domain, v.OwnerId)).Distinct().Count() == revisions.Count &&
+        revisions.Any(v => v.Domain == "character" && v.OwnerId == characterId.ToString("D") &&
+            v.ExpectedRevision == revision);
 
     private static NativeCreatureDamageDefenseReceivingResult Compose(
         IReadOnlyList<NativeCombatDamageGroup> groups, IReadOnlyList<NativeCreatureDamageDefense> defenses,

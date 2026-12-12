@@ -1,18 +1,6 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 
 namespace RulesCore.Mechanics;
-
-/// <summary>Possessed compound trait evidence. DamageDefenseId addresses the
-/// existing effective damage-defense receiver. SavingThrowAdvantageAgainst
-/// is a read dependency for the verified save owner, not a settled roll
-/// modifier or permission to classify an event as a poison effect.</summary>
-public sealed record NativeCreaturePassiveDefenseContribution(string GrantId,
-    string TraitId, string SourceDefinitionId, string RecipientOccurrenceId,
-    string DamageDefenseId, string DamageTypeId, int ResistancePercent,
-    IReadOnlyList<string> SavingThrowAdvantageAgainst, JsonElement CompleteEffect,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    NativeRecipientGrantIdentity? Acquisition = null);
 
 internal sealed record NativePassiveResistanceComponent(string DamageTypeId, int Percent);
 
@@ -81,30 +69,6 @@ internal static class NativePassiveResistanceTrait
         }
         if (result.Distinct(StringComparer.Ordinal).Count() != result.Count) return false;
         against = result.AsReadOnly();
-        return true;
-    }
-
-    // First compound receiving shape: the entire canonical Poison Resilience
-    // effect must be understood. Do not silently drop save advantages or
-    // activate a gated, source-bound, temporary or conditional resistance.
-    internal static bool TryReadPoisonResilience(JsonElement effect,
-        [NotNullWhen(true)] out NativePassiveResistanceComponent? resistance,
-        out IReadOnlyList<string> against)
-    {
-        resistance = null;
-        against = [];
-        if (effect.ValueKind != JsonValueKind.Object ||
-            effect.EnumerateObject().Any(p => p.Name is not
-                ("id" or "name" or "description" or "damageResistance" or "savingThrows")) ||
-            !effect.TryGetProperty("damageResistance", out var damage) ||
-            !TryRead(damage, null, out var components) || components.Count != 1 ||
-            components[0].DamageTypeId != "poison" || components[0].Percent != 50 ||
-            damage.EnumerateObject().Count() != 1 ||
-            !effect.TryGetProperty("savingThrows", out var saves) ||
-            !TryReadSaveAdvantageAgainst(saves, out against) ||
-            !against.SequenceEqual(["poison-effects"], StringComparer.Ordinal))
-            return false;
-        resistance = components[0];
         return true;
     }
 }

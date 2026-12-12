@@ -148,8 +148,7 @@ public sealed record NativeCreatureInnateProfile(
     IReadOnlyList<NativeCreatureInnateSpell>? InnateSpells = null,
     IReadOnlyList<NativeCreatureAttackDamageRider>? AttackDamageRiders = null,
     IReadOnlyList<NativeCreatureAttackConditionRider>? AttackConditionRiders = null,
-    IReadOnlyList<NativeCreatureRegenerationProfile>? Regeneration = null,
-    IReadOnlyList<NativeCreaturePassiveTraitGrant>? PassiveTraitGrants = null);
+    IReadOnlyList<NativeCreatureRegenerationProfile>? Regeneration = null);
 
 /// <summary>Arithmetic inputs after the owning mechanical systems have resolved
 /// applicable contributions. Not a feature-grant or acquisition contract.
@@ -237,13 +236,7 @@ public sealed record NativeEffectiveCreatureProjection(string RulesetId, string 
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     IReadOnlyList<NativeCreatureRegenerationProfile>? Regeneration = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    IReadOnlyList<NativeCombatAttackCapacityGrant>? AdvancementAttackCapacity = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    IReadOnlyList<NativeCreaturePassiveMovementContribution>? PassiveMovementTraits = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    IReadOnlyList<NativeCreaturePassiveLightContribution>? PassiveLightTraits = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    IReadOnlyList<NativeCreaturePassiveDefenseContribution>? PassiveDefenseTraits = null);
+    IReadOnlyList<NativeCombatAttackCapacityGrant>? AdvancementAttackCapacity = null);
 
 internal static class NativeEffectiveCreature
 {
@@ -282,8 +275,7 @@ internal static class NativeEffectiveCreature
     internal static NativeEffectiveCreatureProjection Resolve(NativeCatalogSnapshot catalog,
         NativeEffectiveCreatureRequest request, IReadOnlyList<NativeCreatureStatisticInputs>? recipientLayers = null,
         NativeCreatureFoundationEvidence? foundation = null,
-        IReadOnlyList<NativeCreatureCapabilityContribution>? capabilityRules = null,
-        IReadOnlyList<NativeApplicableRecipientGrant>? recipientTraits = null)
+        IReadOnlyList<NativeCreatureCapabilityContribution>? capabilityRules = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         var values = new Dictionary<string, NativeNumeric>(StringComparer.Ordinal);
@@ -299,9 +291,6 @@ internal static class NativeEffectiveCreature
         var saveBases = new Dictionary<string,NativeSavingThrowTraining>(StringComparer.Ordinal);
         NativeEquipmentQualificationProjection? equipment = null;
         var sourceKeys = new List<string>();
-        IReadOnlyList<NativeCreaturePassiveMovementContribution>? passiveMovement = null;
-        IReadOnlyList<NativeCreaturePassiveLightContribution>? passiveLight = null;
-        IReadOnlyList<NativeCreaturePassiveDefenseContribution>? passiveDefense = null;
         void Issue(string code, string path, string message) => issues.Add(new(code, path, message));
         void Unknown(string key, string message)
         {
@@ -318,9 +307,6 @@ internal static class NativeEffectiveCreature
             NaturalAttackProfiles: attackProfiles.Count == 0 ? null : attackProfiles.AsReadOnly(),
             SourceCombat: sourceCombat, TypeDefaults: typeDefaults,
             SavingThrowBases: saveBases.Count == 0 ? null : saveBases.ToFrozenDictionary(StringComparer.Ordinal),
-            PassiveMovementTraits: status == "partial" ? passiveMovement : null,
-            PassiveLightTraits: status == "partial" ? passiveLight : null,
-            PassiveDefenseTraits: status == "partial" ? passiveDefense : null,
             DamageDefenses: innate?.DamageDefenses is { } defenses && NativeCreatureDamageDefenses.Valid(defenses)
                 ? Array.AsReadOnly(defenses.ToArray()) : null);
         if (!Id(request.DefinitionId) || !Id(request.OccurrenceId) ||
@@ -382,17 +368,6 @@ internal static class NativeEffectiveCreature
                 return Result("invalid");
             }
         }
-        // Inherent declarations come only from the native definition; acquired
-        // traits come only from the existing verified recipient binder.
-        // Compose before existing advancement gates.
-        if (!NativeCreaturePassiveTraits.TryCompose(catalog, request.DefinitionId,
-                request.OccurrenceId, innate, recipientTraits, out var withTraits, out passiveMovement, out passiveLight, out passiveDefense))
-        {
-            Issue("creature-passive-trait-unresolved", request.DefinitionId,
-                "Unknown, conflicting or unsupported inherent passive trait declaration.");
-            return Result("invalid");
-        }
-        innate = withTraits;
         IReadOnlyDictionary<string, int>? capabilitySpeeds = null;
         if (capabilityRules is { Count: > 0 })
         {

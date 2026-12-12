@@ -35,10 +35,7 @@ public interface INativeSavingThrowAuthority
     /// including absence and exclude its bonus from other contributions.
     /// No replay or duplicate modifiers. Extended
     /// save contributions and other modifiers exclude separately evaluated
-    /// condition effects. Save consequences require owning settlement.
-    /// An owner implementing INativePassiveTraitSavingThrowAuthority supplies
-    /// passive trait advantages separately through that verified read; the
-    /// other roll grants here must not substitute for its required evidence.</summary>
+    /// condition effects. Save consequences require owning settlement.</summary>
     bool Authorizes(NativeCatalogSnapshot catalog, NativeVerifiedSavingThrowRequest request);
 }
 
@@ -119,11 +116,8 @@ public static class NativeVerifiedSavingThrow
             return r.FirstDie is null && r.SecondDie is null
                 ? new("resolved", false, AutomaticFailure: true)
                 : new("invalid-input", Reason: "Automatic failure does not require a natural die.");
-        var traitAdvantage = NativePassiveTraitSavingThrows.Read(catalog, r, authority);
-        if (traitAdvantage.Status != "resolved")
-            return new(traitAdvantage.Status, Reason: traitAdvantage.Reason);
         var mode = NativeDefensePostureEffects.ResolveSaveMode(catalog, r.ActorId, r.Posture,
-            r.SaveId, r.ConditionIds, r.Facts, r.AdvantageGranted || traitAdvantage.Advantage, r.DisadvantageGranted,
+            r.SaveId, r.ConditionIds, r.Facts, r.AdvantageGranted, r.DisadvantageGranted,
             r.Emphasis, r.VerifiedSqueezing);
         if (mode.Status != "resolved" || mode.Mode is not { } rollMode)
             return new(mode.Status, Issues: mode.Issues, Reason: "Save roll mode unresolved.");

@@ -7,18 +7,11 @@ namespace RulesCore.Mechanics;
 /// <summary>Light perception only, not a range, visibility or detection result.</summary>
 public sealed record NativeLightPerception(string Status, string? PerceivedLightLevel);
 
-public sealed record NativeCreaturePassiveLightContribution(string GrantId,
-    string TraitId, string SourceDefinitionId, string RecipientOccurrenceId,
-    string RuleId, string ActualLightLevel, string PerceivedLightLevel, JsonElement CompleteEffect,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    NativeRecipientGrantIdentity? Acquisition = null);
-
 internal sealed record NativePassiveLightComponent(string ActualLightLevel, string PerceivedLightLevel);
 
 internal static class NativePassiveLightTrait
 {
     internal const string RuleId = "rule.low-light-vision";
-    internal const string SenseId = "sense.low-light-vision";
 
     internal static bool IsLowLightRule(JsonElement? value) =>
         value is { ValueKind: JsonValueKind.Object } json &&
@@ -46,20 +39,6 @@ internal static class NativePassiveLightTrait
             return false;
         light = new(start.GetString()!, end.GetString()!);
         return true;
-    }
-
-    // Also used with the already owner-loaded, gated effective projection.
-    // Retained possession alone is not permission to apply the light mapping.
-    internal static NativeLightPerception PerceiveCreature(
-        NativeEffectiveCreatureProjection creature, string actualLightLevel)
-    {
-        if (creature.Status != "partial" ||
-            creature.PassiveLightTraits is not { Count: > 0 } traits ||
-            creature.CapabilityFacts?.States.SingleOrDefault(s =>
-                s.Kind == NativeCreatureCapabilityKind.Sense && s.TargetId == SenseId)?.Availability !=
-                NativeCreatureCapabilityAvailability.Available)
-            return new("unresolved", null);
-        return Perceive(actualLightLevel, traits[0].ActualLightLevel, traits[0].PerceivedLightLevel);
     }
 
     internal static NativeLightPerception Perceive(string actualLightLevel,
