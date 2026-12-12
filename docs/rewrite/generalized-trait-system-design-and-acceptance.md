@@ -100,3 +100,95 @@ Recommendation, not disposition: reject additional execution introduced solely t
 6. Final review and explicit approval before main merge/deployment.
 
 Do not use test counts, breadth of receiving, or supported ability counts as progress metrics. Report consolidated definitions and equivalent logic, removed duplication and why remaining infrastructure is required. No final acceptance or completed executable shared contract at C0. No runtime code changed by the scope-reconciliation document update; no new test run claimed. Previous CI evidence remains historical only.
+
+
+## C1 — source-neutral authoring decision and presentation checkpoint
+
+The following authoring target is now controlling for coordinated implementation. The search boundary is executable at `a43c9734278ce40d21de62ef17d7737721dd13ac`; the authoring cutover is **not** yet executable. Prepare the data/reader changes together and publish a tested exact-SHA contract before consumers adopt new raw data shapes. Do not maintain old and new schema aliases after cutover.
+
+### Definition and source placement
+
+- Use the existing flat native entity envelope (`id`, `name`, `kind: "trait"`, description and existing typed mechanical fields) as the sole canonical authored representation. The 62 equipment trait records already use it. The 105 Origin definitions currently repeat identity and presentation inside nested `trait` objects; flatten these only in a coordinated cutover. Keep stable canonical IDs and complete mechanics, statuses and written restrictions. Do not normalize IDs just to remove their historical prefixes, or unify whole traits that have different mechanics.
+- Remove mandatory exclusive `originFamily` from canonical definitions. A biological gene is an Origin-owned usage of a generic trait; a Construct operational reference is a separate Origin-owned usage. A definition may be used by more than one authorized source without changing its identity. Directory location and ID prefix confer no eligibility. Preserve current candidate/retired/approved dispositions.
+- Reuse the existing `rule.creature-origination` biological transmission policy for shared per-gene metadata keyed by canonical trait ID (proposed location `biologicalTransmission.genes`). Store only the existing local characteristic identity, transmission/composition/binding metadata where it is shared by the current biological usages. Put source-specific binding rules and contextual names/descriptions with the actual source occurrence where needed. Do not create another generic catalog entity per gene, another gene engine, or a parallel mechanical definition. Workstream 2 owns the exact metadata inventory and final map, including any local IDs that differ from the generic definition. Shared values must not be duplicated across many placements when the current Origin policy already governs them uniformly.
+- Construct components already use explicit `operationalOriginTraitIds` references. Retain existing inherent/operational distinctions, component requirements and offer evidence at the actual component/design source. The generic movement, sense or other mechanical definition does not contain a Construct acquisition gate. Do not infer that any same-category trait is an available component or gene.
+- Existing parameter dictionaries (`Parameters`, `ParameterSources`, offered parameters, and the existing typed mechanical field) suffice for configuration. A configurable component refers to a named parameter instead of a particular ancestral source. For example `damageResistance.damageTypeFrom: "damageType"` replaces the lineage-specific literal in the canonical resistance definition; the source owner's binding retains `lookup: "nearest", sourceField: "damageType"`. Breath Weapon's damage type and area follow the same separation while its distinct action, save, progression and resource rules stay intact. Parameter names/value shape are defined by the existing component/owner, not a new universal expression or parameter engine. Workstream 2 inventories other existing source-bound fields before converting them. Preserve each selected value, matching contributor evidence, recombination permission and inherited configuration.
+- Contextual populated projections may retain their existing source-local identity, presentation and typed fields where required by Origin mechanics or UI. Construct an owner view from the generic definition and that owner's usage metadata; do not store a second authored mechanical copy. Audit source-specific full-payload comparisons and exact fingerprints rather than stripping evidence or treating any trait as a grant. New cross-domain acquisition/receiving is not authorized by this authoring change.
+- `NativeTraitDefinitionCatalog` remains the shared identity/definition boundary; source adapters supply actual eligibility. Replace the exclusive Origin/direct-grant category checks with owner-qualified references at cutover, preserving baseline authorization. Do not broaden the current Low-Light Vision exception or accept any disputed receiver as part of this change. The old exception and provisional receiver contracts require disposition/hunk reconciliation.
+
+### Presentation contract (implemented first increment)
+
+First-party Wiki private browse `GET /api/private/rulesets/{rulesetId}/rules`: exclude internal kind `trait` before counting and pagination; facets and first-party list entityCount reflect the same visible population. Explicit trait-category searches return zero. Other rulesets, raw internal catalog, public/authenticated consumer catalogs and exact-ID private lookup remain unchanged. Exact-ID lookup is still needed for contextual references; the Wiki must not expose a standalone trait route or global search entry from it. This is not a data-access or distribution policy change.
+
+The existing Origin source/lineage occurrence and reverse source relationships remain the presentation boundary. After source usage cutover, derive characteristicFamily/usage and populated occurrences from actual Origin-owned metadata and reference occurrences, not category, path or exclusive generic family. Preserve canonicalTraitId, sourceId, occurrence path, selected configuration and provenance; distinguish source-level authored offers from character-level acquisition. Keep established contextual Mastery pages by following actual type/group/grant relationships and resolving referenced definitions; do not enumerate all generic definitions as standalone Wiki content. Coordinate any concrete deficiency in the existing contextual API before inventing a new endpoint. Character Sheet internal option discovery is not the Wiki browse API; retain correct source-qualified option projections.
+
+Regression added in `a43c9734278ce40d21de62ef17d7737721dd13ac` exercises real first-party catalog count, facets, page across hidden traits, explicit category and ID searches, and retained internal/exact-ID access. Workflow runs 48916832255, 48916832296 and 48916832362 were in progress when checked. No local .NET SDK or executed local regression.
+
+### Actual workstream ownership (supersedes suggested branch names)
+
+- Biological/Construct: `feature/generalized-trait-biological-construct`, draft #309, independent refactor checkpoint `fd1edea0589805deb50306fb9fecb159413d5236`. Owns Origin metadata inventory, canonical Origin data migration, source-specific readers/projectors and focused tests. Central owns shared loader/definition catalog cutover; coordinate exact migration together.
+- Other consumers: `feature/generalized-trait-consumers`, draft #308, checkpoint `4d662561d51f804dc127ab39580123c6e19b6878`. Its submitted shared attack/spatial refactors are authorized for review, not automatic acceptance. Continue existing Mastery-owned processing work; central owns common passive/combat intersections and no disputed receiving expansion.
+- Legacy cleanup: `workstream/legacy-development-compatibility-cleanup`, draft #307, checkpoint `f6bef1e87043139cd2b12883e1dbffc234e7e46f`. Reserve retired migration-only ledger sections and migration paragraphs in both native READMEs to this stream. Cross-stream retired training/Origin and Life Experiences consumers require coordinated direct cutover; no deletion of live consumer evidence on the basis of naming alone.
+- Wiki draft #65 and Character Sheet draft #138 are active; use the new search checkpoint for private reference browse and preserve contextual occurrence links. No final source usage schema yet; don't treat C1 authoring design as an already deployed API. No Site work absent demonstrated need.
+
+No workstream PR is accepted or merged by this checkpoint.
+
+## Disputed implementation history index
+
+This maps all 27 pending dispositions to the primary introducing commits in the actual PR commit history. It is a review starting point, not an exhaustive hunk/removal list; mixed commits must be split by behavior rather than reverted indiscriminately. Later dependent files/tests may also change.
+
+| ID | Primary commit(s), short SHA | Main review surface |
+|---|---|---|
+| A01 | 74357e0, 4026292 | NativePassiveMovementTrait, NativeCreaturePassiveTraits, NativeEffectiveCreature |
+| A02 | d189063, 2d41764 | NativePassiveLightTrait, creature capability and perception receiving |
+| A03 | 3745bd9, e0391d9 | NativePassiveResistanceTrait, NativePassiveTraitSavingThrows, creature defense/save receiving |
+| A04 | deca8d7, 032e1cf | NativeAcquiredPassiveTraits, NativeRecipientFeatureGrants, companion binding |
+| A05 | 032e1cf, 187dc41, 38f5ee9, 9ee56dd, 59fde83 | acquired personal projection, speed, damage, light and spatial receiving |
+| A06 | d8241a8 | direct-grant Low-Light Vision exception, actual equipment qualification/vision |
+| A07 | 3b40d7f | NativePassiveDarkvisionTrait, acquired personal level gate |
+| A08 | 7f8c104 | NativePassiveTypedDefenseTrait and creature/personal receiving |
+| A09 | 7f8c104 | level-gated Born of Flame/Ice personal receiving |
+| A10 | 0f48667, b5e7c83 | NativeConfiguredResistanceTrait, NativeConfiguredOriginTrait, grouped damage |
+| B01 | 108a5e9, 83725e6 | NativeMovementSpeedTrait, movement/settlement authority |
+| B02 | 9d139cb | NativeTraitRollMode non-equipment authority, timed roll/contest |
+| B03 | 79db7fc | NativeDisarmExecution, NativeSunderExecution, shared active roll receiving |
+| C01 | 6c429b1, a143ad8, 6782562 | NativeBreathWeaponExecution, NativeSaveDamageReceiving, paid area and mixed-origin execution |
+| C02 | bb50294 | NativeCreatureBreathExecution, independent activation |
+| C03 | bb50294 | NativeCombatBoundaryExecution, creature recharge |
+| C04 | 13b57d3, febe2ce, 80ea312 | NativeCreatureActivatedTraits, advancement, companion roster/lifecycle |
+| D01 | 70da80d | NativeTemporaryDamageImmunity, configured/timed damage receiving |
+| D02 | 0afa8ad | NativeOutgoingTraitDamageReceiving, grouped defense resolution |
+| D03 | 1b5ea43 | NativeLifeSiphonExecution, recovery/event integration |
+| D04 | 6f8ff5f | NativeSpellTraitRerolls, spell-effect and delivery integration |
+| D05 | f6a31ec | NativeProtectiveFlames, timed activity/light receiving |
+| D06 | 5649782 | NativeFlamesRetaliation, verified melee-hit and damage receiving |
+| E01 | 1a3abd1 | NativeMagicTraitDamageReceiving, timed magic defense evidence |
+| E02 | 27c797f, 7f00679 | NativeLocalMagicTraitDelivery, NativeMagicEffectContracts, ongoing binding |
+| E03 | 65d2404 | NativeHeldReadyPayloadExecution, NativeReadyExecutionReceiving |
+| E04 | c12eaf9, 8537c59 | NativeCompanionCooperativeMagicExecution, dependency merge |
+
+The preparatory catalog commits 1eb6f04, b674f1b, 3aa1aac, 1b4eca5, 261244e and 3f75d2e are primarily consolidation/category work, but final source eligibility and presentation must be reconciled. Mastery component extraction commits 2fde149, d7e76cd, 4f5c5a6, 920fc68, ff72cd1 and ab26a9d are candidates for baseline-equivalent retention, subject to actual semantic diff and tests; the presence of fixture cross-source behavior is not proof of authorization. Do not revert these solely because neighboring commits exceeded scope.
+
+All dispositions remain pending. A request to continue independent work is not an approval or rejection of any listed execution group.
+
+
+## C1a — common graph implementation and atomic schema cutover coordination
+
+At `d9cd91d2ebcca151d97c53fb32fefe2c0edb5a9e`, the two existing topological traversals in NativeTraitGrantCatalog and NativeTraitInheritance use the same `NativeTraitGrantCatalog.TryOrder` implementation. This is structural ordering/cycle validation only. The caller still validates actual references and granting context, and Mastery still owns training gates, facts, alternate routes and availability. The prior deterministic runtime order is preserved; repeated edges participate in validation and equivalent routes still deduplicate in the owner. Existing cycle/diamond tests are retained; added regression verifies duplicate versus independently gated edges and loss of either acquisition route. No gameplay execution path added or removed.
+
+The earlier search implementation at a43c973 passed exact-head Core CI (48916832296), rewrite structure (48916832255) and SRD validation (48916832362). Graph increment CI 48917446202, 48917446280, 48917446241 was pending at inspection; do not claim success before results.
+
+### Atomic authoring cutover instructions
+
+Workstream 2's actual inventory: 35 of 97 biological definitions have 36 originBindings entries (19 spellcastingAbility, 9 giantAncestryAbility, 4 subTrait, 3 damageType, 1 area). Breath Weapon alone declares top-level originComposition.recombinableParameters. Retain all existing source lookup distinctions (leaf/nearest, manifested-intrinsic/source or descendant, manifested-trait-choice/contributor) and complete parameter values, inherited provenance and resource dependencies. No separate gene system.
+
+- The canonical flat `trait` record stores existing mechanical fields and generic identity. For a bound mechanical value, use the existing component's parameter name instead of a source-specific token. Keep source-specific acquisition and binding metadata out of that record. Preserve existing written text in the actual populated usage if it is source-specific.
+- Biological usage metadata in `rule.creature-origination.biologicalTransmission.genes`: an object keyed by canonical trait ID. Each value carries the existing source-local characteristic `id`, plus `originBindings`, `originComposition` and contextual presentation overrides only where applicable. Entry presence is the existing candidate gene classification, not automatic manifestation or eligibility; existing native/authenticated contributor checks continue. Do not store a second copy of mechanical fields. Source-local exceptions, if genuinely needed by existing rules, belong to their actual source reference, not generic mechanics. Do not invent exceptions.
+- Construct usage is established by the existing explicit installed/operational component/design references. Retain local identity and any contextual metadata at the Origin usage boundary; keep operational conditions and dependencies in the component/offer owner. Where metadata is shared, do not duplicate across components. No blanket gene eligibility from Construct usage or vice versa.
+- Existing source payload projection is a contextual view for the actual Origin owner and may preserve current source-local fields consumed by that owner. Use a single placement-aware reader to assemble it from flat canonical mechanics and explicit usage. Replace repeated direct nested `Definition["trait"]` accesses at affected owner boundaries; the reader must not grant acquisition or manufacture an effect. Preserve existing source path, index, canonical identity, parameter evidence and validation. No permanent legacy inline or nested authored aliases after migration; update fixtures/consumers together.
+- Temporarily assign the atomic authoring-cutover implementation proposal to draft #309 (including necessary Content loader/catalog and shared reader edits normally centrally owned), with central architecture review and integration retained here. This avoids simultaneous incompatible edits across the 105 definitions and shared reader. Central will not independently modify those shared schema files while #309 is preparing the coordinated proposal. #309 must identify any non-Origin receivers that depend on the nested payload and coordinate those edits with central rather than change disputed behavior. Do not require #309 to modify, approve, or delete the disputed receiving paths independently. No parallel schema on integration.
+- Consumer #308 may continue Mastery-owned equivalent processing, but no independent generic schema or granting-source edits until this proposal is pinned. Wiki/Sheet can consume the validated search checkpoint now and must wait for exact source-usage projection shape before migrating raw family filters. Legacy #307 owns the reserved migration-only sections; coordinate active training contract retirement directly with consumer owners.
+
+Initial #309 review: repeated predicate substitutions are semantically equivalent to the existing helper, but skill proficiency, tremorsense and innate spell progression still read the raw nested field after the check. Eliminate these repeated lookups in the atomic migration and use the verified contextual payload already read; preserve the exact saved/authored equality checks. No acceptance yet; current #309 is an independent draft. Do not merge workstream branches solely on a static review; verify actual head/base and runtime regression.
+
+All 27 execution dispositions remain pending. C1a is not an executable flat-authoring cutover; that remains an integration blocker until the coordinated proposal and its current-contract tests are available.

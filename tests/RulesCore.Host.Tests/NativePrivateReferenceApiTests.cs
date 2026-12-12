@@ -132,6 +132,54 @@ public sealed class NativePrivateReferenceApiTests
 
 
     [Fact]
+    public async Task FirstPartyWikiSearchExcludesInternalTraitsBeforeCountingAndPaging()
+    {
+        await using var host = await TestHost.StartAsync(new SiteHandler(_ => Identity()), foreign: true);
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root is not null && !File.Exists(Path.Combine(root.FullName, "RulesCore.slnx")))
+            root = root.Parent;
+        Assert.NotNull(root);
+        var catalog = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(
+            Path.Combine(root!.FullName, "data", "rulesets"), "first-party-001"));
+        host.App.Services.GetRequiredService<NativeCatalogRegistry>().GetStore("first-party-001").Publish(catalog);
+
+        const string prefix = "/api/private/rulesets/first-party-001/rules";
+        async Task<JsonElement> Read(string query)
+        {
+            using var response = await host.Client.SendAsync(host.TicketRequest(prefix + query));
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            return await response.Content.ReadFromJsonAsync<JsonElement>();
+        }
+
+        var all = Enumerable.Range(0, (catalog.Count + 99) / 100)
+            .SelectMany(p => catalog.Search(offset: p * 100, limit: 100).Items).ToArray();
+        var firstTrait = Array.FindIndex(all, e => e.Category == "trait");
+        Assert.True(firstTrait >= 0);
+        var expected = all.Where(e => e.Category != "trait").ToArray();
+        Assert.True(expected.Length > firstTrait);
+        var offset = Math.Max(0, firstTrait - 1);
+        var page = await Read("?limit=3&offset=" + offset);
+        Assert.Equal(expected.Length, page.GetProperty("total").GetInt32());
+        Assert.Equal(expected.Skip(offset).Take(3).Select(e => e.Id),
+            page.GetProperty("rules").EnumerateArray().Select(e => e.GetProperty("id").GetString()));
+        Assert.DoesNotContain(page.GetProperty("categoryFacets").EnumerateArray(),
+            e => e.GetProperty("kind").GetString() == "trait");
+        Assert.Equal(0, (await Read("?category=TRAIT")).GetProperty("total").GetInt32());
+        Assert.Equal(0, (await Read("?q=trait.low-light-vision")).GetProperty("total").GetInt32());
+        using var listResponse = await host.Client.SendAsync(host.TicketRequest("/api/private/rulesets"));
+        Assert.Equal(HttpStatusCode.OK, listResponse.StatusCode);
+        var list = await listResponse.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(expected.Length, list.GetProperty("rulesets").EnumerateArray()
+            .Single(e => e.GetProperty("id").GetString() == "first-party-001")
+            .GetProperty("entityCount").GetInt32());
+
+        // Exact-ID reads and the internal snapshot still support contextual references.
+        Assert.True(catalog.TryGetById("trait.low-light-vision", out _));
+        using var detail = await host.Client.SendAsync(host.TicketRequest(prefix + "/trait.low-light-vision"));
+        Assert.Equal(HttpStatusCode.OK, detail.StatusCode);
+    }
+
+    [Fact]
     public async Task OriginReferenceReadsUseActualExpandedSnapshotAndExactFingerprint()
     {
         await using var host = await TestHost.StartAsync(new SiteHandler(_ => Identity()), foreign: true);

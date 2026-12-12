@@ -60,7 +60,8 @@ public static class NativeTraitGrantCatalog
     internal static void Validate(IReadOnlyList<NativeRuleEntity> entities)
     {
         var traits = entities.Where(e => NativeTraitDefinitionCatalog.SupportsDirectGrantTarget(e))
-            .ToDictionary(e => e.Id, _ => Array.Empty<NativeTraitGrant>(), StringComparer.Ordinal);
+            .ToDictionary(e => e.Id, _ => (IReadOnlyList<NativeTraitGrant>)Array.Empty<NativeTraitGrant>(),
+                StringComparer.Ordinal);
 
         foreach (var entity in entities)
         {
@@ -71,23 +72,46 @@ public static class NativeTraitGrantCatalog
             if (grants.Any(g => !traits.ContainsKey(g.TraitId)))
                 throw Invalid(entity.Id, "Trait grants must reference canonical trait entities.");
             if (NativeTraitDefinitionCatalog.SupportsDirectGrants(entity))
-                traits[entity.Id] = grants.ToArray();
+                traits[entity.Id] = grants;
         }
 
-        var indegree = traits.Keys.ToDictionary(id => id, _ => 0, StringComparer.Ordinal);
-        foreach (var grants in traits.Values)
-            foreach (var grant in grants)
-                indegree[grant.TraitId]++;
-        var ready = new Queue<string>(indegree.Where(p => p.Value == 0).Select(p => p.Key));
-        var visited = 0;
-        while (ready.TryDequeue(out var id))
-        {
-            visited++;
-            foreach (var grant in traits[id])
-                if (--indegree[grant.TraitId] == 0) ready.Enqueue(grant.TraitId);
-        }
-        if (visited != traits.Count)
+        if (!TryOrder(traits, out _))
             throw Invalid("traits", "Trait inheritance must be acyclic.");
+    }
+
+    /// <summary>Order the existing direct-grant graph for both catalog validation
+    /// and Mastery route projection. This does not resolve acquisition, training,
+    /// facts, applicability or mechanical effects. Every edge participates,
+    /// including repeated references and currently locked grants.</summary>
+    public static bool TryOrder(
+        IReadOnlyDictionary<string, IReadOnlyList<NativeTraitGrant>> definitions,
+        out IReadOnlyList<string> order)
+    {
+        order = [];
+        var indegree = definitions.Keys.ToDictionary(id => id, _ => 0, StringComparer.Ordinal);
+        foreach (var grants in definitions.Values)
+            foreach (var grant in grants)
+            {
+                if (!indegree.TryGetValue(grant.TraitId, out var count))
+                    return false;
+                indegree[grant.TraitId] = count + 1;
+            }
+
+        var ready = new SortedSet<string>(indegree.Where(p => p.Value == 0).Select(p => p.Key),
+            StringComparer.Ordinal);
+        var sorted = new List<string>(definitions.Count);
+        while (ready.Count > 0)
+        {
+            var id = ready.Min!;
+            ready.Remove(id);
+            sorted.Add(id);
+            foreach (var grant in definitions[id])
+                if (--indegree[grant.TraitId] == 0) ready.Add(grant.TraitId);
+        }
+        if (sorted.Count != definitions.Count)
+            return false;
+        order = sorted;
+        return true;
     }
 
     private static bool ValidId(string id) =>
