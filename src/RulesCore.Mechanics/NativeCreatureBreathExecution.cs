@@ -96,8 +96,8 @@ public static class NativeCreatureBreathExecution
 
     internal static NativeCreatureBreathTerms? Decode(NativeCatalogSnapshot catalog, string traitId)
     {
-        if (!catalog.TryGetById(traitId, out var trait) || !NativeTraitDefinitionCatalog.SupportsDirectGrants(trait) ||
-            !trait.Definition.TryGetProperty("trait", out var payload) || payload.ValueKind != JsonValueKind.Object ||
+        if (!catalog.TryGetById(traitId, out var trait) || !NativeTraitDefinitionCatalog.SupportsDirectGrants(catalog, trait) ||
+            !NativeTraitDefinitionCatalog.TryReadFlatMechanicalPayload(trait, out var payload) ||
             payload.EnumerateObject().Any(p => p.Name is not ("id" or "name" or "description" or "areaDamage")) ||
             !Unique(payload) || !payload.TryGetProperty("areaDamage", out var raw) ||
             raw.ValueKind != JsonValueKind.Object || !Unique(raw))

@@ -52,8 +52,7 @@ internal static class NativeConfiguredOriginTrait
             (grant.Parameters?.Count ?? 0) != keys.Count ||
             keys.Any(key => grant.Parameters?.ContainsKey(key) != true) ||
             !catalog.TryGetById(traitId, out var definition) ||
-            !NativeTraitDefinitionCatalog.IsOriginTrait(definition) ||
-            !definition.Definition.TryGetProperty("trait", out var canonical) ||
+            !NativeTraitDefinitionCatalog.TryReadBiologicalPayload(catalog, definition, out var canonical) ||
             grant.EffectiveValue is not { } effect || !JsonElement.DeepEquals(canonical, effect))
             return false;
 

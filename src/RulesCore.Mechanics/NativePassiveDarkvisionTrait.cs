@@ -94,8 +94,8 @@ internal static class NativePassiveDarkvisionTrait
         var applicable = acquired.Concat(other).ToArray();
         if (applicable.Length != 0 &&
             (!catalog.TryGetById(TraitId, out var definition) ||
-             !NativeTraitDefinitionCatalog.IsTrait(definition) ||
-             !definition.Definition.TryGetProperty("trait", out var effect) || !TryRead(effect, out term)))
+             !NativeTraitDefinitionCatalog.TryReadFlatMechanicalPayload(definition, out var effect) ||
+             !TryRead(effect, out term)))
             return new("unresolved");
 
         // A nonrepeatable canonical term contributes once; preserve all

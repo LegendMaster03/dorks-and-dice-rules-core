@@ -59,7 +59,8 @@ public static class NativeTraitGrantCatalog
 
     internal static void Validate(IReadOnlyList<NativeRuleEntity> entities)
     {
-        var traits = entities.Where(e => NativeTraitDefinitionCatalog.SupportsDirectGrantTarget(e))
+        var originRule = entities.SingleOrDefault(e => e.Id == "rule.creature-origination");
+        var traits = entities.Where(e => NativeTraitDefinitionCatalog.SupportsDirectGrantTarget(originRule, e))
             .ToDictionary(e => e.Id, _ => (IReadOnlyList<NativeTraitGrant>)Array.Empty<NativeTraitGrant>(),
                 StringComparer.Ordinal);
 
@@ -67,11 +68,12 @@ public static class NativeTraitGrantCatalog
         {
             if (!TryReadGrants(entity.Definition, out var grants))
                 throw Invalid(entity.Id, "Malformed trait grants.");
-            if (NativeTraitDefinitionCatalog.IsOriginTrait(entity) && grants.Count != 0)
+            if (NativeTraitDefinitionCatalog.IsTrait(entity) &&
+                !NativeTraitDefinitionCatalog.SupportsDirectGrants(originRule, entity) && grants.Count != 0)
                 throw Invalid(entity.Id, "Origin traits do not participate in the direct-grant graph.");
             if (grants.Any(g => !traits.ContainsKey(g.TraitId)))
                 throw Invalid(entity.Id, "Trait grants must reference canonical trait entities.");
-            if (NativeTraitDefinitionCatalog.SupportsDirectGrants(entity))
+            if (NativeTraitDefinitionCatalog.SupportsDirectGrants(originRule, entity))
                 traits[entity.Id] = grants;
         }
 

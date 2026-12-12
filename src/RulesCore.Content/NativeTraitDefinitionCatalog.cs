@@ -17,26 +17,69 @@ public static class NativeTraitDefinitionCatalog
     public static bool IsOriginTrait([NotNullWhen(true)] NativeRuleEntity? entity) =>
         IsTrait(entity) && OriginFamily(entity) is not null;
 
-    public static bool SupportsDirectGrants([NotNullWhen(true)] NativeRuleEntity? entity) =>
-        IsTrait(entity) && !entity.Definition.TryGetProperty("originFamily", out _);
+    // Preserve the current direct-grant owner admission boundary during the
+    // representation cutover. The explicit Origin usage maps replace the
+    // old exclusive canonical family field; they do not grant acquisition.
+    // Broader cross-owner admission remains a central disposition decision.
+    internal static bool SupportsDirectGrants(NativeRuleEntity? originRule,
+        [NotNullWhen(true)] NativeRuleEntity? entity) =>
+        IsTrait(entity) &&
+        !TryReadBiologicalUsage(originRule, entity.Id, out _) &&
+        !TryReadConstructUsage(originRule, entity.Id, out _);
 
-    // Origin eligibility is independent of being a terminal target of an
-    // explicitly authored direct grant. The first supported cross-domain
-    // leaf is the range-free Low-Light Vision rule. This does not admit
-    // parameterized genes, Construct organs, or Origin inheritance edges.
-    public static bool SupportsDirectGrantTarget([NotNullWhen(true)] NativeRuleEntity? entity) =>
-        SupportsDirectGrants(entity) ||
+    public static bool SupportsDirectGrants(NativeCatalogSnapshot catalog,
+        [NotNullWhen(true)] NativeRuleEntity? entity)
+    {
+        catalog.TryGetById("rule.creature-origination", out var originRule);
+        return SupportsDirectGrants(originRule, entity);
+    }
+
+    // Retain only the already implemented exact Low-Light Vision exception
+    // while the disputed direct-grant receiving path awaits disposition.
+    internal static bool SupportsDirectGrantTarget(NativeRuleEntity? originRule,
+        [NotNullWhen(true)] NativeRuleEntity? entity) =>
+        SupportsDirectGrants(originRule, entity) ||
         (entity?.Id == "trait.low-light-vision" &&
-         OriginFamily(entity) == "biological" &&
-         TryReadOriginPayload(entity, out var payload) && IsLowLightPayload(payload));
+         TryReadBiologicalPayload(originRule, entity, out var payload) &&
+         IsLowLightPayload(payload));
 
-    public static bool IsLowLightPayload(JsonElement payload) =>
+    public static bool SupportsDirectGrantTarget(NativeCatalogSnapshot catalog,
+        [NotNullWhen(true)] NativeRuleEntity? entity)
+    {
+        catalog.TryGetById("rule.creature-origination", out var originRule);
+        return SupportsDirectGrantTarget(originRule, entity);
+    }
+
+    // The canonical non-Origin reader drops the native entity envelope kind,
+    // not mechanical fields or admission restrictions. Keep all other fields
+    // visible to the existing strict whole-shape decoders.
+    public static bool TryReadFlatMechanicalPayload([NotNullWhen(true)] NativeRuleEntity? entity,
+        out JsonElement payload)
+    {
+        payload = default;
+        if (!IsTrait(entity) || entity.Definition.ValueKind != JsonValueKind.Object ||
+            !entity.Definition.TryGetProperty("id", out var id) ||
+            id.ValueKind != JsonValueKind.String || id.GetString() != entity.Id ||
+            entity.Definition.EnumerateObject().Any(p => p.Name is "trait" or
+                "originFamily" or "originBindings" or "originComposition" or
+                "requiresOperationalComponent"))
+            return false;
+
+        var fields = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+        foreach (var field in entity.Definition.EnumerateObject())
+            if (field.Name != "kind" && !fields.TryAdd(field.Name, field.Value))
+                return false;
+        payload = JsonSerializer.SerializeToElement(fields);
+        return true;
+    }
+
+    public static bool IsLowLightPayload(JsonElement payload, string expectedId = "low-light-vision") =>
         payload.ValueKind == JsonValueKind.Object &&
         payload.EnumerateObject().All(p => p.Name is "id" or "name" or "description" or "rule") &&
         payload.EnumerateObject().Select(p => p.Name).Distinct(StringComparer.Ordinal).Count() ==
             payload.EnumerateObject().Count() &&
         payload.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String &&
-        id.GetString() == "low-light-vision" &&
+        id.GetString() == expectedId &&
         payload.TryGetProperty("rule", out var rule) && rule.ValueKind == JsonValueKind.String &&
         rule.GetString() == "rule.low-light-vision";
 
