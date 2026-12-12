@@ -6,12 +6,12 @@ using Xunit;
 namespace RulesCore.Mechanics.Tests;
 
 /// <summary>
-/// Actual native Human Adaptable Learning. Only the entitlement trajectory is
-/// interpreted: neither a per-level allocation history nor rank caps have been
-/// approved. The Human Origin Feat prerequisite is supplied solely by an
-/// in-process test authority; it is still unresolved in first-party production.
+/// Preserve the actual Adaptable Learning selection and provenance while its
+/// former rank benefit is retired. The current passive and proficiency readers
+/// must not issue a replacement. The Human Origin Feat prerequisite is supplied
+/// solely by an in-process test authority.
 /// </summary>
-public sealed class NativeOriginSkillRankEntitlementTests
+public sealed class NativeOriginAdaptableLearningTests
 {
     private static NativeCatalogSnapshot Catalog()
     {
@@ -129,43 +129,41 @@ public sealed class NativeOriginSkillRankEntitlementTests
             new TestAuthority());
     }
 
-    private static NativeCharacterProjection Character(
-        NativeCatalogSnapshot catalog, int level) =>
-        new NativeCharacterProjector(catalog).Project(new NativeCharacterRequest(
-            catalog.RulesetId, catalog.Fingerprint,
-            new Dictionary<string, int>
-            {
-                ["strength"] = 10, ["dexterity"] = 12, ["constitution"] = 14,
-                ["intelligence"] = 8, ["wisdom"] = 15, ["charisma"] = 11
-            },
-            [new("class.warlock", level, "warlock")]));
+    private const string TraitId = "trait.adaptable-learning";
 
-    [Theory]
-    [InlineData(1)]
-    [InlineData(10)]
-    public void RetiredHumanRankScheduleDoesNotIssueEntitlements(int level)
+    private static NativeOriginEffectiveGrant CheckRetiredSelection(
+        NativeCatalogSnapshot catalog, NativeOriginConstructionResult result, bool mixed)
+    {
+        Assert.Equal(NativeOriginConstructionStatus.Authorized, result.Status);
+        var grant = Assert.Single(result.Profile!.Underlying.InherentGrants,
+            item => item.Identity.MechanicalDefinitionId == TraitId);
+        Assert.True(catalog.TryGetById(TraitId, out var definition));
+        Assert.True(NativeTraitDefinitionCatalog.TryReadBiologicalPayload(catalog, definition, out var canonical));
+        Assert.True(JsonElement.DeepEquals(canonical, grant.EffectiveValue!.Value));
+        Assert.True(canonical.GetProperty("retiredSkillRankBenefit").GetBoolean());
+        Assert.False(canonical.TryGetProperty("additionalRanksAtCharacterLevel1", out _));
+        Assert.False(canonical.TryGetProperty("additionalRanksPerSubsequentCharacterLevel", out _));
+        var passives = mixed ? NativeOriginPassiveEntitlementProjector.ProjectApprovedMixed(catalog, result)
+            : NativeOriginPassiveEntitlementProjector.Project(catalog, result);
+        Assert.DoesNotContain(passives.Traits, item => item.DefinitionId == TraitId);
+        var outside = Assert.Single(passives.OutsideScopeTraits, item => item.DefinitionId == TraitId);
+        Assert.Equal(grant.Id, outside.GrantId);
+        Assert.Equal(grant.SourceCandidateIds.OrderBy(x => x), outside.SourceCandidateIds.OrderBy(x => x));
+        var skills = mixed ? NativeOriginSkillProficiencyProjector.ProjectApprovedMixed(catalog, result)
+            : NativeOriginSkillProficiencyProjector.Project(catalog, result);
+        Assert.DoesNotContain(skills.Proficiencies, item => item.DefinitionId == TraitId);
+        return grant;
+    }
+
+    [Fact]
+    public void RetiredHumanSelectionSurvivesRoundTripWithoutIssuingReplacement()
     {
         var catalog = Catalog();
         var result = SelectedDirectHuman(catalog);
-        Assert.True(result.Status == NativeOriginConstructionStatus.Authorized,
-            string.Join("; ", result.Issues.Select(x => x.Code + ":" + x.Detail)));
-        var preview = NativeOriginSkillRankEntitlementProjector.ForCharacter(
-            catalog, result, Character(catalog, level));
-        Assert.Equal("retired", preview.Status);
-        Assert.Equal(level, preview.CharacterLevel);
-        Assert.Null(preview.AdditionalRanksAtLevelOne);
-        Assert.Null(preview.AdditionalRanksPerLaterLevel);
-        Assert.Null(preview.TotalEntitledExtraRanks);
-        Assert.Null(preview.NewExtraRanksAtThisLevel);
-        Assert.True(preview.PreviewOnly);
-
-        var saved = JsonSerializer.Deserialize<NativeOriginProfile>(
+        var grant = CheckRetiredSelection(catalog, result, false);
+        var restored = JsonSerializer.Deserialize<NativeOriginProfile>(
             JsonSerializer.Serialize(result.Profile))!;
-        var restored = NativeOriginSkillRankEntitlementProjector.Project(
-            catalog, result with { Profile = saved }, level);
-        Assert.Equal("retired", restored.Status);
-        Assert.Null(restored.TotalEntitledExtraRanks);
-        Assert.Equal(preview.GrantId, restored.GrantId);
+        Assert.Equal(grant.Id, CheckRetiredSelection(catalog, result with { Profile = restored }, false).Id);
     }
 
     [Fact]
@@ -175,105 +173,51 @@ public sealed class NativeOriginSkillRankEntitlementTests
         var incomplete = new NativeOriginConstructionEngine(catalog)
             .Evaluate(new(Human(), AutoManifestDirectDefaults: true));
         Assert.Equal(NativeOriginConstructionStatus.Incomplete, incomplete.Status);
-        Assert.Equal("unresolved",
-            NativeOriginSkillRankEntitlementProjector.Project(catalog,
-                incomplete, 5).Status);
-        // A hypothetical Origin Feat does not become automatically eligible
-        // merely because its identifier appears in a test construction.
+        Assert.Equal("unresolved", NativeOriginPassiveEntitlementProjector.Project(catalog, incomplete).Status);
         Assert.Contains(incomplete.Issues,
             issue => issue.Code == "required-origin-selection-missing");
     }
 
-    [Fact]
-    public void InheritedHumanProgressionNeedsVerifiedScopedEligibility()
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void InheritedRetiredSelectionRetainsAllContributorsWithoutIssuingBenefits(int donors)
     {
         var catalog = Catalog();
-        var selected = SelectedMixedHuman(catalog);
-        Assert.Equal(NativeOriginConstructionStatus.Authorized, selected.Status);
-        var preview = NativeOriginSkillRankEntitlementProjector.ForCharacter(
-            catalog, selected, Character(catalog, 8));
-        Assert.Equal("retired", preview.Status);
-        Assert.Null(preview.TotalEntitledExtraRanks);
-        Assert.Null(preview.NewExtraRanksAtThisLevel);
-        Assert.True(preview.PreviewOnly);
+        var selected = SelectedMixedHuman(catalog, donors);
+        var grant = CheckRetiredSelection(catalog, selected, true);
+        Assert.Equal(donors, grant.SourceCandidateIds.Count);
     }
 
-    [Fact]
-    public void TwoSameSourceDonorsDoNotDoubleTheRankSchedule()
-    {
-        var catalog = Catalog();
-        var selected = SelectedMixedHuman(catalog, 2);
-        Assert.Equal(NativeOriginConstructionStatus.Authorized, selected.Status);
-        var grant = Assert.Single(selected.Profile!.Underlying.InherentGrants, x =>
-            x.Identity.MechanicalDefinitionId == "trait.adaptable-learning");
-        Assert.Equal(2, grant.SourceCandidateIds.Count);
-        var projection = NativeOriginSkillRankEntitlementProjector.Project(
-            catalog, selected, 5);
-        Assert.Equal("retired", projection.Status);
-        Assert.Null(projection.TotalEntitledExtraRanks);
-        Assert.Equal(grant.Id, projection.GrantId);
-    }
-
-    [Fact]
-    public void ForgedRatesAndInvalidLevelsFailClosed()
+    [Theory]
+    [InlineData("""{"additionalRanksAtCharacterLevel1":1000,"additionalRanksPerSubsequentCharacterLevel":1000,"allocation":"player-choice","obeysNormalSkillRankLimits":false}""")]
+    [InlineData("""{"id":"adaptable-learning","description":"omitted"}""")]
+    public void ForgedFormerRatesOrStrippedPayloadCannotBecomeVerifiedPassives(string payload)
     {
         var catalog = Catalog();
         var selected = SelectedDirectHuman(catalog);
         var grant = Assert.Single(selected.Profile!.Underlying.InherentGrants, x =>
-            x.Identity.MechanicalDefinitionId == "trait.adaptable-learning");
+            x.Identity.MechanicalDefinitionId == TraitId);
         var changed = selected.Profile.Underlying with
         {
             InherentGrants = selected.Profile.Underlying.InherentGrants
                 .Select(x => x.Id == grant.Id
-                    ? x with { EffectiveValue = JsonSerializer.SerializeToElement(
-                        new { additionalRanksAtCharacterLevel1 = 1000,
-                            additionalRanksPerSubsequentCharacterLevel = 1000,
-                            allocation = "player-choice",
-                            obeysNormalSkillRankLimits = false }) } : x).ToArray()
+                    ? x with { EffectiveValue = JsonSerializer.Deserialize<JsonElement>(payload) }
+                    : x).ToArray()
         };
         var forged = selected with
         {
             Profile = selected.Profile with { Underlying = changed, Current = changed }
         };
-        var withheld = NativeOriginSkillRankEntitlementProjector.Project(
-            catalog, forged, 5);
+        var withheld = NativeOriginPassiveEntitlementProjector.Project(catalog, forged);
         Assert.Equal("unresolved", withheld.Status);
-        Assert.Contains("skill-rank-schedule-not-verified",
+        Assert.Contains("native-trait-definition-or-occurrence-unverified:" + TraitId,
             withheld.UnresolvedReasons);
-
-        var stripped = selected.Profile.Underlying with
-        {
-            InherentGrants = selected.Profile.Underlying.InherentGrants
-                .Select(x => x.Id == grant.Id
-                    ? x with { EffectiveValue = JsonSerializer.SerializeToElement(
-                        new { id = "adaptable-learning", description = "omitted" }) }
-                    : x).ToArray()
-        };
-        var removed = NativeOriginSkillRankEntitlementProjector.Project(
-            catalog, selected with
-            {
-                Profile = selected.Profile with
-                {
-                    Underlying = stripped, Current = stripped
-                }
-            }, 5);
-        Assert.Equal("unresolved", removed.Status);
-        Assert.Contains("skill-rank-schedule-not-verified",
-            removed.UnresolvedReasons);
-
-        Assert.Equal("unresolved",
-            NativeOriginSkillRankEntitlementProjector.Project(
-                catalog, selected, null).Status);
-        Assert.Equal("unresolved",
-            NativeOriginSkillRankEntitlementProjector.Project(
-                catalog, selected, 0).Status);
-        Assert.Equal("unresolved",
-            NativeOriginSkillRankEntitlementProjector.Project(
-                catalog, selected, 1001).Status);
+        Assert.DoesNotContain(withheld.Traits, item => item.DefinitionId == TraitId);
     }
 
     [Fact]
-    public void NoSelectedRankScheduleNeverInventsHumanEntitlements()
+    public void OtherSpeciesNeverAcquireHumanSelectionByDefault()
     {
         var catalog = Catalog();
         var elf = new NativeOriginConstructionEngine(catalog).Evaluate(
@@ -282,10 +226,10 @@ public sealed class NativeOriginSkillRankEntitlementTests
                 SelectedSpeciesId: "species.elf"),
                 AutoManifestDirectDefaults: true));
         Assert.Equal(NativeOriginConstructionStatus.Authorized, elf.Status);
-        var preview = NativeOriginSkillRankEntitlementProjector.Project(catalog,
-            elf, 5);
-        Assert.Equal("none", preview.Status);
-        Assert.Equal(0, preview.TotalEntitledExtraRanks);
-        Assert.Null(preview.GrantId);
+        Assert.DoesNotContain(elf.Profile!.Underlying.InherentGrants, x =>
+            x.Identity.MechanicalDefinitionId == TraitId);
+        var preview = NativeOriginPassiveEntitlementProjector.Project(catalog, elf);
+        Assert.DoesNotContain(preview.OutsideScopeTraits, x => x.DefinitionId == TraitId);
+        Assert.DoesNotContain(preview.Traits, x => x.DefinitionId == TraitId);
     }
 }
