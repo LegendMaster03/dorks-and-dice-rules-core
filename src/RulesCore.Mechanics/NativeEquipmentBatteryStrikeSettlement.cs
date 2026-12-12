@@ -166,9 +166,10 @@ public sealed partial class NativeEquipmentQualifications
         var staged = StageTechniqueOutcome(r.Commitment.Technique!, context, catalog);
         if (staged.Status != "staged" || staged.Use is not { } use)
             return Fail(staged.Status, "Technique follow-up rejected.");
-        if (staged.Effect != (shield ? NativeEquipmentTechniqueOutcomeEffect.PushAndProneContest :
-                NativeEquipmentTechniqueOutcomeEffect.PushContest) || staged.Magnitude is not int maximum ||
-            maximum != NativeTraitSpatialEffects.Feet(catalog, trait, shield ? "push-and-prone" : "push"))
+        // StageTechniqueOutcome has just decoded the authored distance.
+        // Keep the exact follow-up source and effect checks, not a second decode.
+        if (use.TraitId != trait || staged.Effect != (shield ? NativeEquipmentTechniqueOutcomeEffect.PushAndProneContest :
+                NativeEquipmentTechniqueOutcomeEffect.PushContest) || staged.Magnitude is not int maximum || maximum <= 0)
             return Fail("invalid-input", "Exact authored Push outcome required.");
         var live = ResolveVerifiedItemAttackProfile(projection, item, r.Source);
         if (live.Status != "resolved" || live.Profile is not { } profile)

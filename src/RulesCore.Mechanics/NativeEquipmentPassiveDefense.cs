@@ -101,25 +101,27 @@ public sealed partial class NativeEquipmentQualifications
                 staged.AttackEventId != attack.EventId || staged.HoldingId != entry.Item.HoldingId ||
                 staged.HoldingRevision != entry.Item.Revision)
                 return Fail("invalid-input", "Only exact passive contributions may enter this receiver.");
-            switch (staged.Effect)
+            // Staging just resolved the component from this immutable catalog.
+            // Bind its source and effect here, rather than decode its amount twice.
+            switch (entry.TraitId, staged.Effect)
             {
-                case NativeEquipmentDefenseEffect.ShieldArmorClass when staged.Amount is int shieldAmount &&
-                    shieldAmount == NativeTraitActivityDefenseEffects.ArmorClass(catalog, "trait.equipment.shield-wall"):
+                case ("trait.equipment.shield-wall", NativeEquipmentDefenseEffect.ShieldArmorClass)
+                    when staged.Amount is int shieldAmount && shieldAmount > 0:
                     // The owner identifies the actual applicable equipped
                     // shield and verifies any number of qualifying allies.
                     if (shield != 0)
                         return Fail("adjudication-required", "Select the applicable shield rather than combining shields.");
                     shield = shieldAmount;
                     break;
-                case NativeEquipmentDefenseEffect.DodgeArmorClass when staged.Amount is int dodgeAmount &&
-                    dodgeAmount == NativeTraitActivityDefenseEffects.ArmorClass(catalog, "trait.equipment.nimble-duelist") &&
+                case ("trait.equipment.nimble-duelist", NativeEquipmentDefenseEffect.DodgeArmorClass)
+                    when staged.Amount is int dodgeAmount && dodgeAmount > 0 &&
                     defender.DefensePosture?.Mode == NativeDefensePostureMode.Partial:
                     if (dodge != 0)
                         return Fail("adjudication-required", "Multiple eligible weapon contributions require composition.");
                     dodge = dodgeAmount;
                     break;
-                case NativeEquipmentDefenseEffect.BraceArmorClass when staged.Amount is int fortifiedAmount &&
-                    fortifiedAmount == NativeTraitActivityDefenseEffects.ArmorClass(catalog, "trait.equipment.fortified-position") &&
+                case ("trait.equipment.fortified-position", NativeEquipmentDefenseEffect.BraceArmorClass)
+                    when staged.Amount is int fortifiedAmount && fortifiedAmount > 0 &&
                     brace.Occurrence is not null && attack.AttackKind == "melee":
                     if (fortified != 0)
                         return Fail("adjudication-required", "Multiple eligible Brace contributions require composition.");

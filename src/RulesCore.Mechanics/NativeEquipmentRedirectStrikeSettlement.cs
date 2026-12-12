@@ -145,9 +145,10 @@ public sealed partial class NativeEquipmentQualifications
         var staged = StageDefensiveMastery(projection, item, r.Source, trait, context);
         if (staged.Status != "staged" || staged.Use is not { } use)
             return Fail(staged.Status, "Redirect Strike activation rejected.");
-        if (staged.Effect != NativeEquipmentDefenseEffect.RepositionContest ||
+        // The freshly staged source already resolved its authored distance.
+        if (use.TraitId != trait || staged.Effect != NativeEquipmentDefenseEffect.RepositionContest ||
             staged.TargetId != grant.AttackerId || staged.Amount is not int maximum ||
-            maximum != NativeTraitSpatialEffects.Feet(catalog, trait, "reposition") || staged.RequiredActivity is not null)
+            maximum <= 0 || staged.RequiredActivity is not null)
             return Fail("invalid-input", "Exact free Reposition outcome required.");
         var size = NativeSpatialResolution.ManeuverSize(NativeSpatialManeuver.Reposition,
             contest.Initiator.SizeId, contest.Opponent.SizeId, r.VerifiedSizeException);
