@@ -9,15 +9,7 @@ namespace RulesCore.Mechanics;
 /// </summary>
 public sealed record NativeCompetencyTrainingGrant(
     string SourceId, string OccurrenceId, string CompetencyId,
-    int Ranks = 0, bool Proficient = false,
-    string? DuplicateProficiencyAlternativeCompetencyId = null);
-
-/// <summary>Ruleset-selected outcome for independent duplicate proficiency grants.</summary>
-public enum NativeCompetencyDuplicateProficiencyPolicy
-{
-    AddRank = 0,
-    ChooseAnotherProficiency = 1
-}
+    int Ranks = 0, bool Proficient = false);
 
 /// <summary>Native Competency level after authorized grant aggregation.</summary>
 public sealed record NativeCompetencyTrainingState(int Ranks);
@@ -49,9 +41,7 @@ public static class NativeCompetencyTraining
     /// qualification or an alternate grant. The caller still verifies ownership.
     /// </summary>
     public static NativeCompetencyGrantResult CombineValidated(
-        NativeCatalogSnapshot catalog, IReadOnlyList<NativeCompetencyTrainingGrant> grants,
-        NativeCompetencyDuplicateProficiencyPolicy duplicatePolicy =
-            NativeCompetencyDuplicateProficiencyPolicy.AddRank)
+        NativeCatalogSnapshot catalog, IReadOnlyList<NativeCompetencyTrainingGrant> grants)
     {
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(grants);
@@ -62,10 +52,6 @@ public static class NativeCompetencyTraining
         var occurrences = new HashSet<string>(StringComparer.Ordinal);
         var validated = new List<NativeCompetencyTrainingGrant>();
 
-        if (duplicatePolicy is not (NativeCompetencyDuplicateProficiencyPolicy.AddRank
-            or NativeCompetencyDuplicateProficiencyPolicy.ChooseAnotherProficiency))
-            issues.Add(new("invalid-competency-duplicate-policy", "competencies",
-                "Unknown Competency duplicate-proficiency policy."));
         if (grants.Count > 500)
             issues.Add(new("invalid-competency-grants", "competencies",
                 "The number of training grant occurrences exceeds the transport limit."));
@@ -100,14 +86,6 @@ public static class NativeCompetencyTraining
             {
                 issues.Add(new("invalid-competency-grant-effect", grant.OccurrenceId,
                     "Each grant must provide a nonnegative rank increment, proficiency, or both."));
-                continue;
-            }
-            if (grant.DuplicateProficiencyAlternativeCompetencyId is { } alternative &&
-                (!grant.Proficient || string.IsNullOrWhiteSpace(alternative) ||
-                 alternative.Length > 160))
-            {
-                issues.Add(new("invalid-competency-alternative", grant.OccurrenceId,
-                    "Only a bounded proficiency grant can select a duplicate alternative."));
                 continue;
             }
             validated.Add(grant);

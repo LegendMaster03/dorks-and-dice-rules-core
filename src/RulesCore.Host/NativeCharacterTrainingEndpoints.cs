@@ -36,8 +36,6 @@ public sealed record VerifiedCharacterTrainingAuthorization(
     IReadOnlyList<NativeCharacterSkillProficiencyGrant> OtherSkills,
     IReadOnlyList<NativeCompetencyTrainingGrant> OtherCompetencies,
     IReadOnlyDictionary<string, string> SkillAlternatives,
-    IReadOnlyDictionary<string, string> CompetencyAlternatives,
-    NativeCompetencyDuplicateProficiencyPolicy DuplicatePolicy,
     NativeEquipmentQualificationRequest? OtherEquipmentSources = null,
     IReadOnlyList<NativeLifeExperienceEquipmentReplacement>? EquipmentAlternatives = null,
     NativeOriginConstructionResult? VerifiedOrigin = null,
@@ -125,7 +123,7 @@ public static class NativeCharacterTrainingEndpoints
                 return Error(422, "bard_training_authority_unverified");
             var result = NativeCharacterTrainingComposer.Compose(catalog, verified.Primary, earned,
                 verified.OtherSkills, verified.OtherCompetencies, verified.SkillAlternatives,
-                verified.CompetencyAlternatives, verified.DuplicatePolicy, context.RequestAborted, verified.Bard);
+                context.RequestAborted, verified.Bard);
             // Equipment aggregation is an independent supported subset.
             // An omitted source list is not evidence of zero equipment grants.
             if (verified.OtherEquipmentSources is not null &&

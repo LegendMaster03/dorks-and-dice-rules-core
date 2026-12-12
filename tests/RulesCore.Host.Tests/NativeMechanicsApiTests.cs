@@ -2894,8 +2894,7 @@ public sealed class NativeMechanicsApiTests
         provider.Stored = new(SupernaturalCharacter, 1, 2, primary, proposal, life!.Authorization,
             [new("class.fixture-training", "class-skill-1", "skill.survival")],
             [new("class.fixture-training", "class-competency-1", "competency.disguise", Proficient: true)],
-            new Dictionary<string, string>(), new Dictionary<string, string>(),
-            NativeCompetencyDuplicateProficiencyPolicy.AddRank);
+            new Dictionary<string, string>());
         using var stale = await Send(1);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, stale.StatusCode);
         using var pending = await Send();
@@ -3042,8 +3041,7 @@ public sealed class NativeMechanicsApiTests
                 ["intelligence"] = 10, ["wisdom"] = 10, ["charisma"] = 10 },
             [new("class.fixture-training", 1, "class-1")]);
         provider.Stored = new(SupernaturalCharacter, 1, 2, primary, proposal, authorization, [], [],
-            new Dictionary<string, string>(), new Dictionary<string, string>(),
-            NativeCompetencyDuplicateProficiencyPolicy.AddRank,
+            new Dictionary<string, string>(),
             new(catalog.RulesetId, catalog.Fingerprint, [new("class.fixture-training", "class-1")]));
         const string endpoint = "/api/mechanics/v1/characters/training/resolve";
         async Task<HttpResponseMessage> Send()

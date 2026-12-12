@@ -22,7 +22,7 @@ For magical item crafting, minimum levels 1–6 correspond to Common through Art
 
 `NativeCompetencyTraining.CombineValidated` aggregates already authorized occurrences. The effective grant fields are `SourceId`, unique `OccurrenceId`, native `CompetencyId`, and explicit level increment (`Ranks`). The reducer checks identities, bounded amounts and unique occurrences and rejects an invalid batch rather than providing partial training.
 
-Retained development transport fields for Competency proficiency and duplicate-proficiency choices/policy do not contribute levels or create alternate grants. They are not current rules or supported authoring options; their coordinated removal is tracked separately.
+The retired duplicate-proficiency policy and alternate-selection inputs are removed. The remaining development transport field for Competency proficiency contributes neither levels nor qualification; its removal requires coordinated grant/request contract reconciliation.
 
 Source ownership, eligible selections, repeatable purchases, authorization of explicit increments, and manual allocation remain the responsibility of the calling authority. A supplied identifier is not proof of entitlement.
 
