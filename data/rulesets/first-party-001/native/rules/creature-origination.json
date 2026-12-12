@@ -363,7 +363,6 @@
       },
       "trait.damage-type-resistance": {
         "id": "damage-type-resistance",
-        "description": "You have 50 percent resistance to the damage type configured from the selected ancestry or other verified lineage source.",
         "originBindings": {
           "damageType": {
             "lookup": "nearest",
