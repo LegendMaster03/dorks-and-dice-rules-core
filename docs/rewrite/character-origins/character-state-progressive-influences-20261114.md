@@ -21,18 +21,18 @@ Increasing expression does not automatically award grants. Decreasing expression
 
 `NativeCharacterInfluenceResolver.Resolve` first uses Increment 1's `NativeCharacterSheetResolver` and its mandatory authorization checks. It then evaluates the verified influence declarations against the selected sheet's latest **effective** mechanics. This order does not modify the saved primary, overwrite the Origin profile, activate a form, or rewrite any persistent sheet.
 
-The increment supports a deliberately finite typed subset:
+The supported typed subset reflects the November 30 training simplification. Retired Skill-rank and Competency-proficiency effect targets are invalid, including in saved influence records:
 
 | Characteristic | Supported operations |
 | --- | --- |
 | Ability score, defense contribution, Hit Point gain | Replace numeric value or adjust the latest inherited numeric value |
-| Skill/competency ranks and miscellaneous modifier | Replace numeric property or adjust its inherited value |
-| Skill/competency proficiency | Replace Boolean property |
+| Competency level and Skill/Competency miscellaneous modifier | Replace numeric property or adjust its inherited value |
+| Skill proficiency | Replace Boolean property |
 | Skill/competency ability association | Replace value or explicitly suppress binding |
 | Base walking speed | Replace, adjust, or explicitly suppress optional value |
 | Condition ID | Add or suppress in the derived collection |
 
-Nested training properties reuse `NativeCharacterSheetResolver.Apply` and `NativeSheetTrainingPatch`. Omitted sibling properties keep their inherited values. An adjustment to a missing numeric property is **unresolved**, not silently computed from zero. Checked integer arithmetic rejects overflow as unresolved. **The resulting derived values are checked against the native character projector's existing transport/input bounds**, including ability scores (0–1,000), nonnegative ranks, Hit Point gains and walking speed (up to 1,000,000), and signed training/defense modifiers (±1,000,000). A valid edit that would produce an out-of-range effective value is `unresolved`, not a successful projection. These are input integrity limits, not supernatural gameplay caps. There is **no** arbitrary content scripting, universal creature-statblock copying, or current-resource quantity edit. Altered Hit Point gain inputs do not refill current Hit Points or make any persistent write.
+Nested training properties reuse `NativeCharacterSheetResolver.Apply` and `NativeSheetTrainingPatch`. Omitted sibling properties keep their inherited values. An adjustment to a missing numeric property is **unresolved**, not silently computed from zero. Checked integer arithmetic rejects overflow as unresolved. **The resulting derived values are checked against the native character projector's existing transport/input bounds**, including ability scores (0–1,000), nonnegative Competency levels, Hit Point gains and walking speed (up to 1,000,000), and signed training/defense modifiers (±1,000,000). A valid edit that would produce an out-of-range effective value is `unresolved`, not a successful projection. These are input integrity limits, not supernatural gameplay caps. There is **no** arbitrary content scripting, universal creature-statblock copying, or current-resource quantity edit. Altered Hit Point gain inputs do not refill current Hit Points or make any persistent write.
 
 Effects declare exact `TargetSheetIds`. `@primary` is the normal effective character; a persistent alternate sheet must be explicitly named to receive an effect. Merely naming `@primary` never universally applies an influence to every possible alternate form. A targeted alternate sheet evaluates its own latest inherited mechanics, then the influence. Changes to the authoritative primary continue to flow through ordinary alternate-sheet inheritance; influence presence is not required for this behavior.
 

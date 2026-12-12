@@ -1,11 +1,11 @@
 # Native Skills and Competencies — corrected baseline
 
-**Status:** Native competency identity baseline and a limited initial rank/proficiency mechanics slice. The ordinary additive check is implemented on the competency reconciliation branch, but mastery thresholds, caps, entitlement validation, advancement costs, and full crafting integration remain undecided. Obsolete intermediate definitions are removed when reconciled; original external sources remain available for research.
+**Status:** Native identity reconciliation record. Current numerical training semantics are specified by the [November 30 training simplification](native-training-simplification-20261130.md) and [Competency grant/check contract](competency-baseline-v1.md). Obsolete intermediate definitions are removed when reconciled; original external sources remain available for research.
 
 ## Native data organization
 
 - **`data/rulesets/first-party-001/native/skills.json`** defines individual Skills, derived composite Skills, and specialized Perform entries.
-- **`data/rulesets/first-party-001/native/competencies.json`** defines native Competencies as **single learned capabilities**, each with its own proficiency and level. A competency does not contain a historical Craft skill and a separate tool proficiency.
+- **`data/rulesets/first-party-001/native/competencies.json`** defines native Competencies as **single learned capabilities**, each with its own level. A competency does not contain a historical Craft skill and a separate tool proficiency.
 - **`data/rulesets/first-party-001/working/competencies.json`** contains only intermediate definitions still needed for ongoing design. It is not a permanent archive or a required representation of every retired identity.
 - **`data/conversions/skill-name-mappings.json`** retains earlier skill-name translations for source conversion, not native mechanical definitions.
 
@@ -15,7 +15,7 @@ The native JSON describes the Dorks & Dice ruleset rather than imposing the sour
 
 The 44 selected native Skills retain the existing composite and family structures. Neither the former `skill.forgery` nor `competency.forgery` is a native advancement identity; reproduction uses the appropriate manufacturing discipline. The existing Skills data includes standalone skills, independently addressable children, computed parent Skills, and the Perform skill family.
 
-A Skill has proficiency and level in character state. Its normal Ability-score interactions and any explicit composite calculations belong to the Skill mechanics. Those calculations are not automatically imposed on Competencies.
+A Skill has proficiency, not an independent rank progression, in native character state. Its normal Ability-score interactions and any explicit composite calculations belong to the Skill mechanics. Those calculations are not automatically imposed on Competencies.
 
 The approved [supernatural skill consolidation](skill-supernatural-consolidation-20261129.md) folds Spellcraft into Arcana and Psicraft and Knowledge (Psionics) into Psionics. The retained skills govern knowledge, identification, analysis, and technical understanding, not casting or manifestation eligibility.
 
@@ -85,13 +85,9 @@ Native crafting competencies identify learned methods and disciplines, rather th
 
 Item-specific benefits can later be expressed through applicable modifiers or features. **No such benefits, level formula, or multi-competency procedure is assigned by this identity reconciliation.** The existing general parent/child structure remains available for genuinely independent specialized capabilities when justified, but this draft does not use it for armor and weapons.
 
-## Baseline rank and proficiency execution
+## Current training execution
 
-The current branch's [Competency Baseline v1 contract](competency-baseline-v1.md) permits independently earned **ranks** and **proficiency** on one native Competency, and evaluates the ordinary character check modifier as the applicable Ability modifier plus ranks plus one normal Proficiency Bonus when proficient, plus explicit other modifiers. The final rank cap, costs, milestone techniques and advanced feature stacking remain pending.
-
-Separate feature or origin grants may supply ranks, proficiency, or both; properly validated, distinct occurrences may accumulate ranks. A pure post-validation grant reducer and typed rank/proficiency prerequisite helper exist, but neither establishes source ownership or validates a player's choices. Tool-to-Competency conversion requires a reviewed mapping; Thieves' Tools and Navigator's Tools remain separately granted, nonleveling equipment qualifications. Do not silently apply `associatedTools` as a second proficiency bonus or an equipment ownership grant.
-
-This mechanics slice is **not yet an end-to-end Character Sheet or crafting integration**, and it has not been compiled in the current session.
+The [Competency grant/check contract](competency-baseline-v1.md) describes the current explicit level reducer, activity-specific checks, and level prerequisites. The November 30 decision retired independent Competency proficiency, Skill ranks, and duplicate-Competency proficiency conversion. Existing equipment qualifications and external edition rules remain distinct. Do not use the historical identity reconciliation as a current transport or gameplay contract.
 
 ## Shared equipment proficiency — approved structure
 
@@ -109,4 +105,4 @@ CC BY 4.0 attributions are retained in `data/reference/srd/manifest.json` becaus
 
 ## Checks and remaining work
 
-While Skills and Competencies remain under active design, no test should freeze their provisional count, field layout, or historical working-catalog representation. JSON parsing and focused structural review can still be performed without imposing obsolete catalog requirements. Integration testing before deployment remains separate; executable progression mechanics are not yet implemented.
+While Skills and Competencies remain under active design, no test should freeze their provisional count, field layout, or historical working-catalog representation. JSON parsing and focused structural review can still be performed without imposing obsolete catalog requirements. Integration testing before deployment remains separate; consult the current training contract for implemented progression behavior.
