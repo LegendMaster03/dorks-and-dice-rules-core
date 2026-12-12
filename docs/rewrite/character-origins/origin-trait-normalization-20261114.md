@@ -19,7 +19,7 @@ Each reference is `{"traitId": "trait.…"}`, and the definition is an entity `{
 
 ## Compatibility caveats
 
-Public catalog searches include additional `origin-trait` entities and a changed fingerprint. Source catalog details still expose expanded embedded traits, preserving current consumer parsing, but source content files on disk are now references. Consumers reading raw files must resolve `traitId` rather than assuming each array member carries mechanics. Profile objects persisted with previous source-qualified `MechanicalDefinitionId` strings will differ from newly generated canonical-ID candidates; implement explicit version-aware migration or reconstruction against the correct catalog before treating them as equivalent. Do not infer authorization or attempt silent migration.
+Public catalog searches include additional `origin-trait` entities and a changed fingerprint. Source catalog details still expose expanded embedded traits, preserving current consumer parsing, but source content files on disk are now references. Consumers reading raw files must resolve `traitId` rather than assuming each array member carries mechanics. Profile objects persisted with previous source-qualified `MechanicalDefinitionId` strings differ from canonical-ID candidates. Superseded development profiles are unsupported; recreate them against the current catalog. Do not infer authorization.
 
 Intrinsic creature type, size, movement values, spellcasting choice, Species/Ancestry selection and parent hierarchy remain unchanged. No homebrew packages or transformation behaviors are introduced.
 
@@ -38,11 +38,4 @@ and Powerful Build now combines its former Grappled escape and carrying/lifting
 benefits for both original Species presets. Every Species/Ancestry `traitId` and active
 source-bound `mechanicalDefinitionId` reference is updated.
 
-Persisted Origin data must be migrated explicitly using
-`data/migrations/biological-gene-ids-20261121.json`. The separate
-`tools/migrate_biological_gene_ids.py` tool changes recognized gene-ID
-references only, preserving source provenance and history IDs. Existing
-serialized profiles are not silently normalized by catalog lookup. Because
-Powerful Build and spell grant payloads changed, an ID-only migration does
-not validate or rebuild saved effects; affected grants require reconstruction
-against the revised native catalog before gameplay.
+The historical one-time ID and catalog migration utilities were retired during development compatibility cleanup. Previous profile and ledger formats are unsupported; create current profiles against the active native catalog. The original migration record remains available in Git history.
