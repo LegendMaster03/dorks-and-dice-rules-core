@@ -19,7 +19,6 @@ public sealed record NativeRelicReconstructionRequest(
     bool MagicalResult,
     string? ResultItemRarity,
     int? RestorerRanks,
-    IReadOnlyList<NativeRelicFragment> AvailableFragments,
     bool? HasQualifiedHistoricalMethod,
     bool? HasRequiredKnowledge,
     bool? HasRequiredFacilities,
@@ -40,21 +39,21 @@ public sealed record NativeRelicReconstructionResult(
 public static class NativeRelicReconstruction
 {
     public static NativeRelicReconstructionResult Evaluate(
-        NativeRelicReconstructionRequest request)
+        NativeRelicReconstructionRequest request, IReadOnlyList<NativeRelicFragment> verifiedFragments)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (string.IsNullOrWhiteSpace(request.OriginId) ||
             request.OriginId.Length > 160 ||
             request.RequiredFragments is < 1 or > 1_000_000 ||
-            request.AvailableFragments is null ||
-            request.AvailableFragments.Count > 500 ||
-            request.AvailableFragments.Any(f => f is null ||
+            verifiedFragments is null ||
+            verifiedFragments.Count > 500 ||
+            verifiedFragments.Any(f => f is null ||
                 string.IsNullOrWhiteSpace(f.OriginId) ||
                 f.OriginId.Length > 160 || f.Quantity is < 1 or > 1_000_000))
             return new("unresolved", null, 0, request.RequiredFragments,
                 ["invalid-reconstruction-contract"]);
 
-        var matching = request.AvailableFragments
+        var matching = verifiedFragments
             .Where(f => f.OriginId == request.OriginId &&
                 f.Magical == request.MagicalResult)
             .Sum(f => (long)f.Quantity);
@@ -134,7 +133,8 @@ public sealed record NativeRelicAssemblyResult(
 /// </summary>
 public static class NativeRelicAssembly
 {
-    public static NativeRelicAssemblyResult Resolve(NativeRelicAssemblyRequest request)
+    public static NativeRelicAssemblyResult Resolve(NativeRelicAssemblyRequest request,
+        IReadOnlyList<NativeRelicFragment> verifiedFragments)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (request.Reconstruction is null ||
@@ -143,7 +143,7 @@ public static class NativeRelicAssembly
             request.AdditionalMatchingFragmentsSinceFailure is < 0 or > 1_000_000)
             return new("unresolved", null, null, ["invalid-relic-assembly-input"]);
 
-        var qualification = NativeRelicReconstruction.Evaluate(request.Reconstruction);
+        var qualification = NativeRelicReconstruction.Evaluate(request.Reconstruction, verifiedFragments);
         if (qualification.CanAttempt != true)
             return new(qualification.Status, null, null, qualification.Reasons);
 

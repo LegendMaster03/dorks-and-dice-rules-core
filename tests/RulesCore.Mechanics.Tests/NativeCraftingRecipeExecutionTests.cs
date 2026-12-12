@@ -627,10 +627,9 @@ public sealed class NativeCraftingRecipeExecutionTests : IDisposable
         var procedure = new Procedure(Descriptor([], []), scope =>
         {
             // Synthetic independently verified check and history evidence.
-            // The helper must ignore the caller's legacy aggregate fragment list.
+            // Fragment provenance and quantity are supplied only through holdings.
             var attempt = new NativeRelicAssemblyRequest(
-                new("site-a", false, null, 2,
-                    [new("unrelated-site", true, 100)], true, true, true, 2),
+                new("site-a", false, null, 2, true, true, true, 2),
                 HistoryCheckTotal: scenario == "failed-check" ? 10 : 16,
                 PreviousAttemptFailed: scenario.StartsWith("retry-", StringComparison.Ordinal),
                 AdditionalMatchingFragmentsSinceFailure: scenario == "retry-unknown" ? null :
