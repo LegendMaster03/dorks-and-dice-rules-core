@@ -83,10 +83,31 @@ public static class NativeCreatureDefinitionComposition
         {
             var node = byId[id];
             var values = new Dictionary<NativeCreatureCharacteristicKey, List<NativeCreatureCharacteristicCandidate>>();
+            // Resolve peer branches within each immediate parent layer first.
+            // A Family retaining a Type value is still a peer of another
+            // Family that replaces that value. Do not erase their conflict
+            // merely because the original declarations have different layers.
+            var familyValues = new Dictionary<NativeCreatureCharacteristicKey, List<NativeCreatureCharacteristicCandidate>>();
             foreach (var parent in node.ParentIds.Order(StringComparer.Ordinal))
+            {
+                var destination = byId[parent].Layer == NativeCreatureDefinitionLayer.Family
+                    ? familyValues : values;
                 foreach (var entry in resolved[parent])
                     foreach (var candidate in entry.Value)
-                        Add(values, entry.Key, candidate);
+                        AddPeer(destination, entry.Key, candidate);
+            }
+            foreach (var entry in familyValues)
+            {
+                // An actual Family declaration outranks direct Type defaults,
+                // but an inherited Type-only value does not acquire higher
+                // precedence simply by passing through a Family. Preserve
+                // all unresolved candidates of the peer Family branches.
+                if (entry.Value.Any(c => c.Layer == NativeCreatureDefinitionLayer.Family))
+                    values[entry.Key] = entry.Value;
+                else
+                    foreach (var candidate in entry.Value)
+                        AddPeer(values, entry.Key, candidate);
+            }
             foreach (var section in node.ClearSections ?? [])
                 foreach (var key in values.Keys.Where(k => k.Section == section).ToArray())
                     values.Remove(key);
@@ -106,7 +127,7 @@ public static class NativeCreatureDefinitionComposition
             []);
     }
 
-    private static void Add(
+    private static void AddPeer(
         Dictionary<NativeCreatureCharacteristicKey, List<NativeCreatureCharacteristicCandidate>> values,
         NativeCreatureCharacteristicKey key, NativeCreatureCharacteristicCandidate candidate)
     {
@@ -115,12 +136,6 @@ public static class NativeCreatureDefinitionComposition
             values.Add(key, [candidate]);
             return;
         }
-        // Only the approved Type -> Family -> concrete layering is ranked.
-        // Within a layer all parent branches are peers.
-        var precedence = (int)candidate.Layer - (int)candidates[0].Layer;
-        if (precedence < 0) return;
-        if (precedence > 0) candidates.Clear();
-
         var equivalent = candidates.FindIndex(c => JsonElement.DeepEquals(c.Value, candidate.Value));
         if (equivalent < 0)
         {
@@ -130,6 +145,7 @@ public static class NativeCreatureDefinitionComposition
         var old = candidates[equivalent];
         candidates[equivalent] = old with
         {
+            Layer = (int)old.Layer >= (int)candidate.Layer ? old.Layer : candidate.Layer,
             SourceIds = Array.AsReadOnly(old.SourceIds.Concat(candidate.SourceIds)
                 .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray())
         };

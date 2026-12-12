@@ -136,6 +136,56 @@ public sealed class NativeCreatureDefinitionCompositionTests
     }
 
     [Fact]
+    public void FamilyPeerBranchesConflictEvenWhenOneRetainsTypeDefault()
+    {
+        var type = new NativeCreatureDefinitionFragment("type.a", NativeCreatureDefinitionLayer.Type,
+            [], [Value(Darkvision, 60)]);
+        var b = Family("b", ["type.a"], [Value(Darkvision, 90)]);
+        var c = Family("c", ["type.a"], []);
+        foreach (var parents in new[] { new[] { "b", "c" }, new[] { "c", "b" } })
+        {
+            var result = Resolve(type, b, c, Creature(parents, []));
+            Assert.False(result.Resolved);
+            var conflict = Assert.Single(result.Conflicts);
+            Assert.Equal(Darkvision, conflict.Identity);
+            Assert.Equal(new[] { 90, 60 }, conflict.Candidates.Select(x => x.Value.GetInt32()));
+            var fixedResult = Resolve(type, b, c, Creature(parents, [Value(Darkvision, 120)]));
+            Assert.True(fixedResult.Resolved);
+            Assert.Equal(120, Assert.Single(fixedResult.Values).Candidate.Value.GetInt32());
+        }
+        var removed = Resolve(type, b, c with { Remove = [Darkvision] }, Creature(["b", "c"], []));
+        Assert.True(removed.Resolved);
+        Assert.Equal(90, Assert.Single(removed.Values).Candidate.Value.GetInt32());
+    }
+
+    [Fact]
+    public void InheritedTypeDefaultDoesNotOutrankAnotherDirectType()
+    {
+        var a = new NativeCreatureDefinitionFragment("type.a", NativeCreatureDefinitionLayer.Type,
+            [], [Value(Walk, 20)]);
+        var b = new NativeCreatureDefinitionFragment("type.b", NativeCreatureDefinitionLayer.Type,
+            [], [Value(Walk, 30)]);
+        var family = Family("family", ["type.a"], []);
+        var result = Resolve(a, b, family, Creature(["family", "type.b"], []));
+        Assert.False(result.Resolved);
+        Assert.Equal(Walk, Assert.Single(result.Conflicts).Identity);
+    }
+
+    [Fact]
+    public void EqualPeerValuesRetainSourcesAcrossOriginalLayers()
+    {
+        var type = new NativeCreatureDefinitionFragment("type.a", NativeCreatureDefinitionLayer.Type,
+            [], [Value(Walk, 20)]);
+        var family = Family("a", ["type.a"], [Value(Walk, 20)]);
+        var other = Family("b", ["type.a"], []);
+        var result = Resolve(type, family, other, Creature(["a", "b"], []));
+        Assert.True(result.Resolved);
+        var candidate = Assert.Single(result.Values).Candidate;
+        Assert.Equal(new[] { "a", "type.a" }, candidate.SourceIds);
+        Assert.Equal(NativeCreatureDefinitionLayer.Family, candidate.Layer);
+    }
+
+    [Fact]
     public void GraphRejectsCyclesMissingParentsAndInvalidLayerEdges()
     {
         Assert.False(Resolve(Family("a", ["b"], []), Family("b", ["a"], []), Creature(["a"], [])).Resolved);
