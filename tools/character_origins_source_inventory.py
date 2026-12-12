@@ -11,6 +11,11 @@ import copy
 import json
 from pathlib import Path
 
+if __package__:
+    from .native_origin_trait_projection import biological_payloads, expand_occurrences
+else:
+    from native_origin_trait_projection import biological_payloads, expand_occurrences
+
 
 ROOT = Path(__file__).resolve().parents[1]
 NATIVE = ROOT / "data/rulesets/first-party-001/native"
@@ -38,21 +43,15 @@ class OriginInventoryError(ValueError):
 
 
 def read_catalog(native_root=NATIVE):
-    """Project canonical trait references into the legacy source inventory view.
+    """Project canonical trait references using explicit biological usage.
 
-    This is a read-only compatibility projection for Pillar 2 research tools;
+    This is a read-only contextual projection for Pillar 2 research tools;
     the separately stored trait definitions remain authoritative.
     """
-    definitions = {}
-    for path in sorted((Path(native_root) / "origination" / "biological" / "genes").rglob("*.json")):
-        records = json.loads(path.read_text(encoding="utf-8"))
-        for record in records if isinstance(records, list) else [records]:
-            if (record.get("kind") != "trait" or record.get("originFamily") != "biological"):
-                raise OriginInventoryError(f"Invalid trait kind in {path}")
-            identity = record.get("id")
-            if not isinstance(identity, str) or identity in definitions:
-                raise OriginInventoryError(f"Duplicate or invalid trait ID in {path}")
-            definitions[identity] = record["trait"]
+    try:
+        definitions = biological_payloads(native_root)
+    except ValueError as error:
+        raise OriginInventoryError(str(error)) from error
 
     catalog = {}
     for folder in SOURCE_FOLDERS:
@@ -68,18 +67,10 @@ def read_catalog(native_root=NATIVE):
             if not isinstance(source.get("traits", []), list):
                 raise OriginInventoryError(f"Invalid traits array in {path}")
 
-            expanded = []
-            for occurrence in source.get("traits", []):
-                if "traitId" not in occurrence:
-                    expanded.append(occurrence)
-                    continue
-                if set(occurrence) != {"traitId"}:
-                    raise OriginInventoryError(f"Unsupported trait reference in {path}")
-                ref = occurrence["traitId"]
-                if ref not in definitions:
-                    raise OriginInventoryError(f"Unknown trait {ref} in {path}")
-                expanded.append(copy.deepcopy(definitions[ref]))
-            source["traits"] = expanded
+            try:
+                source["traits"] = expand_occurrences(source.get("traits", []), definitions, path)
+            except ValueError as error:
+                raise OriginInventoryError(str(error)) from error
 
             ids = [trait.get("id") for trait in source.get("traits", [])]
             if any(not isinstance(value, str) or not value for value in ids):
