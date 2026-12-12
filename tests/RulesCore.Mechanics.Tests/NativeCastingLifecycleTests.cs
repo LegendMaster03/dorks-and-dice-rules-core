@@ -49,14 +49,6 @@ public sealed class NativeCastingLifecycleTests : IDisposable
               {"id":"spell.bless","name":"Bless","kind":"spell","level":1,
                "components":{"m":{"text":"fixture consumed material","cost":1,"consume":true}},
                "time":[{"number":1,"unit":"action"}],"source":{"release":"srd-5.2.1","pages":[113]}},
-              {"id":"spell.fixture-ward","name":"Fixture Ward","kind":"spell","level":1,
-               "components":{"m":{"text":"fixture consumed material","cost":1,"consume":true}},
-               "time":[{"number":1,"unit":"action"}],"source":{"release":"native-fixture","pages":[1]},
-               "range":{"type":"point","distance":{"type":"self"}},
-               "duration":[{"type":"timed","duration":{"type":"minute","amount":1},"concentration":true}],
-               "nativeTraitDelivery":{"definitionId":"effect.fixture-ward.native.v1"},
-               "traitGrants":[{"traitId":"trait.fixture-ward"}]},
-              {"id":"trait.fixture-ward","name":"Fixture Ward Defense","kind":"trait","damageDefense":{"damageTypeId":"acid","kind":"resistance","amount":50}},
               {"id":"condition.fixture-deaf","name":"Deaf","kind":"condition","effects":[{"type":"sense","sense":"hearing","availability":"none"}]},
               {"id":"condition.fixture-dazed","name":"Dazed","kind":"condition","effects":[{"type":"action-restriction","cannotTake":["action","bonus-action","reaction"]}]},
               {"id":"condition.fixture-held","name":"Held","kind":"condition","effects":[{"type":"speech","availability":"none"},{"type":"action-restriction","prohibited":["physical-action"]}]},
@@ -510,8 +502,6 @@ public sealed class NativeCastingLifecycleTests : IDisposable
     [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativeOrdinaryCastingProfile.SpellSlots, "cure-wounds-zero")]
     [InlineData(NativeActionBudgetExperiment.Independent, NativeOrdinaryCastingProfile.SpellPoints, "bless-self")]
     [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativeOrdinaryCastingProfile.SpellSlots, "bless-self")]
-    [InlineData(NativeActionBudgetExperiment.Independent, NativeOrdinaryCastingProfile.SpellPoints, "fixture-ward")]
-    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, NativeOrdinaryCastingProfile.SpellSlots, "fixture-ward")]
     public void HeldReadyPreparationUsesActualCastingCompletionAndSingleAction(
         string policy, NativeOrdinaryCastingProfile profile, string spell)
     {
@@ -520,9 +510,8 @@ public sealed class NativeCastingLifecycleTests : IDisposable
         // not an authored change to the referenced spells.
         bool damaging = spell.EndsWith("-damage", StringComparison.Ordinal);
         bool recovery = spell == "cure-wounds-zero";
-        bool traitWard = spell == "fixture-ward";
-        bool persistentSelf = spell == "bless-self" || traitWard;
-        if (spell == "bless-self") spell = "bless";
+        bool persistentSelf = spell == "bless-self";
+        if (persistentSelf) spell = "bless";
         if (damaging) spell = spell[..^7];
         if (recovery) spell = "cure-wounds";
         bool atWill = spell is "fire-bolt" or "sacred-flame";
@@ -536,7 +525,6 @@ public sealed class NativeCastingLifecycleTests : IDisposable
             new("event", "pending", "concentration"));
         var start = Request("spell." + spell, tier: atWill ? 0 : 2,
             phase: NativeCastingPhase.Initiate);
-        if (traitWard) start = start with { Identity = start.Identity with { TargetRef = "caster" } };
         var evidence = Evidence(start, profile) with {
             ActionClaimId = prep.Id, ActionBudget = new(prep.Id, "caster", "event", "encounter",
                 activity.Revision, "action", 1)
@@ -563,8 +551,7 @@ public sealed class NativeCastingLifecycleTests : IDisposable
             persistentSelf ? "caster" : "magic", 0, 1, [], [], []);
         var frozen = new NativeCompletedMagicCast(catalog.RulesetId, catalog.Fingerprint, "event", "caster",
             "grant", "occurrence", start.Identity.SpellId,
-            traitWard ? "effect.fixture-ward.native.v1" :
-                spell == "fire-bolt" ? "effect.fire-bolt.srd52.creature.v1" : "effect." + spell + ".srd52.v1",
+            spell == "fire-bolt" ? "effect.fire-bolt.srd52.creature.v1" : "effect." + spell + ".srd52.v1",
             start.Identity.ActualTier, start.Identity.ActualTier, 5, null, 3, 6, 14);
         var pending = new NativeMagicEffectOccurrence("pending", frozen.DefinitionId, frozen.SpellId, "occurrence",
             "event", "caster", [], atWill ? null : 2, frozen.EffectiveTier, NativeMagicEffectPhase.Pending, 1, null,
@@ -638,7 +625,7 @@ public sealed class NativeCastingLifecycleTests : IDisposable
             "encounter", "caster", committedActivity.TurnId, "initiative", NativeCombatActivityKind.EndTurn), owner);
         Assert.Equal("resolved", ended.Status);
         committedActivity = ended.State!;
-        if (spell is "fire-bolt" or "bless" || traitWard)
+        if (spell is "fire-bolt" or "bless")
         {
             // Alternate from the actual paid, completed held cast, not a
             // fabricated Ready/magic snapshot. The scheduler and receipt
@@ -780,7 +767,7 @@ public sealed class NativeCastingLifecycleTests : IDisposable
             new(targetId, self || persistentSelf ? "combatant-model.standard" : "combatant-model.complex", "size.medium"),
             new(targetId, targetId, NativeCombatTargetKind.Creature, NativeCombatDamageReceiverKind.OrdinaryHealth,
                 targetId, targetHealth.Revision));
-        var delivery = new NativeMagicTarget(targetId, self || traitWard ? NativeMagicTargetKind.Self : NativeMagicTargetKind.Creature,
+        var delivery = new NativeMagicTarget(targetId, self ? NativeMagicTargetKind.Self : NativeMagicTargetKind.Creature,
             targetHealth, false, new Dictionary<string, int> { ["armor"] = 5, ["dexterity"] = 2, ["dodge"] = 1 },
             recovery ? ["condition.unconscious", "condition.prone"] : [], null,
             atWill ? new(NativeRollMode.Normal,
@@ -871,15 +858,14 @@ public sealed class NativeCastingLifecycleTests : IDisposable
             Checkpoint = terminal with { EvidenceId = "activation" } }).Status);
         Assert.Equal("invalid-input", Deliver(deliveryRequest with {
             HistoricalTrigger = deliveryRequest.HistoricalTrigger with { PolicyId = "different" } }).Status);
-        if (spell == "bless" || traitWard)
+        if (spell == "bless")
         {
             var missing = Deliver(deliveryRequest);
             Assert.Equal("receiver-required", missing.Status);
             Assert.Null(missing.Effect);
             Assert.Null(missing.Events);
             Assert.Null(missing.Magic);
-            var active = new NativeMagicEffectOccurrence("active-bless",
-                traitWard ? "trait.fixture-ward" : frozen.DefinitionId,
+            var active = new NativeMagicEffectOccurrence("active-bless", frozen.DefinitionId,
                 frozen.SpellId, frozen.SourceOccurrenceId, "establish-bless", frozen.CasterId, [targetId],
                 frozen.ActualTier, frozen.EffectiveTier, NativeMagicEffectPhase.Active,
                 deliveryState.Magic.Tick, deliveryState.Magic.Tick + 120,
@@ -907,10 +893,6 @@ public sealed class NativeCastingLifecycleTests : IDisposable
             Assert.Equal("duplicate-event", Deliver(deliveryRequest with {
                 PersistentReceiving = new(establishActive with { EventId = "event",
                     Establishment = active with { CreationEventId = "event" } }, 2) }).Status);
-            if (traitWard)
-                Assert.Equal("invalid-input", Deliver(deliveryRequest with {
-                    PersistentReceiving = new(establishActive with {
-                        Establishment = active with { EffectId = frozen.DefinitionId } }, 2) }).Status);
             Assert.Equal("unauthorized", Deliver(deliveryRequest, new HeldAuthority(null, allowMagic: false)).Status);
             var deniedPersistent = Deliver(deliveryRequest, new HeldAuthority(null, receive: false));
             Assert.Equal("owner-transaction-unavailable", deniedPersistent.Status);
@@ -925,30 +907,21 @@ public sealed class NativeCastingLifecycleTests : IDisposable
             Assert.Equal(NativeMagicEffectPhase.Active, persisted.Magic.Occurrences.Single(x => x.Id == active.Id).Phase);
             Assert.Equal(active.Id, persisted.PersistentBinding!.OccurrenceId);
             Assert.Equal(60, persisted.PersistentBinding.Plan.DurationSeconds);
-            Assert.Equal(traitWard ? 1 : 2, persisted.PersistentBinding.Plan.Components.Count);
-            Assert.DoesNotContain(persisted.Envelope!.Revisions, x => x.Domain == "casting");
-            if (traitWard)
-            {
-                var term = NativeMagicTraitDamageReceiving.ReadActiveDefense(catalog, persisted.Magic,
-                    persisted.Magic.Occurrences.Single(x => x.Id == active.Id), targetId);
-                Assert.NotNull(term);
-                Assert.Equal("acid", term.DamageTypeId);
-            }
+            Assert.Equal(2, persisted.PersistentBinding.Plan.Components.Count);
             Assert.Contains(establishActive.EventId, persisted.Envelope!.NewReceiptIds);
             Assert.DoesNotContain("event", persisted.Envelope.NewReceiptIds);
             Assert.DoesNotContain("activation", persisted.Envelope.NewReceiptIds);
             Assert.Contains(persisted.Envelope.Revisions, x => x.Domain == "magic" &&
                 x.CandidateRevision == x.ExpectedRevision + 1);
-            var roll = new NativeMagicModifierCommand("later-roll", persisted.Magic.Revision, "caster", "attack-roll",
-                traitWard ? [] : [3]);
+            var roll = new NativeMagicModifierCommand("later-roll", persisted.Magic.Revision, "caster", "attack-roll", [3]);
             var modifier = NativeOngoingMagicModifiers.Evaluate(catalog, persisted.Magic,
                 [persisted.PersistentBinding], roll, owner);
             Assert.Equal("resolved", modifier.Status);
-            Assert.Equal(traitWard ? 0 : 3, modifier.Addition);
+            Assert.Equal(3, modifier.Addition);
             var saveModifier = NativeOngoingMagicModifiers.Evaluate(catalog, persisted.Magic,
-                [persisted.PersistentBinding], roll with { PropertyId = "saving-throw", Rolls = traitWard ? [] : [2] }, owner);
+                [persisted.PersistentBinding], roll with { PropertyId = "saving-throw", Rolls = [2] }, owner);
             Assert.Equal("resolved", saveModifier.Status);
-            Assert.Equal(traitWard ? 0 : 2, saveModifier.Addition);
+            Assert.Equal(2, saveModifier.Addition);
             var endedMagic = NativeMagicalPersistence.Plan(persisted.Magic, new("expiry", persisted.Magic.Revision,
                 NativeMagicLifecycleEventKind.AdvanceTime, active.ExpiresAt!.Value, "caster", "clock",
                 EvidenceId: "clock-evidence"), owner);

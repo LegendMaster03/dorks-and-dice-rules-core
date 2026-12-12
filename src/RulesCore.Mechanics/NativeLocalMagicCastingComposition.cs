@@ -14,9 +14,7 @@ public sealed record NativeLocalMagicEffectEvidence(string DefinitionId,
 public sealed record NativeLocalMagicCastPlan(string Status,
     NativeCastingTransition? Casting = null, NativeMagicEffectResult? Effect = null,
     string? AcquisitionEventId = null, string? Reason = null, bool Committed = false,
-    NativeLocalMagicRollPreview? RollPreview = null,
-    NativeMagicLifecycleSnapshot? Magic = null,
-    IReadOnlyList<NativeCombatExecutionRevision>? ReadRevisions = null);
+    NativeLocalMagicRollPreview? RollPreview = null);
 
 /// <summary>Initial class-derived, same-character integration seam. Uses A's
 /// actual verified entitlement and canonical ordinary progression, B's exact
@@ -98,7 +96,7 @@ public static class NativeLocalMagicCastingComposition
                 (hp.OwnerId != id.CasterId || hp.Revision != request.ExpectedRevision) ||
             effectAuthority is null || healthAuthority is null)
             return Fail("local-effect-evidence-unavailable");
-        var definition = NativeMagicEffectCandidates.Find(catalog, id.SpellId, effect.DefinitionId);
+        var definition = NativeMagicEffectCandidates.Find(effect.DefinitionId);
         if (definition is null || definition.SpellId != id.SpellId ||
             definition.BaseTier != handoff.Context.MinimumAccessTier)
             return Fail("local-effect-definition-unavailable");
@@ -119,11 +117,7 @@ public static class NativeLocalMagicCastingComposition
             effectAuthority, healthAuthority);
         if (resolved.Status != "resolved")
             return Fail(resolved.Reason ?? "effect-unresolved", resolved.Status);
-        var candidate = new NativeLocalMagicCastPlan("resolved", transition, resolved, entitlement.AcquisitionEventId);
-        if (definition.Components.Any(c => c.Kind == NativeMagicOutcomeKind.GrantTrait))
-            return NativeLocalMagicTraitDelivery.Plan(catalog, acquisition, request, cast, definition,
-                candidate, effectAuthority);
-        return candidate;
+        return new("resolved", transition, resolved, entitlement.AcquisitionEventId);
     }
 
     // This narrow owner path supports one automatic immediate health effect.

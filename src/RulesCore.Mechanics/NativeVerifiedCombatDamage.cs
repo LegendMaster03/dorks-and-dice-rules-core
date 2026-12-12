@@ -195,16 +195,10 @@ public static class NativeVerifiedCombatDamage
         var nativeDefense = NativeCreatureDamageDefenses.Receive(catalog, health, r, authority);
         if (nativeDefense.Status != "resolved")
             return new(nativeDefense.Status, attack, Reason: nativeDefense.Reason);
-        // Temporary spell-granted traits are independently restored from
-        // the existing magical lifecycle, not the permanent acquisition list.
-        var magicDefense = NativeMagicTraitDamageReceiving.Receive(catalog, health, r,
-            nativeDefense.Groups ?? r.DamageGroups, nativeDefense.Revisions, authority);
-        if (magicDefense.Status != "resolved")
-            return new(magicDefense.Status, attack, Reason: magicDefense.Reason);
         // Outgoing per-instance modifiers see the already composed target
         // defenses. They do not mutate the target's grants, health or pools.
         var outgoing = NativeOutgoingTraitDamageReceiving.Receive(catalog, health, r,
-            magicDefense.Groups ?? r.DamageGroups, magicDefense.Revisions, authority);
+            nativeDefense.Groups ?? r.DamageGroups, nativeDefense.Revisions, authority);
         if (outgoing.Status != "resolved")
             return new(outgoing.Status, attack, Reason: outgoing.Reason);
         NativeCombatDamageResult mitigation;

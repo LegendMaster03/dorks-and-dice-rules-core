@@ -35,33 +35,6 @@ public static class NativeOngoingMagicModifiers
         value.Base is >= -1_000_000 and <= 1_000_000 && value.PerActualTier == 0 &&
         (value.Steps is null || value.Steps.Count == 0) && !value.AddCastingAbility &&
         value.CasterLevelRationale is null;
-    // Optional retained C payload for an explicitly authored fixed defense.
-    // The existing authority still verifies actual cast/grant identity,
-    // creation receipt and clock mapping. This checks canonical shape and
-    // occurrence correspondence; it does not re-establish or pay the effect.
-    private static bool MatchesFixedTraitBinding(NativeCatalogSnapshot catalog,
-        NativeMagicEffectOccurrence occurrence, NativeMagicPersistentBinding binding)
-    {
-        if (binding.Plan is not { } plan || !Id(binding.GrantId) || !Id(plan.CastId) ||
-            binding.OccurrenceId != occurrence.Id || binding.SourceId != occurrence.SourceId ||
-            plan.SpellId != occurrence.SourceId || plan.SourceOccurrenceId != occurrence.SourceOccurrenceId ||
-            plan.CasterId != occurrence.CasterId || plan.TargetId != occurrence.RecipientIds[0] ||
-            plan.ActualTier != occurrence.PaidTier || plan.EffectiveTier != occurrence.EffectiveMagicalLevel ||
-            plan.Components is not { Count: 1 } ||
-            NativeMagicTraitSpellDefinition.Read(catalog, plan.SpellId, plan.DefinitionId) is not { } definition ||
-            (definition.TargetKind == NativeMagicTargetKind.Self && plan.CasterId != plan.TargetId) ||
-            (plan.Concentration && plan.CasterId != plan.TargetId) ||
-            binding.FormId != definition.FormId || binding.SourceRelease != definition.SourceRelease ||
-            binding.SourcePage != definition.SourcePage ||
-            plan.ActualTier < definition.MinimumActualTier || plan.ActualTier > definition.MaximumActualTier ||
-            definition.Duration is not { } duration ||
-            plan.DurationSeconds != duration.Seconds.Base || plan.Concentration != duration.Concentration ||
-            plan.Concentration != occurrence.Maintenance.Any(m => m.Kind == NativeMagicMaintenanceKind.Concentration) ||
-            definition.Components[0].PropertyId != occurrence.EffectId)
-            return false;
-        return plan.Components.SequenceEqual(definition.Components);
-    }
-
     public static NativeMagicModifierResult Evaluate(NativeCatalogSnapshot catalog,
         NativeMagicLifecycleSnapshot snapshot, IReadOnlyList<NativeMagicPersistentBinding> bindings,
         NativeMagicModifierCommand command, INativeOngoingMagicModifierAuthority authority)
@@ -85,17 +58,6 @@ public static class NativeOngoingMagicModifiers
         foreach (var occurrence in snapshot.Occurrences.Where(o => o.Phase == NativeMagicEffectPhase.Active &&
                      o.RecipientIds.Contains(command.TargetId, StringComparer.Ordinal)))
         {
-            // A fully decoded fixed damage defense has no attack/save/check
-            // bonus. Do not demand a separate roll modifier payload for it.
-            // Unknown trait effects still fail closed below.
-            if (occurrence.EffectId.StartsWith("trait.", StringComparison.Ordinal) &&
-                NativeMagicTraitDamageReceiving.ReadActiveDefense(catalog, snapshot, occurrence, command.TargetId) is not null)
-            {
-                if (byOccurrence.TryGetValue(occurrence.Id, out var traitBinding) &&
-                    !MatchesFixedTraitBinding(catalog, occurrence, traitBinding))
-                    return Fail("active-effect-component-unresolved");
-                continue;
-            }
             if (!byOccurrence.TryGetValue(occurrence.Id, out var binding) || binding.Plan is not { } plan ||
                 occurrence.CasterId != command.TargetId || occurrence.RecipientIds.Count != 1 ||
                 !Id(binding.GrantId) || binding.SourceId != occurrence.SourceId ||
