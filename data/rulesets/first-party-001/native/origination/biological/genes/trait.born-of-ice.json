@@ -2,7 +2,7 @@
   "id": "trait.born-of-ice",
   "name": "Born of Ice",
   "kind": "trait",
-  "description": "You have 50 percent resistance to Cold damage.",
+  "description": "You have {damageResistance.percent}% resistance to {damageResistance.damageType} damage.",
   "requiredCharacterLevel": 4,
   "damageResistance": {
     "percent": 50,

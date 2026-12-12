@@ -2,7 +2,7 @@
   "id": "trait.clouds-jaunt",
   "name": "Cloud's Jaunt",
   "kind": "trait",
-  "description": "As a Bonus Action, you teleport up to 30 feet to an unoccupied space you can see. You can do so a number of times equal to your Proficiency Bonus per Long Rest.",
+  "description": "As a Bonus Action, you teleport up to {teleport.maximumDistanceFeet} feet to an unoccupied space you can see. You can do so a number of times equal to your Proficiency Bonus per Long Rest.",
   "activation": {
     "action": "bonus-action"
   },

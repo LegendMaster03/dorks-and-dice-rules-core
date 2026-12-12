@@ -2,7 +2,7 @@
   "id": "trait.control-breath-weapon",
   "name": "Control Breath Weapon",
   "kind": "trait",
-  "description": "Starting at character level 5, when you take the Attack action on your turn, you can replace one attack with a 15-foot cone of non-damaging Control Breath. Choose Enervating Breath or Repulsion Breath when used. Each creature in the area, including allies, makes the saving throw for the chosen effect against DC 8 + your Proficiency Bonus + your Constitution modifier. You can use either option once per Long Rest in total; this is a separate resource from ordinary Breath Weapon uses.",
+  "description": "Starting at character level {requiredCharacterLevel}, when you take the Attack action on your turn, you can replace one attack with a {area.lengthFeet}-foot cone of non-damaging Control Breath. Choose Enervating Breath or Repulsion Breath when used. Each creature in the area, including allies, makes the saving throw for the chosen effect against DC 8 + your Proficiency Bonus + your Constitution modifier. You can use either option up to {uses.value} times per Long Rest in total; this is a separate resource from ordinary Breath Weapon uses.",
   "requiredCharacterLevel": 5,
   "activation": {
     "action": "attack",

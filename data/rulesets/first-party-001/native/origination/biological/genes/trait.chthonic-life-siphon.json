@@ -2,7 +2,7 @@
   "id": "trait.chthonic-life-siphon",
   "name": "Chthonic Life Siphon",
   "kind": "trait",
-  "description": "Once per turn, when you deal Necrotic damage to another creature, you may regain Hit Points equal to your Proficiency Bonus, up to the amount of Necrotic damage that creature actually takes. You can use this ability a number of times equal to your Proficiency Bonus, regaining all expended uses when you finish a Long Rest. Healing can not exceed your maximum Hit Points. No healing is granted if the creature takes no Necrotic damage.",
+  "description": "Once per turn, when you deal {lifeSiphon.damageType} damage to another creature, you may regain Hit Points equal to your Proficiency Bonus, up to the amount of {lifeSiphon.damageType} damage that creature actually takes. You can use this ability a number of times equal to your Proficiency Bonus, regaining all expended uses when you finish a Long Rest. Healing can not exceed your maximum Hit Points. No healing is granted if the creature takes no {lifeSiphon.damageType} damage.",
   "oncePerTurn": true,
   "lifeSiphon": {
     "trigger": "deal-necrotic-damage-to-another-creature",

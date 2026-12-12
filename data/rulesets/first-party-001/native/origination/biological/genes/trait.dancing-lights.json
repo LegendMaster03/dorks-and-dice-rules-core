@@ -2,7 +2,7 @@
   "id": "trait.dancing-lights",
   "name": "Dancing Lights",
   "kind": "trait",
-  "description": "Gain Dancing Lights at level 1.",
+  "description": "Gain Dancing Lights at level {level}.",
   "spell": "dancing-lights",
   "level": 1,
   "atWill": true

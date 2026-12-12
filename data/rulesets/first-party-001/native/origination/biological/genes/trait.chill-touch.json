@@ -2,7 +2,7 @@
   "id": "trait.chill-touch",
   "name": "Chill Touch",
   "kind": "trait",
-  "description": "At character level 1, know Chill Touch and cast it at will.",
+  "description": "At character level {level}, know Chill Touch and cast it at will.",
   "spell": "chill-touch",
   "level": 1,
   "atWill": true

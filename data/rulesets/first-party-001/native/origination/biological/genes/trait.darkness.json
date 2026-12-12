@@ -2,7 +2,7 @@
   "id": "trait.darkness",
   "name": "Darkness",
   "kind": "trait",
-  "description": "At character level 5, gain Darkness. Cast it once without a spell slot per Long Rest, or with an appropriate spell slot. This does not grant the ability to see through magical Darkness.",
+  "description": "At character level {level}, gain Darkness. Cast it up to {freeUses} times without a spell slot per Long Rest, or with an appropriate spell slot. This does not grant the ability to see through magical Darkness.",
   "spell": "darkness",
   "level": 5,
   "freeUses": 1,
