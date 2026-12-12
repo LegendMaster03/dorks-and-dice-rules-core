@@ -133,23 +133,25 @@ public sealed partial class NativeEquipmentQualifications
         bool sharedProjectile = false;
         NativeEquipmentDamageDice? supplemental = null;
         NativeEquipmentOrdinaryAttackCommitment? commitment = null;
-        bool VerifyOrdinaryCommitment(int count) =>
+        // The component already supplies constituent count and the exact
+        // ordinary-opportunity count. Keep source/trigger and identity checks here.
+        bool VerifyOrdinaryCommitment() =>
             context.OrdinaryAttackCommitment is { Verified: true } payment &&
             ValidId(payment.AttackActionId) && payment.OpportunityIds is { } ids &&
-            ids.Count == count && ids.All(ValidId) &&
-            ids.Distinct(StringComparer.Ordinal).Count() == count;
+            ids.Count == pattern.VerifiedOrdinaryOpportunities && ids.All(ValidId) &&
+            ids.Distinct(StringComparer.Ordinal).Count() == ids.Count;
         switch (name)
         {
-            case "concentrated-shot" when projectile && damage && withinRange && count == 1 &&
-                profile.Dice is { } dice && VerifyOrdinaryCommitment(pattern.VerifiedOrdinaryOpportunities):
+            case "concentrated-shot" when projectile && damage && withinRange &&
+                profile.Dice is { } dice && VerifyOrdinaryCommitment():
                 supplemental = dice;
                 commitment = context.OrdinaryAttackCommitment;
                 break;
-            case "suppressive-shot" when projectile && damage && withinNormal && count == 1 &&
-                VerifyOrdinaryCommitment(pattern.VerifiedOrdinaryOpportunities):
+            case "suppressive-shot" when projectile && damage && withinNormal &&
+                VerifyOrdinaryCommitment():
                 commitment = context.OrdinaryAttackCommitment;
                 break;
-            case "battery-strike" when melee && damage && withinReach:
+            case "battery-strike" or "whirling-strike" when melee && damage && withinReach:
                 break;
             case "flurry" when damage && withinRange &&
                 profile.Handling?.Handling == NativeEquipmentHandlingCategory.Light:
@@ -163,26 +165,24 @@ public sealed partial class NativeEquipmentQualifications
                 omitAfter = 0;
                 sharedProjectile = true;
                 break;
-            case "whirling-strike" when melee && damage && withinReach:
-                break;
             case "shockwave" when melee && withinReach:
                 displacement = NativeTraitSpatialEffects.Feet(catalog, traitId, "push");
                 if (displacement is null) return Fail("mastery-effect-unresolved");
                 break;
             case "sweeping-trip" when melee && withinReach:
                 break;
-            case "hamstring" or "reeling-blow" when damage && withinRange && count == 1:
+            case "hamstring" or "reeling-blow" when damage && withinRange:
                 if (name == "hamstring" && !NativeMovementSpeedTrait.TryRead(catalog, traitId, out _) ||
                     name == "reeling-blow" && NativeTraitActivityDefenseEffects.Restriction(catalog, traitId) !=
                         NativeEquipmentTimedUseKind.Reaction)
                     return Fail("mastery-effect-unresolved");
                 break;
-            case "skewer" when melee && profile.DamageType == "piercing" && damage && withinReach && count == 1:
+            case "skewer" when melee && profile.DamageType == "piercing" && damage && withinReach:
                 break;
             case "shield-slam" when CategoryOf(source.EquipmentTypeId) == "shield" &&
-                melee && damage && withinReach && count == 1:
+                melee && damage && withinReach:
                 break;
-            case "wrap" when melee && withinReach && count == 1 &&
+            case "wrap" when melee && withinReach &&
                 GroupCovers("equipment.group.weapon.flexible", source.EquipmentTypeId) == true:
                 break;
             case "cleave" when melee && damage && withinReach:

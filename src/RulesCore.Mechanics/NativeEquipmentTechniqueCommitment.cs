@@ -78,8 +78,9 @@ public sealed partial class NativeEquipmentQualifications
             (replaceAttack ? !ValidId(r.AttackSequenceId) : r.AttackSequenceId is not null) ||
             (context.OrdinaryAttackCommitment is null) != (ordinary is null) ||
             (staged.RequiredActivity == "replace-two-ordinary-attacks" && ordinary is null) ||
-            (ordinary is not null && (!replaceAttack || ordinary.AttackActionId != r.AttackSequenceId ||
-                ordinary.OpportunityIds.Count != (staged.RequiredActivity == "replace-two-ordinary-attacks" ? 2 : 1))) ||
+            // Staging validated the exact authored number and distinct
+            // opportunity IDs. Here bind that payment to this Attack Action.
+            (ordinary is not null && (!replaceAttack || ordinary.AttackActionId != r.AttackSequenceId)) ||
             (r.GrantedActionId is not null && (staged.RequiredActivity != "action" || !ValidId(r.GrantedActionId))) ||
             (staged.RequiresBonusAction ? !ValidId(r.BonusPaymentEventId) : r.BonusPaymentEventId is not null))
             return Fail("invalid-input", "Supply exactly the authored activation costs and constituent count.");

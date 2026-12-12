@@ -2461,6 +2461,16 @@ public sealed class NativeEquipmentProfileTests
         Rejected("invalid-input", Plan(attack, request with { Context = ctx with {
             OrdinaryAttackCommitment = payment with { AttackActionId = "different-action" } } }));
         Rejected("invalid-input", Plan(attack, request with { ChildEventIds = ["ordinary-one"] }));
+        // Staging owns the authored constituent and explicit opportunity
+        // counts. The commitment owner must never pay a malformed plan.
+        Rejected("mastery-technique-trigger-inapplicable", Plan(attack, request with { Context = ctx with
+            { Targets = [new("target", 40), new("other", 40)] }, ChildEventIds = ["child", "other-child"] }));
+        Rejected("mastery-technique-trigger-inapplicable", Plan(attack, request with { Context = ctx with
+            { OrdinaryAttackCommitment = payment with { OpportunityIds = cost == 2
+                ? new[] { "ordinary-one" } : new[] { "ordinary-one", "ordinary-two" } } } }));
+        if (cost == 2)
+            Rejected("mastery-technique-trigger-inapplicable", Plan(attack, request with { Context = ctx with
+                { OrdinaryAttackCommitment = payment with { OpportunityIds = ["ordinary-one", "ordinary-one"] } } }));
         Rejected("unauthorized", Plan(attack, request, new TechniqueCommitmentAuthority(false)));
         Rejected("unauthorized", Plan(attack, request, new TechniqueCommitmentAuthority(
             authorizeActivity: command => command.AttackOpportunityIds is null)));
