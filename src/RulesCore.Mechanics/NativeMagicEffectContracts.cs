@@ -59,8 +59,7 @@ public sealed record NativeMagicTarget(string TargetId, NativeMagicTargetKind Ki
     NativeTemporaryHitPointChoice? TemporaryChoice = null,
     bool? Penetrated = null, bool? ExtremeAttackHit = null,
     IReadOnlyDictionary<string, int>? CriticalExtraDice = null,
-    NativeRollMode? SaveModeBeforeResistance = null,
-    IReadOnlyList<NativeSpellDamageReroll>? DamageRerolls = null);
+    NativeRollMode? SaveModeBeforeResistance = null);
 
 // Trusted integration boundary. Must verify completed cast, exact effect definition,
 // target eligibility/range/geometry, rolls, effective statistics, resistance mode,
@@ -87,5 +86,4 @@ public sealed record NativeMagicTargetResult(string TargetId, string DeliveryOut
 public sealed record NativeMagicEffectResult(string Status, string? Reason = null,
     string? CastId = null, string? DefinitionId = null, string? SourceRelease = null,
     int? SourcePage = null, IReadOnlyList<NativeMagicTargetResult>? Targets = null,
-    IReadOnlyList<NativeMagicPersistentPlan>? Persistent = null,
-    NativeSpellDamageRerollEvidence? DamageRerollEvidence = null);
+    IReadOnlyList<NativeMagicPersistentPlan>? Persistent = null);

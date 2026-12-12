@@ -152,10 +152,6 @@ public static class NativeMagicEffectResolution
         if (!authority.Authorizes(catalog, cast, definition, targets))
             return Fail("completed-cast-or-rule-review-not-authorized", "unauthorized");
 
-        var reroll = NativeSpellTraitRerolls.Prepare(catalog, cast, definition, targets, authority);
-        if (reroll.Status != "resolved")
-            return Fail(reroll.Reason ?? "spell-trait-reroll-unresolved", reroll.Status);
-        var usedRerolls = new HashSet<string>(StringComparer.Ordinal);
         var results = new List<NativeMagicTargetResult>();
         bool initialAdjustmentApplied = false;
         var persistent = new List<NativeMagicPersistentPlan>();
@@ -282,23 +278,10 @@ public static class NativeMagicEffectResolution
                         rolls.Any(d => NativeRolls.Resolve(NativeRollMode.Normal, d, sides: magnitude.Faces).Status != "resolved"))
                         return Fail("effect-rolls-invalid");
                     if (target.ComponentRolls.ContainsKey(component.Id)) consumedRolls.Add(component.Id);
-                    var changes = (target.DamageRerolls ?? []).Where(r => r.ComponentId == component.Id).ToArray();
-                    if (changes.Length > 0 && (component.Kind != NativeMagicOutcomeKind.Damage ||
-                        component.PropertyId != "fire" || initial is not null))
-                        return Fail("spell-damage-reroll-composition-unresolved");
-                    var effectiveRolls = rolls.ToArray();
-                    foreach (var change in changes)
-                    {
-                        if (change.DieIndex < 0 || change.DieIndex >= effectiveRolls.Length ||
-                            effectiveRolls[change.DieIndex] != 1 || change.ReplacementFace < 1 ||
-                            change.ReplacementFace > magnitude.Faces || !usedRerolls.Add(change.ReceiptId))
-                            return Fail("spell-damage-reroll-invalid");
-                        effectiveRolls[change.DieIndex] = change.ReplacementFace;
-                    }
-                    long sum = (long)effectiveRolls.Sum() + flat.Value;
+                    long sum = (long)rolls.Sum() + flat.Value;
                     if (initial is not null)
                     {
-                        long rolled = effectiveRolls.Sum();
+                        long rolled = rolls.Sum();
                         long maximum = (long)dice * magnitude.Faces;
                         sum = initial.Maximized ? maximum + (initial.Amplified ? rolled / 2 : 0) :
                             rolled + rolled / 2;
@@ -351,13 +334,11 @@ public static class NativeMagicEffectResolution
                     definition.Duration!.Concentration, ongoing.AsReadOnly()));
             results.Add(new(target.TargetId, outcome, selected, total, defense, outputs.AsReadOnly()));
         }
-        if (!usedRerolls.SetEquals(targets.SelectMany(t => t.DamageRerolls ?? []).Select(r => r.ReceiptId)))
-            return Fail("unexpected-spell-damage-reroll");
         if (cast.InitialAdjustment is not null && !initialAdjustmentApplied)
             return Fail("initial-adjustment-target-not-resolved");
         return new("resolved", CastId: cast.CastId, DefinitionId: definition.DefinitionId,
             SourceRelease: definition.SourceRelease, SourcePage: definition.SourcePage,
-            Targets: results.AsReadOnly(), Persistent: persistent.AsReadOnly(), DamageRerollEvidence: reroll.Evidence);
+            Targets: results.AsReadOnly(), Persistent: persistent.AsReadOnly());
     }
 
     internal static bool MatchesSource(NativeCatalogSnapshot catalog, NativeMagicDefinition definition)

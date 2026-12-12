@@ -195,12 +195,6 @@ public static class NativeVerifiedCombatDamage
         var nativeDefense = NativeCreatureDamageDefenses.Receive(catalog, health, r, authority);
         if (nativeDefense.Status != "resolved")
             return new(nativeDefense.Status, attack, Reason: nativeDefense.Reason);
-        // Outgoing per-instance modifiers see the already composed target
-        // defenses. They do not mutate the target's grants, health or pools.
-        var outgoing = NativeOutgoingTraitDamageReceiving.Receive(catalog, health, r,
-            nativeDefense.Groups ?? r.DamageGroups, nativeDefense.Revisions, authority);
-        if (outgoing.Status != "resolved")
-            return new(outgoing.Status, attack, Reason: outgoing.Reason);
         NativeCombatDamageResult mitigation;
         NativeGroupedCombatDamageResult? grouped = null;
         if (r.DamageGroups is { } groups)
@@ -215,7 +209,7 @@ public static class NativeVerifiedCombatDamage
                 if (!NativeTypedCriticalResolution.MatchesDamageGroups(critical, groups))
                     return new("invalid-input", attack, Reason: "Typed critical dice must match the exact originating damage groups.");
             }
-            grouped = NativeGroupedCombatDamage.Resolve(outgoing.Groups ?? groups, r.ApplicableDamageReduction,
+            grouped = NativeGroupedCombatDamage.Resolve(nativeDefense.Groups ?? groups, r.ApplicableDamageReduction,
                 r.DefensiveGroupId, (r.DefensiveDamageGrant?.Amount ?? 0) - (r.DefensiveBypass?.Amount ?? 0));
             if (grouped.Status != "resolved" || grouped.IncomingDamage != r.IncomingDamage ||
                 grouped.ModifiedDamage is not int modified || grouped.FinalDamage is not int final)
@@ -252,6 +246,6 @@ public static class NativeVerifiedCombatDamage
             damage > 0, applied.HitPointsLost ?? 0, applied.TemporaryHitPointsLost ?? 0,
             applied.ReachedZero, applied.DamagedAtZero);
         return new("resolved", attack, mitigation, applied, GroupedMitigation: grouped, Triggers: triggers,
-            DefenseReadRevisions: outgoing.Revisions);
+            DefenseReadRevisions: nativeDefense.Revisions);
     }
 }

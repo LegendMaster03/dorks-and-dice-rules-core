@@ -262,16 +262,12 @@ internal static class NativeHeldReadyPayloadExecution
             var mergedReceipts = receipts.Concat(received.NewReceiptIds.Where(id => id != cp.CommandId)).ToArray();
             if (mergedReceipts.Distinct(StringComparer.Ordinal).Count() != mergedReceipts.Length)
                 return Fail("duplicate-event", "Combined spell receipt identities must be unique.");
-            var mergedReads = received.Revisions.Concat(new NativeCombatExecutionRevision[] {
-                new("ready", actor.ActorId, ready.Revision, ready.Revision),
-                new("target-mapping", r.Target.MappingOwnerId, mappingRevision, mappingRevision)
-            }).ToList();
-            var mergedClaims = mergedReceipts.ToList();
-            if (!NativeSpellTraitRerolls.Merge(effect.DamageRerollEvidence, mergedReads, mergedClaims,
-                references.Append(cp.EvidenceId).Concat(magic.Receipts.Select(x => x.EventId))))
-                return Fail("invalid-input", "Spell trait roll claims or read dependencies conflict.");
             var merged = received with {
-                NewReceiptIds = mergedClaims.AsReadOnly(), Revisions = mergedReads.AsReadOnly()
+                NewReceiptIds = Array.AsReadOnly(mergedReceipts),
+                Revisions = Array.AsReadOnly(received.Revisions.Concat(new NativeCombatExecutionRevision[] {
+                    new("ready", actor.ActorId, ready.Revision, ready.Revision),
+                    new("target-mapping", r.Target.MappingOwnerId, mappingRevision, mappingRevision)
+                }).ToArray())
             };
             var combined = new NativeHeldReadyPayloadPlan("ready-for-owner-commit", merged, effect,
                 afterHealth, afterEvents, HealthExecution: settled with { Envelope = merged });
@@ -318,9 +314,6 @@ internal static class NativeHeldReadyPayloadExecution
         };
         if (target.ActorId != actor.ActorId)
             revisions.Add(new("activity", target.ActorId, target.Revision, target.Revision));
-        if (!NativeSpellTraitRerolls.Merge(effect.DamageRerollEvidence, revisions, receipts,
-            references.Append(cp.EvidenceId).Concat(magic.Receipts.Select(x => x.EventId))))
-            return Fail("invalid-input", "Spell trait roll claims or read dependencies conflict.");
         var envelope = new NativeCombatExecutionEnvelope(catalog.RulesetId, catalog.Fingerprint,
             actor.EncounterId, actor.ActorId, delivery.TargetId, preparation.SourceId, cp.ActivityId,
             cp.EvidenceId!, cp.CommandId, Array.AsReadOnly(receipts.ToArray()), Array.AsReadOnly(revisions.ToArray()));

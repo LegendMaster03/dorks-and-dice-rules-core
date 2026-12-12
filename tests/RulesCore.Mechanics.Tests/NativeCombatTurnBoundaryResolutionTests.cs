@@ -12,27 +12,8 @@ public sealed class NativeCombatTurnBoundaryResolutionTests
         INativeCombatAttackActionCompletionAuthority, INativeCombatTargetExecutionAuthority,
         INativeCombatTimedRollAuthority, INativeContextualAttackAuthority, INativeGroupedCombatDamageAuthority,
         INativeCriticalAuthority, INativeMovementSpatialAuthority, INativePositionTimedRollAuthority,
-        INativeCreatureBreathRechargeAuthority, INativeProtectiveFlamesAuthority, INativeProtectiveFlamesReadAuthority
+        INativeCreatureBreathRechargeAuthority
     {
-        public NativeProtectiveFlamesBasis? FlamesBasis { get; set; }
-        public NativeCastingEvent? CommittedCast { get; set; }
-        public NativeProtectiveFlamesOccurrence? CommittedFlames { get; set; }
-        public NativeProtectiveFlamesRead? FlamesRead { get; set; }
-        public HashSet<string> FlamesClaims { get; } = [];
-        public bool AuthorizesBaseline(string characterId, NativeOriginProfile profile) =>
-            characterId == FlamesBasis?.CharacterId.ToString("D") && FlamesBasis.Origin.Profile == profile;
-        public bool AuthorizesGrant(string characterId, NativeOriginProfile profile, NativeOriginEffectiveGrant grant) =>
-            AuthorizesBaseline(characterId, profile) && profile.Underlying.InherentGrants.Contains(grant);
-        public NativeProtectiveFlamesBasis? LoadProtectiveFlames(NativeCatalogSnapshot catalog,
-            NativeCombatEventState events, NativeProtectiveFlamesRequest request) => FlamesBasis;
-        public bool AuthorizesProtectiveFlames(NativeCatalogSnapshot catalog, NativeCombatEventState events,
-            NativeProtectiveFlamesRequest request, NativeProtectiveFlamesBasis basis) =>
-            basis.Cast == CommittedCast && CommittedFlames is null;
-        public bool CanReceiveProtectiveFlamesAtomically(NativeCatalogSnapshot catalog, NativeCombatEventState events,
-            NativeProtectiveFlamesRequest request, NativeProtectiveFlamesPlan candidate) =>
-            receive && candidate.Envelope!.NewReceiptIds.All(id => !FlamesClaims.Contains(id));
-        public NativeProtectiveFlamesRead? LoadProtectiveFlames(string encounterId, string occurrenceId, string observationId) =>
-            FlamesRead?.Occurrence == CommittedFlames ? FlamesRead : null;
         internal IReadOnlyList<NativeCreatureBreathBasis>? RechargeBases { get; set; }
         internal bool RechargeAllowed { get; set; } = true;
         internal HashSet<string> ClaimedRecharge { get; } = [];
@@ -938,112 +919,6 @@ public sealed class NativeCombatTurnBoundaryResolutionTests
             NativeCreatureBreathRechargeReceiving.Receive(c, state, destination, owner).Status);
         Assert.Equal("resolved", NativeCreatureBreathRechargeReceiving.Receive(c, state,
             destination with { BreathRecharge = destination.BreathRecharge! with { Decisions = [] } }, owner).Status);
-    }
-
-
-    [Fact]
-    public void ProtectiveFlamesUseRetainedCastAndOriginalLogicalDeadlineForEmission()
-    {
-        var catalog = Catalog();
-        var origin = NativeOriginAbyssalPoisonPricingTests.Direct(catalog, "infernal");
-        Assert.Equal(NativeOriginConstructionStatus.Authorized, origin.Status);
-        var grant = Assert.Single(origin.Profile!.Underlying.InherentGrants,
-            g => g.Identity.MechanicalDefinitionId == "trait.flames-of-phlegethos");
-        var character = Guid.NewGuid();
-        var identity = new NativeCastingIdentity("actor", "cast", catalog.RulesetId, catalog.Fingerprint,
-            "spell-grant", "spell-source", "spell.fire-bolt", "creature", NativeCastingMethod.Component,
-            0, 0, "target", "encounter", NativeCastingPaymentRoute.AtWill);
-        var context = new NativeCastingContext(identity, "spell-source", "charisma", 0, 0,
-            new("action", 1, 0));
-        // Owner-retained completed casting fixture. No production spell
-        // grant is established by this test and no hit is required to wreathe.
-        var cast = new NativeCastingEvent(context, NativeCastingEventState.Completed, 5, "paid-action", null);
-        var effect = new NativeCompletedMagicCast(catalog.RulesetId, catalog.Fingerprint, "cast", "actor",
-            identity.GrantId, identity.OccurrenceId, identity.SpellId, "effect.fire-bolt.srd52.creature.v1",
-            0, 0, 5, null, 3, 5, 13);
-        var deadline = new NativeEffectBoundary("actor", "next", NativeEffectBoundaryPhase.End);
-        var read = new NativeCombatExecutionRevision("character", character.ToString("D"), 7, 7);
-        var schedule = new NativeCombatExecutionRevision("schedule", "schedule", 3, 3);
-        var basis = new NativeProtectiveFlamesBasis(character, 7, origin, cast, effect, deadline,
-            "schedule", 3, "effects", 4, [read, schedule]);
-        var owner = new Authority { FlamesBasis = basis };
-        var events = NativeCombatEventResolution.Initialize("encounter").State!;
-        events = NativeCombatEventResolution.Plan(events, new("open-cast", events.Revision, "encounter",
-            NativeCombatEventOperation.Open, "cast", Opening: new("cast", "actor", "spell-source",
-                NativeCombatEventKind.Activity, "cast-opening")), owner).State!;
-        events = NativeCombatEventResolution.Plan(events, new("complete-cast", events.Revision, "encounter",
-            NativeCombatEventOperation.Resolve, "cast", EvidenceId: "completed-cast",
-            Outcome: NativeCombatEventOutcome.Completed), owner).State!;
-        events = NativeCombatEventResolution.Plan(events, new("open-flames", events.Revision, "encounter",
-            NativeCombatEventOperation.Open, "flames", Opening: new("flames", "actor", grant.Id,
-                NativeCombatEventKind.TriggeredEffect, "flames-opening", NativeCombatTriggerKind.Event,
-                "cast", NativeCombatEventPhase.After, "cast")), owner).State!;
-        var request = new NativeProtectiveFlamesRequest("cast", "flames-occurrence", 20,
-            new("resolve-flames", events.Revision, "encounter", NativeCombatEventOperation.Resolve,
-                "flames", EvidenceId: "flames-evidence", Outcome: NativeCombatEventOutcome.Completed));
-        NativeProtectiveFlamesPlan Activate() => NativeProtectiveFlames.Plan(catalog, events, request, owner);
-        Assert.Null(Activate().Occurrence);
-        owner.CommittedCast = cast;
-        owner.FlamesBasis = basis with { NextEnd = deadline with { Phase = NativeEffectBoundaryPhase.Start } };
-        Assert.Null(Activate().Occurrence);
-        owner.FlamesBasis = basis with { ReadRevisions = [read] };
-        Assert.Null(Activate().Occurrence);
-        owner.FlamesBasis = basis with { Cast = cast with { State = NativeCastingEventState.Interrupted } };
-        Assert.Null(Activate().Occurrence);
-        owner.FlamesBasis = basis;
-        var staged = Activate();
-        Assert.True(staged.Status == "ready-for-owner-commit", staged.Status + ": " + staged.Reason);
-        var occurrence = staged.Occurrence!;
-        Assert.Equal(deadline, Assert.Single(occurrence.Timing.Criteria).Boundary);
-        Assert.Equal(new NativeTraitLightEmission("flames-occurrence", "actor", 30, 30), staged.Light);
-        Assert.Contains(new NativeCombatExecutionRevision("timed-effects", "effects", 4, 5), staged.Envelope!.Revisions);
-        Assert.DoesNotContain(staged.Envelope.Revisions, x => x.Domain is "activity" or "resource");
-        Assert.Null(NativeProtectiveFlames.Plan(catalog, events, request,
-            new Authority(receive: false) { FlamesBasis = basis, CommittedCast = cast }).Occurrence);
-        var before = new NativeEffectTimingObservation("encounter", "observation", 25,
-            [new(NativeProtectiveFlames.Deadline, NativeEffectCriterionState.Unsatisfied, "before-end", deadline)]);
-        var effectRead = new NativeCombatExecutionRevision("timed-effects", "effects", 5, 5);
-        var lightRead = new NativeProtectiveFlamesRead(occurrence, origin, 7, "effects", 5, before,
-            [read, effectRead, schedule]);
-        owner.FlamesRead = lightRead;
-        NativeProtectiveFlamesLightResult Light() => NativeProtectiveFlames.ReadLight(catalog,
-            "encounter", occurrence.Timing.Id, "observation", owner);
-        Assert.Null(Light().Light);
-        owner.CommittedFlames = occurrence;
-        owner.FlamesClaims.UnionWith(staged.Envelope.NewReceiptIds);
-        Assert.Null(Activate().Occurrence);
-        Assert.Equal(staged.Light, Light().Light);
-        owner.FlamesRead = lightRead with { Observation = before with { Facts = [] } };
-        Assert.Equal("unresolved", Light().Status);
-        owner.FlamesRead = lightRead with { Observation = before with { Facts =
-            [new(NativeProtectiveFlames.Deadline, NativeEffectCriterionState.Satisfied, "wrong-end",
-                deadline with { OccurrenceId = "destination" })] } };
-        Assert.Equal("unresolved", Light().Status);
-        var due = new NativeEffectCriterionFact(NativeProtectiveFlames.Deadline,
-            NativeEffectCriterionState.Satisfied, "actual-next-end", deadline);
-        owner.FlamesRead = lightRead with { Observation = before with { Facts = [due] } };
-        Assert.Equal("expired", Light().Status);
-        Assert.Null(Light().Light);
-        // Existing boundary transaction processes the retained exact
-        // occurrence at the next End; neither a new scheduler nor a timer.
-        var actor = NativeCombatActivityResolution.Initialize("encounter", "actor", NativeActionBudgetExperiment.Independent).State!;
-        actor = Advance(actor, "next-start", NativeCombatActivityKind.StartTurn, turn: "next");
-        var ready = NativeReadyResolution.Initialize("encounter", "actor").State!;
-        var delay = NativeDelayResolution.Initialize("encounter", "actor").State!;
-        var command = Command(actor, ready, delay, deadline, "next-end",
-            effects: [new(occurrence.Timing, [due])]);
-        var expired = Apply(actor, ready, delay, command);
-        Assert.Equal("terminate", Assert.Single(expired.Effects!).Timing.Status);
-        Reject(actor, ready, delay, command with { Effects = [new(occurrence.Timing, [])] }, "evidence-required");
-        var magic = new NativeMagicLifecycleSnapshot(catalog.RulesetId, catalog.Fingerprint, "magic", 2, 1, [], [], []);
-        var closedEvents = NativeCombatEventResolution.Initialize("encounter").State!;
-        var state = new NativeCombatBoundaryExecutionState(actor, ready, delay, closedEvents, magic);
-        var boundary = new NativeCombatBoundaryExecutionRequest(catalog.RulesetId, catalog.Fingerprint,
-            NativeDelayInitiativeMode.Standard, "schedule", 3, closedEvents.Revision, "effects", 5, magic.Revision, command);
-        var plan = NativeCombatBoundaryExecution.Plan(catalog, state, 3, 5, boundary, owner);
-        Assert.Equal("ready-for-owner-commit", plan.Status);
-        Assert.Equal("terminate", Assert.Single(plan.Boundary!.Effects!).Timing.Status);
-        Assert.Contains(new NativeCombatExecutionRevision("timed-effects", "effects", 5, 6), plan.Envelope!.Revisions);
     }
 
 }
