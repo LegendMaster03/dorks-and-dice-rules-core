@@ -207,7 +207,7 @@ public static class NativeMechanicsEndpoints
                             ? parentClass.GetString() : null,
                     // Bounded role facet for the component browser; do not
                     // disclose source bodies or infer roles from names.
-                    originFamily = NativeTraitDefinitionCatalog.OriginFamily(item),
+                    characteristicFamilies = NativeOriginReferenceEndpoints.OriginUsageFamilies(snapshot, item),
                     componentCategory = item.Category == "construct-component" &&
                         item.Definition.TryGetProperty("componentCategory", out var role) &&
                         role.ValueKind == JsonValueKind.String && role.GetString() is { Length: <= 160 } label

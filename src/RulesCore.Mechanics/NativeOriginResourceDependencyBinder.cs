@@ -28,7 +28,7 @@ internal static class NativeOriginResourceDependencyBinder
         {
             if (grant.Identity.Kind != NativeOriginCharacteristicKind.Trait ||
                 grant.Identity.MechanicalDefinitionId is not { } id ||
-                !catalog.TryGetById(id, out var entity) || !NativeTraitDefinitionCatalog.TryReadBiologicalPayload(catalog, entity, out var authored) ||
+                !catalog.TryGetById(id, out var entity) || !NativeOriginOccurrenceTraitReader.TryRead(catalog, entity, grant.Identity, out var authored) ||
                 !authored.TryGetProperty("sharedUsesFromTrait", out var reference))
             {
                 retained.Add(grant);
@@ -97,7 +97,7 @@ internal static class NativeOriginResourceDependencyBinder
     {
         var id = grant.Identity.MechanicalDefinitionId;
         if (id is null ||
-            !catalog.TryGetById(id, out var entity) || !NativeTraitDefinitionCatalog.TryReadBiologicalPayload(catalog, entity, out var trait) ||
+            !catalog.TryGetById(id, out var entity) || !NativeOriginOccurrenceTraitReader.TryRead(catalog, entity, grant.Identity, out var trait) ||
             !trait.TryGetProperty("uses", out var expected) ||
             expected.ValueKind != JsonValueKind.Object ||
             grant.EffectiveValue is not { ValueKind: JsonValueKind.Object } effective ||

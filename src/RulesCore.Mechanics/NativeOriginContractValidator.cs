@@ -669,7 +669,7 @@ public sealed class NativeOriginContractValidator(NativeCatalogSnapshot catalog)
             var boundChoices = baselineGrants.Values.Where(grant =>
                 grant.Identity.MechanicalDefinitionId is { } id &&
                 catalog.TryGetById(id, out var definition) &&
-                NativeTraitDefinitionCatalog.TryReadBiologicalPayload(catalog, definition, out var trait) &&
+                NativeOriginOccurrenceTraitReader.TryRead(catalog, definition, grant.Identity, out var trait) &&
                 trait.TryGetProperty("originBindings", out var definitions) &&
                 definitions.ValueKind == JsonValueKind.Object &&
                 definitions.EnumerateObject().Any(binding =>
@@ -687,7 +687,7 @@ public sealed class NativeOriginContractValidator(NativeCatalogSnapshot catalog)
                         expected.Parameters is null || expected.ParameterSources is null ||
                         expected.Identity.MechanicalDefinitionId is not { } id ||
                         !catalog.TryGetById(id, out var definition) ||
-                        !NativeTraitDefinitionCatalog.TryReadBiologicalPayload(catalog, definition, out var trait) ||
+                        !NativeOriginOccurrenceTraitReader.TryRead(catalog, definition, expected.Identity, out var trait) ||
                         !trait.TryGetProperty("originBindings", out var definitions) ||
                         definitions.EnumerateObject().Where(binding =>
                             Text(binding.Value, "lookup") == "manifested-trait-choice")
@@ -720,7 +720,7 @@ public sealed class NativeOriginContractValidator(NativeCatalogSnapshot catalog)
             var boundIntrinsics = baselineGrants.Values.Where(grant =>
                 grant.Identity.MechanicalDefinitionId is { } id &&
                 catalog.TryGetById(id, out var definition) &&
-                NativeTraitDefinitionCatalog.TryReadBiologicalPayload(catalog, definition, out var trait) &&
+                NativeOriginOccurrenceTraitReader.TryRead(catalog, definition, grant.Identity, out var trait) &&
                 trait.TryGetProperty("originBindings", out var bindings) &&
                 bindings.ValueKind == JsonValueKind.Object &&
                 bindings.EnumerateObject().Any(binding =>
@@ -738,7 +738,7 @@ public sealed class NativeOriginContractValidator(NativeCatalogSnapshot catalog)
                         expected.Parameters is null ||
                         dependent.Identity.MechanicalDefinitionId is not { } id ||
                         !catalog.TryGetById(id, out var definition) ||
-                        !NativeTraitDefinitionCatalog.TryReadBiologicalPayload(catalog, definition, out var trait) ||
+                        !NativeOriginOccurrenceTraitReader.TryRead(catalog, definition, dependent.Identity, out var trait) ||
                         !trait.TryGetProperty("originBindings", out var bindings) ||
                         bindings.EnumerateObject()
                             .Where(binding => Text(binding.Value, "lookup") ==
@@ -764,7 +764,7 @@ public sealed class NativeOriginContractValidator(NativeCatalogSnapshot catalog)
             var definitionId = dependent.Identity.MechanicalDefinitionId;
             if (definitionId is null ||
                 !catalog.TryGetById(definitionId, out var definition) ||
-                !NativeTraitDefinitionCatalog.TryReadBiologicalPayload(catalog, definition, out var authored) ||
+                !NativeOriginOccurrenceTraitReader.TryRead(catalog, definition, dependent.Identity, out var authored) ||
                 !authored.TryGetProperty("sharedUsesFromTrait", out _))
                 continue;
             if (dependent.ResourceOwners is not { Count: > 0 })
@@ -783,7 +783,7 @@ public sealed class NativeOriginContractValidator(NativeCatalogSnapshot catalog)
                 !baselineGrants.TryGetValue(ownerId, out var owner) ||
                 dependent.Identity.MechanicalDefinitionId is not { } dependentId ||
                 !catalog.TryGetById(dependentId, out var traitDefinition) ||
-                !NativeTraitDefinitionCatalog.TryReadBiologicalPayload(catalog, traitDefinition, out var authoredDependent) ||
+                !NativeOriginOccurrenceTraitReader.TryRead(catalog, traitDefinition, dependent.Identity, out var authoredDependent) ||
                 Text(authoredDependent, "sharedUsesFromTrait") is not { } requiredId ||
                 !authoredDependent.TryGetProperty("extraUsesGranted", out var authoredExtra) ||
                 authoredExtra.ValueKind != JsonValueKind.False ||
@@ -798,7 +798,7 @@ public sealed class NativeOriginContractValidator(NativeCatalogSnapshot catalog)
                 dependent.Identity.Occurrence.Source != owner.Identity.Occurrence.Source ||
                 owner.Identity.MechanicalDefinitionId is not { } ownerDefinitionId ||
                 !catalog.TryGetById(ownerDefinitionId, out var ownerDefinition) ||
-                !NativeTraitDefinitionCatalog.TryReadBiologicalPayload(catalog, ownerDefinition, out var authoredOwner) ||
+                !NativeOriginOccurrenceTraitReader.TryRead(catalog, ownerDefinition, owner.Identity, out var authoredOwner) ||
                 !authoredOwner.TryGetProperty("uses", out var canonicalPool) ||
                 !ownerValue.TryGetProperty("uses", out var currentPool) ||
                 !JsonElement.DeepEquals(canonicalPool, currentPool))
