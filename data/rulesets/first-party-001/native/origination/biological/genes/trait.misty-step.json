@@ -2,7 +2,7 @@
   "id": "trait.misty-step",
   "name": "Misty Step",
   "kind": "trait",
-  "description": "At character level 5, know Misty Step; cast it once without using a spell slot per Short or Long Rest, and also with appropriate spell slots. This extends Fey Teleportation without granting a second Misty Step entitlement.",
+  "description": "At character level {level}, know Misty Step; cast it up to {freeUses} times without using a spell slot per Short or Long Rest, and also with appropriate spell slots. This extends Fey Teleportation without granting a second Misty Step entitlement.",
   "spell": "misty-step",
   "level": 5,
   "freeUses": 1,

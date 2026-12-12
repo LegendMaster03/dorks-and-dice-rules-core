@@ -2,7 +2,7 @@
   "id": "trait.pass-without-trace",
   "name": "Pass Without Trace",
   "kind": "trait",
-  "description": "At level 5, know Pass without Trace; once per Long Rest free, and also with spell slots.",
+  "description": "At level {level}, know Pass without Trace; up to {freeUses} times per Long Rest free, and also with spell slots.",
   "spell": "pass-without-trace",
   "level": 5,
   "freeUses": 1,

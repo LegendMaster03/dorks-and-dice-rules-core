@@ -2,7 +2,7 @@
   "id": "trait.otherworldly-presence",
   "name": "Otherworldly Presence",
   "kind": "trait",
-  "description": "Know Thaumaturgy at character level 1 and cast it at will. Use the spellcasting ability chosen for the configured source.",
+  "description": "Know Thaumaturgy at character level {level} and cast it at will. Use the spellcasting ability chosen for the configured source.",
   "spell": "thaumaturgy",
   "level": 1,
   "atWill": true,

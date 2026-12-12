@@ -627,7 +627,7 @@
       },
       "trait.otherworldly-presence": {
         "id": "otherworldly-presence",
-        "description": "Know Thaumaturgy at character level 1 and cast it at will. Use the spellcasting ability chosen for your Fiendish Ancestry.",
+        "description": "Know Thaumaturgy at character level {level} and cast it at will. Use the spellcasting ability chosen for your Fiendish Ancestry.",
         "originBindings": {
           "spellcastingAbility": {
             "lookup": "manifested-intrinsic",

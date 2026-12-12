@@ -2,7 +2,7 @@
   "id": "trait.powerful-build",
   "name": "Powerful Build",
   "kind": "trait",
-  "description": "Count as one size larger when determining carrying capacity and how much weight you can push, drag, or lift. You have Advantage on ability checks to end the Grappled condition. This does not change your actual size, occupied space, reach, weapon permissions, or grapple size modifiers.",
+  "description": "Count as {effectiveSizeCategoriesHigherForCarryingCapacity} size categories larger when determining carrying capacity and {effectiveSizeCategoriesHigherForPushingDraggingLifting} size categories larger when determining how much weight you can push, drag, or lift. You have Advantage on ability checks to end the Grappled condition. This does not change your actual size, occupied space, reach, weapon permissions, or grapple size modifiers.",
   "advantageOnAbilityChecksToEndCondition": "condition.grappled",
   "effectiveSizeCategoriesHigherForCarryingCapacity": 1,
   "doesNotChange": [

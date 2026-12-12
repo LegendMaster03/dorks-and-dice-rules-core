@@ -2,7 +2,7 @@
   "id": "trait.maelstrom-aura",
   "name": "Maelstrom Aura",
   "kind": "trait",
-  "description": "As a Bonus Action, project a 10-foot aura of magical wind and lightning until the start of your next turn or until you become Incapacitated. It does not extend through total cover. While active, you have 50 percent resistance to Lightning and Thunder damage, and attacks against you have Disadvantage. When another creature begins its turn in the aura, you may require a Strength save; on failure its Speed is halved until the start of its next turn. Proficiency Bonus uses per Long Rest.",
+  "description": "As a Bonus Action, project a {area.radiusFeet}-foot aura of magical wind and lightning until the start of your next turn or until you become Incapacitated. It does not extend through total cover. While active, you have {whileActive.damageResistance[0].percent}% resistance to {whileActive.damageResistance[0].damageType} damage and {whileActive.damageResistance[1].percent}% resistance to {whileActive.damageResistance[1].damageType} damage, and attacks against you have Disadvantage. When another creature begins its turn in the aura, you may require a Strength save; on failure its Speed is multiplied by {startsTurnInside.onFailedSave.speedMultiplier} until the start of its next turn. Proficiency Bonus uses per Long Rest.",
   "requiredCharacterLevel": 4,
   "activation": {
     "action": "bonus-action"

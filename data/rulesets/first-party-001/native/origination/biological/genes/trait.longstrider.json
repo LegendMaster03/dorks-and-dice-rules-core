@@ -2,7 +2,7 @@
   "id": "trait.longstrider",
   "name": "Longstrider",
   "kind": "trait",
-  "description": "At level 3, know Longstrider; once per Long Rest free, and also with spell slots.",
+  "description": "At level {level}, know Longstrider; up to {freeUses} times per Long Rest free, and also with spell slots.",
   "spell": "longstrider",
   "level": 3,
   "freeUses": 1,

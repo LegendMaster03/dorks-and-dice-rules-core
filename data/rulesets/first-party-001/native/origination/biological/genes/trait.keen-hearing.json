@@ -2,7 +2,7 @@
   "id": "trait.keen-hearing",
   "name": "Keen Hearing",
   "kind": "trait",
-  "description": "Gain +2 to Listen; the existing native composite-skill procedure incorporates this in Perception.",
+  "description": "Gain +{skillBonuses[\"skill.listen\"]} to Listen; the existing native composite-skill procedure incorporates this in Perception.",
   "skillBonuses": {
     "skill.listen": 2
   }
