@@ -71,27 +71,27 @@
         "trait.construct.ordinary-ground-movement": {
           "id": "ordinary-ground-movement",
           "name": "Ordinary Ground Movement",
-          "description": "While this locomotion component is operational, it supports ordinary ground movement with a nominal 30-foot walking speed, subject to other applicable movement and physical-support rules. This does not waive body-mass limitations or grant movement while disabled."
+          "description": "While this locomotion component is operational, it supports ordinary ground movement with a nominal {walkingSpeedFeet}-foot walking speed, subject to other applicable movement and physical-support rules. This does not waive body-mass limitations or grant movement while disabled."
         },
         "trait.construct.climbing-movement": {
           "id": "climbing-movement",
           "name": "Climbing Movement",
-          "description": "Supports climbing on compatible surfaces while installed and operational. An authorized climbing speed and surface limitations are required before the character can use this mode; no walking speed, fall protection, or universal adhesion is granted."
+          "description": "Supports climbing on compatible surfaces while installed and operational. An authorized climbing speed and surface limitations are required before the character can use this mode; no walking speed, fall protection, or universal adhesion is granted. The nominal authored climb speed is {speedFeet} feet."
         },
         "trait.construct.flying-movement": {
           "id": "flying-movement",
           "name": "Flying Movement",
-          "description": "Supports aerial movement while installed and operational, pending an authorized flying speed and lift/load rules. Does not grant hover, immunity to falling, or an unrestricted ability to fly."
+          "description": "Supports aerial movement while installed and operational, pending an authorized flying speed and lift/load rules. Does not grant hover, immunity to falling, or an unrestricted ability to fly. The nominal authored fly speed is {speedFeet} feet."
         },
         "trait.construct.burrowing-movement": {
           "id": "burrowing-movement",
           "name": "Burrowing Movement",
-          "description": "Supports excavating movement in author-permitted material while installed and operational. Requires an authorized burrowing speed and permitted substrates; does not grant universal stone penetration, permanent tunnels, or suffocation protection."
+          "description": "Supports excavating movement in author-permitted material while installed and operational. Requires an authorized burrowing speed and permitted substrates; does not grant universal stone penetration, permanent tunnels, or suffocation protection. The nominal authored burrow speed is {speedFeet} feet."
         },
         "trait.construct.swimming-movement": {
           "id": "swimming-movement",
           "name": "Swimming Movement",
-          "description": "Supports self-propelled aquatic movement while installed and operational, pending an authorized swimming speed and applicable water conditions. Does not grant underwater breathing, pressure protection, or water breathing."
+          "description": "Supports self-propelled aquatic movement while installed and operational, pending an authorized swimming speed and applicable water conditions. Does not grant underwater breathing, pressure protection, or water breathing. The nominal authored swim speed is {speedFeet} feet."
         }
       }
     },
@@ -781,7 +781,6 @@
       },
       "trait.temporary-damage-immunity": {
         "id": "temporary-damage-immunity",
-        "description": "At character level 5, as an Action, become immune to the damage type of your selected source for 1 minute. You can do so once per Long Rest. While active, replace your existing resistance to that damage type with 100 percent resistance; do not add 100 percent to the existing 50 percent. This does not independently grant immunity to conditions associated with that damage type.",
         "originBindings": {
           "damageType": {
             "lookup": "leaf",

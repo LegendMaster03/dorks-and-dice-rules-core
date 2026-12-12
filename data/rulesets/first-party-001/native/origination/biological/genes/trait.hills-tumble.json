@@ -14,7 +14,7 @@
   "alternateStrikeMode": {
     "id": "hill-strike",
     "name": "Hill Strike",
-    "description": "Instead of Hill's Tumble's automatic Prone effect against a Large or smaller target, on a melee or thrown-weapon hit that deals damage you can deal another 1d6 damage of the weapon's type. If the target is a creature, it makes a Strength saving throw or becomes Prone. This mode does not have Hill's Tumble's Large-size cap, but Prone is save-dependent. Spend one existing Hill's Tumble use, not an additional use.",
+    "description": "Instead of Hill's Tumble's automatic Prone effect against a Large or smaller target, on a melee or thrown-weapon hit that deals damage you can deal another {alternateStrikeMode.extraDamage.dice} damage of the weapon's type. If the target is a creature, it makes a Strength saving throw or becomes Prone. This mode does not have Hill's Tumble's Large-size cap, but Prone is save-dependent. Spend one existing Hill's Tumble use, not an additional use.",
     "trigger": "melee-weapon-or-thrown-weapon-attack-hit-and-deal-damage",
     "oncePerTurn": true,
     "replaces": "hills-tumble-automatic-prone",

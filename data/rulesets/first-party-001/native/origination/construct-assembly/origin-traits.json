@@ -28,7 +28,7 @@
     "name": "Construct Ordinary Ground Movement",
     "kind": "trait",
     "rulesStatus": "starting-playtest functional trait; movement and structural support integration remain provisional",
-    "description": "Supports ordinary ground movement with a nominal 30-foot walking speed, subject to applicable movement and physical-support rules. This does not waive body-mass limitations.",
+    "description": "Supports ordinary ground movement with a nominal {walkingSpeedFeet}-foot walking speed, subject to applicable movement and physical-support rules. This does not waive body-mass limitations.",
     "walkingSpeedFeet": 30
   },
   {
@@ -36,7 +36,7 @@
     "name": "Construct Climbing Movement",
     "kind": "trait",
     "rulesStatus": "provisional playable movement-speed candidate; mobility, energy and physical-load balance require integrated testing",
-    "description": "Supports climbing on compatible surfaces. An authorized climbing speed and surface limitations are required; no walking speed, fall protection, or universal adhesion is granted.",
+    "description": "Supports climbing on compatible surfaces. An authorized climbing speed and surface limitations are required; no walking speed, fall protection, or universal adhesion is granted. The nominal authored climb speed is {speedFeet} feet.",
     "movementMode": "climb",
     "grantsFallProtection": false,
     "speedFeet": 20
@@ -46,7 +46,7 @@
     "name": "Construct Flying Movement",
     "kind": "trait",
     "rulesStatus": "provisional playable movement-speed candidate; mobility, energy and physical-load balance require integrated testing",
-    "description": "Supports aerial movement, pending an authorized flying speed and lift/load rules. Does not grant hover, immunity to falling, or unrestricted flight.",
+    "description": "Supports aerial movement, pending an authorized flying speed and lift/load rules. Does not grant hover, immunity to falling, or unrestricted flight. The nominal authored fly speed is {speedFeet} feet.",
     "movementMode": "fly",
     "grantsHover": false,
     "speedFeet": 30
@@ -56,7 +56,7 @@
     "name": "Construct Burrowing Movement",
     "kind": "trait",
     "rulesStatus": "provisional playable movement-speed candidate; mobility, energy and physical-load balance require integrated testing",
-    "description": "Supports excavating movement in author-permitted material. Requires an authorized burrowing speed and permitted substrates; does not grant universal stone penetration, permanent tunnels, or suffocation protection.",
+    "description": "Supports excavating movement in author-permitted material. Requires an authorized burrowing speed and permitted substrates; does not grant universal stone penetration, permanent tunnels, or suffocation protection. The nominal authored burrow speed is {speedFeet} feet.",
     "movementMode": "burrow",
     "negatesSuffocation": false,
     "leavesPermanentTraversableTunnel": false,
@@ -67,7 +67,7 @@
     "name": "Construct Swimming Movement",
     "kind": "trait",
     "rulesStatus": "provisional playable movement-speed candidate; mobility, energy and physical-load balance require integrated testing",
-    "description": "Supports self-propelled aquatic movement, pending an authorized swimming speed and applicable water conditions. Does not grant underwater breathing, pressure protection, or water breathing.",
+    "description": "Supports self-propelled aquatic movement, pending an authorized swimming speed and applicable water conditions. Does not grant underwater breathing, pressure protection, or water breathing. The nominal authored swim speed is {speedFeet} feet.",
     "movementMode": "swim",
     "grantsWaterBreathing": false,
     "speedFeet": 20
