@@ -471,8 +471,7 @@ public interface INativeEquipmentTimedUseAuthority : INativeEffectTimingAuthorit
 public sealed record NativeEquipmentTimedUsePlan(string Status,
     bool Advantage = false, bool Disadvantage = false, decimal? Speed = null,
     IReadOnlyList<string>? ConsumedOccurrenceIds = null, IReadOnlyList<string>? ExpiredOccurrenceIds = null,
-    string? Reason = null, bool ReactionsPrevented = false, bool VoluntaryMovementPrevented = false,
-    IReadOnlyList<NativeActiveTraitRollObservation>? ActiveTraitRollOccurrences = null);
+    string? Reason = null, bool ReactionsPrevented = false, bool VoluntaryMovementPrevented = false);
 
 internal static class NativeEquipmentTimedUse
 {

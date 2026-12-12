@@ -106,12 +106,10 @@ internal static class NativeDisarmExecution
         if (!authority.AuthorizesRolls(catalog, actor, target, events, mappingRevision, holdingRevision,
             attackerEffectRevision, defenderEffectRevision, r))
             return Reject("unauthorized", "Actual eligible opposed attacks and complete grants not verified.");
-        var ae = NativeActiveTraitRollReceiving.Plan(catalog, r.AttackerScope.EffectOwnerId,
-            attackerEffectRevision, new(events.EncounterId, m.Attack.EventId, actor.ActorId,
-                NativeEquipmentTimedUseKind.Attack, r.AttackerScope.Effects, AttackTargetId: target.ActorId), authority);
-        var be = NativeActiveTraitRollReceiving.Plan(catalog, r.DefenderScope.EffectOwnerId,
-            defenderEffectRevision, new(events.EncounterId, m.Defense!.EventId, target.ActorId,
-                NativeEquipmentTimedUseKind.Attack, r.DefenderScope.Effects, AttackTargetId: actor.ActorId), authority);
+        var ae = NativeEquipmentTimedUse.Plan(new(events.EncounterId, m.Attack.EventId, actor.ActorId,
+            NativeEquipmentTimedUseKind.Attack, r.AttackerScope.Effects, AttackTargetId: target.ActorId), authority, catalog);
+        var be = NativeEquipmentTimedUse.Plan(new(events.EncounterId, m.Defense!.EventId, target.ActorId,
+            NativeEquipmentTimedUseKind.Attack, r.DefenderScope.Effects, AttackTargetId: actor.ActorId), authority, catalog);
         if (ae.Status != "resolved" || ae.ConsumedOccurrenceIds is null || ae.ExpiredOccurrenceIds is null)
             return Reject(ae.Status, ae.Reason ?? "Attacker effect use rejected.");
         if (be.Status != "resolved" || be.ConsumedOccurrenceIds is null || be.ExpiredOccurrenceIds is null)
@@ -140,9 +138,8 @@ internal static class NativeDisarmExecution
         };
         if (r.AttackerScope.EffectOwnerId == r.DefenderScope.EffectOwnerId)
         {
-            if (NativeActiveTraitRollReceiving.ObservedIds(r.AttackerScope, ae)
-                .Intersect(NativeActiveTraitRollReceiving.ObservedIds(r.DefenderScope, be),
-                    StringComparer.Ordinal).Any())
+            if (r.AttackerScope.Effects.Select(x => x.Occurrence.Timing.Id)
+                .Intersect(r.DefenderScope.Effects.Select(x => x.Occurrence.Timing.Id), StringComparer.Ordinal).Any())
                 return Reject("invalid-input", "Distinct recipient occurrences required within the shared effect owner.");
             revisions.Add(new("timed-effects", r.AttackerScope.EffectOwnerId, attackerEffectRevision,
                 Changed(ae) || Changed(be) ? attackerEffectRevision + 1 : attackerEffectRevision));

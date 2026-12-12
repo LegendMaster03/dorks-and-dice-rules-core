@@ -69,9 +69,8 @@ internal static class NativeCombatTimedContest
         NativeCombatTimedActivityScope scope, NativeCombatTimedCheck check,
         INativeEquipmentTimedUseAuthority authority)
     {
-        var timed = NativeActiveTraitRollReceiving.Plan(catalog, scope.EffectOwnerId,
-            scope.ExpectedEffectRevision, new(encounter, receipt, check.ActorId,
-                NativeEquipmentTimedUseKind.AbilityCheck, scope.Effects, Ability: check.Ability), authority);
+        var timed = NativeEquipmentTimedUse.Plan(new(encounter, receipt, check.ActorId,
+            NativeEquipmentTimedUseKind.AbilityCheck, scope.Effects, Ability: check.Ability), authority, catalog);
         if (timed.Status != "resolved" || timed.ConsumedOccurrenceIds is null || timed.ExpiredOccurrenceIds is null)
             return (timed.Status, null, timed.Reason);
         var mode = NativeConditionEffects.RollModeWithVerifiedGrants(catalog, check.ConditionIds,
@@ -168,9 +167,8 @@ internal static class NativeCombatTimedContest
         {
             // Shared owner means one revision change, not two independent
             // candidates that could overwrite one another.
-            if (NativeActiveTraitRollReceiving.ObservedIds(r.InitiatorScope, aRoll.Effects)
-                .Intersect(NativeActiveTraitRollReceiving.ObservedIds(r.OpponentScope, bRoll.Effects),
-                    StringComparer.Ordinal).Any())
+            if (r.InitiatorScope.Effects.Select(x => x.Occurrence.Timing.Id)
+                .Intersect(r.OpponentScope.Effects.Select(x => x.Occurrence.Timing.Id), StringComparer.Ordinal).Any())
                 return Fail("invalid-input", "Distinct recipient occurrences required within the shared effect owner.");
             revisions.Add(new("timed-effects", r.InitiatorScope.EffectOwnerId, initiatorEffectRevision,
                 Changed(aRoll) || Changed(bRoll) ? initiatorEffectRevision + 1 : initiatorEffectRevision));

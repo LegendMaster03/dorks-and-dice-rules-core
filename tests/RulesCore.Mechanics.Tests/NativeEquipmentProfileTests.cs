@@ -1793,27 +1793,6 @@ public sealed class NativeEquipmentProfileTests
         Assert.Contains(committed.Envelope!.Revisions, x => x == new NativeCombatExecutionRevision("specialized-receiver", "object-owner", 7, 8));
         Assert.DoesNotContain(committed.Envelope.Revisions, x => x.Domain == "health");
         Assert.Equal("object", committed.Envelope.TargetId);
-        authority.ActiveEffects = scope =>
-        {
-            NativeActiveTraitRollObservation Entry(string traitId, string id, string? source = null) =>
-                new(traitId, new(id, "encounter", "feature.fixture", "source", "actor", "activation", 0,
-                    [new("deadline", NativeEffectCriterionKind.FixedTime, Duration: 12)]),
-                    new("encounter", scope.Roll.EventId, 6, []), RestrictedSourceOccurrenceId: source);
-            return new(scope, [Entry("trait.equipment.sap", "other-sap"),
-                Entry("trait.equipment.focused-strike", "other-focus", "sword")], "sword");
-        };
-        var sharedSunder = Execute(execution);
-        Assert.Equal("ready-for-owner-commit", sharedSunder.Status);
-        Assert.Equal(11, sharedSunder.Object!.Damage.FinalDamage);
-        Assert.Equal(new[] { "other-sap", "other-focus" }, sharedSunder.Effects!.ConsumedOccurrenceIds);
-        Assert.Contains(new NativeCombatExecutionRevision("timed-effects", "effects", 0, 1),
-            sharedSunder.Envelope!.Revisions);
-        authority.ReceiveSunder = false;
-        Assert.Null(Execute(execution).Envelope);
-        authority.ReceiveSunder = true;
-        authority.ActiveEffects = _ => null;
-        Assert.Equal("active-trait-roll-evidence-required", Execute(execution).Status);
-        authority.ActiveEffects = scope => new(scope, []);
         Assert.Equal("stale-revision", Execute(execution, 8).Status);
         Assert.Equal("invalid-input", Execute(execution with { Target = mapping with {
             Target = mapping.Target with { ReceiverKind = NativeCombatDamageReceiverKind.OrdinaryHealth } } }).Status);
@@ -2488,12 +2467,8 @@ public sealed class NativeEquipmentProfileTests
         INativeManeuverPrecisionAuthority, INativePhysicalManeuverExecutionAuthority, INativeCombatTimedContestAuthority,
         INativeEquipmentTechniquePrecisionRollAuthority, INativeEquipmentHandlingExecutionAuthority,
         INativeGroupedCombatDamageAuthority, INativeCriticalAuthority, INativeThrownFlurryAuthority, INativeDefensiveBypassAuthority,
-        INativeCombatBoundaryExecutionAuthority, INativeActiveTraitRollAuthority
+        INativeCombatBoundaryExecutionAuthority
     {
-        public Func<NativeActiveTraitRollScope, NativeActiveTraitRollEvidence?> ActiveEffects { get; set; } =
-            scope => new(scope, []);
-        public NativeActiveTraitRollEvidence? LoadActiveTraitRoll(NativeActiveTraitRollScope scope) => ActiveEffects(scope);
-
         public NativeDelayInitiativeMode? ExpectedInitiativeMode { get; set; }
         public bool Authorizes(NativeReadyState r, NativeCombatActivityState a, NativeReadyCommand c) => allow;
         public bool Authorizes(NativeDelayState d, NativeCombatActivityState a, NativeDelayCommand c) => allow;
@@ -5865,11 +5840,8 @@ public sealed class NativeEquipmentProfileTests
         Assert.Null(denied.Events);
     }
 
-    private sealed class DisarmingStrikeAuthority(bool allow = true) : INativeDisarmingStrikeExecutionAuthority, INativeActiveTraitRollAuthority
+    private sealed class DisarmingStrikeAuthority(bool allow = true) : INativeDisarmingStrikeExecutionAuthority
     {
-        public Func<NativeActiveTraitRollScope, NativeActiveTraitRollEvidence?> ActiveEffects { get; set; } =
-            scope => new(scope, []);
-        public NativeActiveTraitRollEvidence? LoadActiveTraitRoll(NativeActiveTraitRollScope scope) => ActiveEffects(scope);
         public bool Receive { get; set; } = true;
         public bool ReceiveCondition { get; set; } = true;
         public bool ReceiveDefense { get; set; } = true;
@@ -6028,21 +6000,6 @@ public sealed class NativeEquipmentProfileTests
         Assert.Contains("defense-sap", affected.Effects!.ConsumedOccurrenceIds!);
         Assert.Contains(new NativeCombatExecutionRevision("timed-effects", "defender-effects", 3, 4),
             affected.Envelope!.Revisions);
-        authority.ActiveEffects = scope => new(scope, [new("trait.equipment.vex",
-            new("other-vex", "encounter", "feature.fixture", "source", "target", "activation", 0,
-                [new("deadline", NativeEffectCriterionKind.FixedTime, Duration: 12)]),
-            new("encounter", scope.Roll.EventId, 6, []), RestrictedTargetId: "actor")]);
-        var sharedDefense = Roll(defenseRequest with
-            { DefenderScope = defenseRequest.DefenderScope with { Effects = [sap] } });
-        Assert.Equal("ready-for-owner-commit", sharedDefense.Status);
-        Assert.True(sharedDefense.Defense!.AdvantageGranted);
-        Assert.True(sharedDefense.Defense.DisadvantageGranted);
-        Assert.Equal(new[] { "defense-sap", "other-vex" }, sharedDefense.Effects!.ConsumedOccurrenceIds);
-        authority.ReceiveDefense = false;
-        Assert.Null(Roll(defenseRequest with
-            { DefenderScope = defenseRequest.DefenderScope with { Effects = [sap] } }).Envelope);
-        authority.ReceiveDefense = true;
-        authority.ActiveEffects = scope => new(scope, []);
         var history = Roll(defenseRequest);
         Assert.Equal("ready-for-owner-commit", history.Status);
         Assert.Equal(new[] { "defender-roll", "roll", "roll-checkpoint" }, history.Envelope!.NewReceiptIds);
@@ -8060,7 +8017,7 @@ public sealed class NativeEquipmentProfileTests
         VerifyCompletedTechnique(f.Catalog, engine, actor, paid, result.Events!, projectile: terminal, timed: result);
     }
 
-    private class TimedRollAuthority(bool receive = true, bool allowEvent = true,
+    private sealed class TimedRollAuthority(bool receive = true, bool allowEvent = true,
         bool allowEffects = true, bool allowRoll = true) : INativeCombatTimedRollAuthority
     {
         public bool Authorizes(NativeEquipmentTimedUseRequest r) => allowEffects;
@@ -8072,13 +8029,6 @@ public sealed class NativeEquipmentProfileTests
             NativeCombatEventState e, long revision, NativeCombatTimedRollRequest r) => true;
         public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeCombatActivityState a,
             NativeCombatEventState e, long revision, NativeCombatTimedRollRequest r, NativeCombatTimedRollPlan p) => receive;
-    }
-
-    private sealed class ActiveTraitRollOwner(
-        Func<NativeActiveTraitRollScope, NativeActiveTraitRollEvidence?> load,
-        bool receive = true) : TimedRollAuthority(receive), INativeActiveTraitRollAuthority
-    {
-        public NativeActiveTraitRollEvidence? LoadActiveTraitRoll(NativeActiveTraitRollScope scope) => load(scope);
     }
 
     [Theory]
@@ -8151,48 +8101,6 @@ public sealed class NativeEquipmentProfileTests
             Assert.Null(p.Attack);
             Assert.Null(p.Effects);
         }
-        // Actual non-equipment source, same existing effect owner, same
-        // atomic roll receipt. A different source is not a synthetic weapon.
-        var generic = new NativeActiveTraitRollObservation("trait.equipment.vex",
-            new("other-vex", "encounter", "feature.fixture-vex", "feature-occurrence",
-                "actor", "feature-activation", 0,
-                [new("deadline", NativeEffectCriterionKind.FixedTime, Duration: 12)]),
-            new("encounter", "roll", 6, []), RestrictedTargetId: "target");
-        var combined = r with { Attack = attack with { AdvantageGranted = false } };
-        ActiveTraitRollOwner Owner(params NativeActiveTraitRollObservation[] observations) =>
-            new(scope => new(scope, observations));
-        var shared = Plan(combined, Owner(generic));
-        Assert.Equal("ready-for-owner-commit", shared.Status);
-        Assert.Equal(NativeRollMode.Normal, shared.Attack!.Attack!.RollMode);
-        Assert.Equal(new[] { "sap", "suppression", "other-vex" }, shared.Effects!.ConsumedOccurrenceIds);
-        Assert.Equal(generic, Assert.Single(shared.Effects.ActiveTraitRollOccurrences!));
-        Assert.Equal(new NativeCombatExecutionRevision("timed-effects", "effect-owner", 4, 5),
-            shared.Envelope!.Revisions.Single(v => v.Domain == "timed-effects"));
-        var nonmatching = Plan(combined with { Attack = combined.Attack! with { SecondDie = 6 } },
-            Owner(generic with { RestrictedTargetId = "other-target" }));
-        Assert.Equal("ready-for-owner-commit", nonmatching.Status);
-        Assert.Equal(NativeRollMode.Disadvantage, nonmatching.Attack!.Attack!.RollMode);
-        Assert.DoesNotContain("other-vex", nonmatching.Effects!.ConsumedOccurrenceIds!);
-        var ended = Plan(combined with { Attack = combined.Attack! with { SecondDie = 6 } },
-            Owner(generic with { Timing = generic.Timing with { ElapsedWorldSeconds = 12 } }));
-        Assert.Equal("ready-for-owner-commit", ended.Status);
-        Assert.Equal("other-vex", Assert.Single(ended.Effects!.ExpiredOccurrenceIds!));
-        Rejected("active-trait-roll-evidence-required", Plan(combined, new ActiveTraitRollOwner(_ => null)));
-        Rejected("active-trait-roll-evidence-required", Plan(combined, Owner(generic, generic)));
-        Rejected("active-trait-roll-evidence-required", Plan(combined,
-            Owner(generic with { Occurrence = generic.Occurrence with { Id = "sap" } })));
-        Rejected("active-trait-roll-evidence-required", Plan(combined,
-            Owner(generic with { Occurrence = generic.Occurrence with { TargetId = "wrong" } })));
-        Rejected("active-trait-roll-evidence-required", Plan(combined,
-            new ActiveTraitRollOwner(scope => new(scope with { EffectRevision = 3 }, [generic]))));
-        Rejected("owner-transaction-unavailable", Plan(combined,
-            new ActiveTraitRollOwner(scope => new(scope, [generic]), receive: false)));
-        var focused = generic with { TraitId = "trait.equipment.focused-strike",
-            RestrictedTargetId = null, RestrictedSourceOccurrenceId = "actual-spell-source" };
-        Rejected("active-trait-roll-evidence-required", Plan(combined, Owner(focused)));
-        Assert.Equal(NativeRollMode.Normal, Plan(combined, new ActiveTraitRollOwner(scope =>
-            new(scope, [focused], "actual-spell-source"))).Attack!.Attack!.RollMode);
-
         Rejected("stale-revision", Plan(r, revision: 5));
         Rejected("invalid-input", Plan(r with { Effects = effects with { AttackTargetId = "wrong" } }));
         Rejected("invalid-input", Plan(r with { Checkpoint = r.Checkpoint with { CommandId = "roll" } }));
@@ -8609,7 +8517,7 @@ public sealed class NativeEquipmentProfileTests
         Assert.Equal(0m, mover.MovementSpent);
     }
 
-    private class TimedContestAuthority(bool receive = true, bool allowEvent = true,
+    private sealed class TimedContestAuthority(bool receive = true, bool allowEvent = true,
         bool allowContest = true) : INativeCombatTimedContestAuthority
     {
         public bool Authorizes(NativeEquipmentTimedUseRequest r) => true;
@@ -8621,13 +8529,6 @@ public sealed class NativeEquipmentProfileTests
         public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeCombatActivityState a, NativeCombatActivityState b,
             NativeCombatEventState e, long ar, long br, NativeCombatTimedContestRequest r,
             NativeCombatTimedContestPlan p) => receive;
-    }
-
-    private sealed class ActiveTraitContestOwner(
-        Func<NativeActiveTraitRollScope, NativeActiveTraitRollEvidence?> load,
-        bool receive = true) : TimedContestAuthority(receive), INativeActiveTraitRollAuthority
-    {
-        public NativeActiveTraitRollEvidence? LoadActiveTraitRoll(NativeActiveTraitRollScope scope) => load(scope);
     }
 
     [Theory]
@@ -8699,24 +8600,6 @@ public sealed class NativeEquipmentProfileTests
         var emphasis = Plan(r with { InitiatorCheck = ac with { Emphasis = true } });
         Assert.Equal("ready-for-owner-commit", emphasis.Status);
         Assert.Equal(NativeRollMode.Disadvantage, emphasis.Initiator!.Mode);
-        NativeActiveTraitRollEvidence Active(NativeActiveTraitRollScope scope, bool alias = false) =>
-            new(scope, [new("trait.equipment.concussive-blow",
-                new(alias ? "same-occurrence" : "other-" + scope.Roll.ActorId, "encounter",
-                    "feature.fixture-concussion", "feature-occurrence", scope.Roll.ActorId,
-                    "feature-activation", 0, [new("deadline", NativeEffectCriterionKind.FixedTime, Duration: 12)]),
-                new("encounter", "roll", 6, []))]);
-        var cross = Plan(r, new ActiveTraitContestOwner(scope => Active(scope)));
-        Assert.Equal("ready-for-owner-commit", cross.Status);
-        Assert.Equal(NativeRollMode.Disadvantage, cross.Initiator!.Mode);
-        Assert.Equal(NativeRollMode.Normal, cross.Opponent!.Mode);
-        Assert.Equal(new[] { "concussion-a", "other-a" }, cross.Initiator.Effects.ConsumedOccurrenceIds);
-        Assert.Equal(new[] { "concussion-b", "other-b" }, cross.Opponent.Effects.ConsumedOccurrenceIds);
-        Assert.Equal(shared ? 1 : 2, cross.Envelope!.Revisions.Count(v => v.Domain == "timed-effects"));
-        if (shared)
-            Rejected("invalid-input", Plan(r, new ActiveTraitContestOwner(scope => Active(scope, true))));
-        Rejected("owner-transaction-unavailable", Plan(r,
-            new ActiveTraitContestOwner(scope => Active(scope), receive: false)));
-
         Rejected("stale-revision", Plan(r, ar: 4));
         Rejected("unauthorized", Plan(r, new TimedContestAuthority(allowContest: false)));
         Rejected("unauthorized", Plan(r, new TimedContestAuthority(allowEvent: false)));
