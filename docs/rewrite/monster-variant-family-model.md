@@ -6,7 +6,7 @@
 
 ## Design distinctions
 
-- **Creature family:** An optional reusable partial mechanical definition. Families may form disconnected hierarchies or have multiple parents; membership is derived from parent references. Classification is separate.
+- **Creature family:** A semantic grouping for browsing and encounter construction, such as Goblin, Hobgoblin and Bugbear.
 - **Creature identity:** One coherent native monster stat block with all approved traits, actions, and constraints. A renamed older monster can be an alias of the current identity.
 - **DM tactics:** Decisions about targets, positioning, attack selection, teamwork, retreat, surprise, timing, and other actions already available in that creature's stat block. These are not fixed in the creature identity and do not require separate records, switches or profiles.
 - **Meaningful creature variant:** A mechanically distinct role, such as Goblin Minion (CR 1/8), Goblin Warrior (CR 1/4), or Goblin Boss (CR 1), with different statistics or actual capabilities. Such entries can be separate creatures.
@@ -30,7 +30,7 @@
 - **285** same-name 5.1/5.2.1 creature pairs use one selected 5.5e-style native stat-block default.
 - **23** older monster names map to the corresponding new creature identity, including Goblin, Hobgoblin and Bugbear to their Warrior records.
 - **84** independent older traits were previously carried into the newer definitions.
-- **3** monster families are represented in `data/rulesets/first-party-001/native/monster-families.json`; different roles remain separate members.
+- **3** monster families are represented in `data/native/monster-families.json`; different roles remain separate members.
 - **63** single-source monster records remain retained. The old Hobgoblin and Bugbear are *not* among them; they are aliases, so neither creates a duplicate combat stat block.
 - **249** entries in `data/reference/srd/monster-legacy-variant-review.json` preserve older mechanical questions, including old Hobgoblin and Bugbear features. These entries are **not** additional operative monsters. The original pinned SRDs remain intact.
 
@@ -55,7 +55,3 @@ Remaining engineering and acceptance work is **native markup/schema conversion, 
 Detailed per-feature dispositions: `data/reference/srd/monster-legacy-variant-review.json`. Cumulative statistics: `docs/rewrite/native-reconciliation-statistics.json`.
 
 **Official source correction during branch integration:** Avatar of Death now uses the corrected 5.5e default plus unique legacy Turning Immunity. Plate Armor of Etherealness has a substantive older/newer duration and eligible-armor difference and is pending an item-specific decision; it does not represent an additional monster decision.
-
-## Native Family composition (2026-12-12)
-
-The three existing Families are independent roots. Their seven variants retain their identities and roles and reference `parentFamilyIds`. The Family definitions own common size, movement and senses, removed from the individual source-shaped bodies. Working copies remain historical evidence, never runtime fallback. The ordinary statblock reader composes these initial fields with the shared resolver. Conflicts fail closed; `removeCharacteristics` and `clearSections` operate locally. This increment is bounded to size, movement and senses; the remaining fields, Type redesign, and complete native coverage remain in development. No balancing has been changed.

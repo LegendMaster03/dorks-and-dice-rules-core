@@ -37,11 +37,6 @@ def assert_native_profile_preserved(test, selected, historical):
         test.assertIn(f"Darkvision {darkvision} ft.", definition["senses"])
         test.assertEqual({"size.tiny": ["T"], "size.medium": ["M"]}[size], definition["size"])
         test.assertEqual(expected, selected["definition"].pop("nativeEffectiveProfile"))
-    if "familyId" in historical:
-        test.assertEqual([historical.pop("familyId")], selected.pop("parentFamilyIds"))
-        for key in ("size", "speed", "senses"):
-            test.assertNotIn(key, selected["definition"])
-            historical["definition"].pop(key)
     test.assertEqual(historical, selected)
 
 class NativeBestiaryMirrorTests(unittest.TestCase):

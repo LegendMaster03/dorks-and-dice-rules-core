@@ -351,7 +351,7 @@ internal static class NativeCreatureStatblockReader
             (p.Name != "senses" || p.Value.ValueKind is JsonValueKind.Object or JsonValueKind.Null))
             .ToDictionary(p => p.Name,p => p.Value,StringComparer.Ordinal);
         bool hasProfile = Field(body,"nativeEffectiveProfile",out var profile);
-        if (!sourceFoundation && direct.Count == 0 && !hasProfile && !Field(record,"parentFamilyIds",out _)) return null;
+        if (!sourceFoundation && direct.Count == 0 && !hasProfile) return null;
         var basis = sourceFoundation ? FromSource(catalog,id,body) : new NativeCreatureInnateProfile();
         var directJson = JsonSerializer.SerializeToElement(direct);
         var typeId = basis.CreatureTypeId;
@@ -363,7 +363,7 @@ internal static class NativeCreatureStatblockReader
         // Preserve previously reconciled source senses and explicit empty
         // or unknown overrides. For a newly authored ordinary typed block,
         // inherit only numeric sensory defaults when no field is authored.
-        if (!sourceFoundation && !Field(record,"parentFamilyIds",out _) && !Field(body,"senses",out _) &&
+        if (!sourceFoundation && !Field(body,"senses",out _) &&
             !(hasProfile && Field(profile,"senses",out _)) && defaults is not null)
             basis = basis with { Senses = defaults.Senses.Where(s=>s.RangeFeet is not null)
                 .ToDictionary(s=>"sense."+s.Kind,s=>s.RangeFeet!.Value,StringComparer.Ordinal) };
@@ -381,6 +381,6 @@ internal static class NativeCreatureStatblockReader
                 ? 2 + (int)Math.Floor(Math.Max(0m,rating-1m)/4m) : null;
             basis = basis with { ProficiencyBonus = pm };
         }
-        return NativeCreatureFamilyCatalog.Compose(catalog,id,record,body,basis);
+        return basis;
     }
 }
