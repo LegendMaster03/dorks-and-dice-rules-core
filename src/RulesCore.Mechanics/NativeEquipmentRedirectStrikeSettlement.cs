@@ -78,9 +78,9 @@ public sealed partial class NativeEquipmentQualifications
             response.EquipmentOccurrenceId != grant.EquipmentOccurrenceId ||
             block.TargetId != actor.ActorId || block.AttackEventId != grant.AttackEventId ||
             block.HoldingId != item.HoldingId || block.HoldingRevision != item.Revision ||
-            ac is < 0 or > 1_000_000 || sides is not (6 or 10) ||
-            evidence.DieFace < 1 || evidence.DieFace > sides || (long)ac + evidence.DieFace != grant.Amount ||
-            (sides == 10 ? block.Use is not { TraitId: "trait.equipment.bulwark" } : block.Use is not null) ||
+            block.Use is { TraitId: not "trait.equipment.bulwark" } ||
+            sides != NativeTraitActivityDefenseEffects.BlockDieSides(catalog, block.Use is not null) ||
+            NativeTraitActivityDefenseEffects.BlockReduction(ac, sides, evidence.DieFace) != grant.Amount ||
             block.Use is { } improvement && (improvement.ActorId != actor.ActorId ||
                 improvement.EventId != grant.ResponseEventId || improvement.OriginatingAttackId != grant.AttackEventId ||
                 improvement.HoldingId != item.HoldingId || improvement.HoldingRevision != item.Revision) ||

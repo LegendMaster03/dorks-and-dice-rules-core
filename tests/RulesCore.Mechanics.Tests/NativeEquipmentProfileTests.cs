@@ -4287,6 +4287,14 @@ public sealed class NativeEquipmentProfileTests
         Assert.Equal("mastery-defense-trigger-inapplicable", Settle(request with {
             OriginatingDamage = alreadyZero, SettledDamage = Damage(alreadyZero) }).Status);
         Assert.Equal("invalid-input", Settle(request with { Block = evidence with { DieFace = 4 } }).Status);
+        // A face that fits both dice does not authorize substituting the
+        // ordinary die for Bulwark, or removing the actual improvement use.
+        Assert.Equal("invalid-input", Settle(request with { Block = evidence with
+            { Block = block with { DieSides = 6 } } }).Status);
+        Assert.Equal("invalid-input", Settle(request with { Block = evidence with
+            { Block = block with { Use = null } } }).Status);
+        Assert.Equal("invalid-input", Settle(request with { Block = evidence with
+            { Block = block with { Use = block.Use! with { TraitId = "trait.equipment.interception" } } } }).Status);
         Assert.Equal("invalid-input", Settle(request with { OriginatingDamage = damage with {
             DefensiveDamageGrant = null } }).Status);
         Assert.Equal("invalid-input", Settle(request with { Displacement = request.Displacement! with {
