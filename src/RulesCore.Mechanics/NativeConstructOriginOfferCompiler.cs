@@ -306,11 +306,7 @@ internal static class NativeConstructOriginOfferCompiler
                     if (!canonical.EnumerateObject().Any(property =>
                         property.Name is not ("id" or "name" or "description" or "reviewNotes")))
                         unresolved.Add("Source trait has no normalized mechanical properties.");
-                    if (canonical.GetRawText().Contains("selected-dragonborn-",
-                            StringComparison.Ordinal) &&
-                        (!canonical.TryGetProperty("originBindings", out var sourceBindings) ||
-                         sourceBindings.ValueKind != JsonValueKind.Object ||
-                         parameters.Count != sourceBindings.EnumerateObject().Count()))
+                    if (NativeOriginDependentBinder.HasUnboundDirectParameters(canonical, parameters))
                         unresolved.Add("Source-dependent trait parameters remain unbound.");
 
                     offers.Add(new(candidateId,

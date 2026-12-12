@@ -477,9 +477,7 @@ public sealed class NativeOriginSourceDeconstructor(NativeCatalogSnapshot catalo
                     // Symbolic fields are not executable without a complete authored
                     // parameter mapping. The bound values remain separate from the
                     // immutable source trait definition.
-                    if (trait.GetRawText().Contains("selected-dragonborn-", StringComparison.Ordinal) &&
-                        (bindingDefinitions.ValueKind != JsonValueKind.Object ||
-                         parameters.Count != bindingDefinitions.EnumerateObject().Count()))
+                    if (NativeOriginDependentBinder.HasUnboundDirectParameters(trait, parameters))
                         unresolved.Add("Source-dependent trait parameters remain unbound.");
                     // Canonical mechanics are reusable; every offer still
                     // belongs to its distinct source and /traits/N path.
