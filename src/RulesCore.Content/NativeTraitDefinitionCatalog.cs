@@ -73,4 +73,165 @@ public static class NativeTraitDefinitionCatalog
                     entity.Id + ": Origin family requires an applicable canonical trait payload.");
         }
     }
+
+    // A usage entry describes the Origin owner's local characteristic, not a
+    // separate definition or evidence that an individual acquired the trait.
+    public static bool TryReadBiologicalUsage(NativeRuleEntity? rule, string traitId,
+        out JsonElement usage)
+    {
+        usage = default;
+        return IsOriginRule(rule) &&
+            rule.Definition.TryGetProperty("biologicalTransmission", out var policy) &&
+            policy.ValueKind == JsonValueKind.Object &&
+            policy.TryGetProperty("genes", out var genes) &&
+            TryReadUsage(genes, traitId, out usage);
+    }
+
+    public static bool TryReadBiologicalUsage(NativeCatalogSnapshot catalog, string traitId,
+        out JsonElement usage)
+    {
+        catalog.TryGetById("rule.creature-origination", out var rule);
+        return TryReadBiologicalUsage(rule, traitId, out usage);
+    }
+
+    public static bool TryReadConstructUsage(NativeRuleEntity? rule, string traitId,
+        out JsonElement usage)
+    {
+        usage = default;
+        if (!IsOriginRule(rule) ||
+            !rule.Definition.TryGetProperty("methodDefinitions", out var methods) ||
+            methods.ValueKind != JsonValueKind.Array)
+            return false;
+        var matches = methods.EnumerateArray().Where(method =>
+            method.ValueKind == JsonValueKind.Object &&
+            method.TryGetProperty("id", out var id) &&
+            id.ValueKind == JsonValueKind.String && id.GetString() == "construct-assembly")
+            .ToArray();
+        return matches.Length == 1 &&
+            matches[0].TryGetProperty("traitUsages", out var usages) &&
+            TryReadUsage(usages, traitId, out usage);
+    }
+
+    public static bool TryReadConstructUsage(NativeCatalogSnapshot catalog, string traitId,
+        out JsonElement usage)
+    {
+        catalog.TryGetById("rule.creature-origination", out var rule);
+        return TryReadConstructUsage(rule, traitId, out usage);
+    }
+
+    public static bool TryReadBiologicalPayload(NativeRuleEntity? rule,
+        [NotNullWhen(true)] NativeRuleEntity? trait, out JsonElement payload)
+    {
+        payload = default;
+        return IsTrait(trait) && TryReadBiologicalUsage(rule, trait.Id, out var usage) &&
+            TryReadContextualPayload(trait, usage, false, out payload);
+    }
+
+    public static bool TryReadBiologicalPayload(NativeCatalogSnapshot catalog,
+        [NotNullWhen(true)] NativeRuleEntity? trait, out JsonElement payload)
+    {
+        catalog.TryGetById("rule.creature-origination", out var rule);
+        return TryReadBiologicalPayload(rule, trait, out payload);
+    }
+
+    // Operational is derived by the Construct owner from the actual authored
+    // source occurrence. This read does not verify an installation, authorize
+    // a component, or establish that it is currently operating.
+    public static bool TryReadConstructPayload(NativeRuleEntity? rule,
+        [NotNullWhen(true)] NativeRuleEntity? trait, bool operational, out JsonElement payload)
+    {
+        payload = default;
+        return IsTrait(trait) && TryReadConstructUsage(rule, trait.Id, out var usage) &&
+            TryReadContextualPayload(trait, usage, operational, out payload);
+    }
+
+    public static bool TryReadConstructPayload(NativeCatalogSnapshot catalog,
+        [NotNullWhen(true)] NativeRuleEntity? trait, bool operational, out JsonElement payload)
+    {
+        catalog.TryGetById("rule.creature-origination", out var rule);
+        return TryReadConstructPayload(rule, trait, operational, out payload);
+    }
+
+    private static bool IsOriginRule([NotNullWhen(true)] NativeRuleEntity? entity) =>
+        entity is { Id: "rule.creature-origination", Category: "rule" } &&
+        entity.Definition.ValueKind == JsonValueKind.Object;
+
+    private static bool TryReadUsage(JsonElement usages, string traitId, out JsonElement usage)
+    {
+        usage = default;
+        if (usages.ValueKind != JsonValueKind.Object ||
+            !usages.TryGetProperty(traitId, out var entry) ||
+            entry.ValueKind != JsonValueKind.Object ||
+            !entry.TryGetProperty("id", out var id) ||
+            id.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(id.GetString()) ||
+            entry.EnumerateObject().Select(p => p.Name).Distinct(StringComparer.Ordinal).Count() !=
+                entry.EnumerateObject().Count())
+            return false;
+        foreach (var field in entry.EnumerateObject())
+        {
+            var valid = field.Name switch
+            {
+                "id" or "name" or "description" or "abilityChoiceWhen" =>
+                    field.Value.ValueKind == JsonValueKind.String,
+                "originBindings" or "originComposition" =>
+                    field.Value.ValueKind == JsonValueKind.Object,
+                _ => false
+            };
+            if (!valid) return false;
+        }
+        usage = entry;
+        return true;
+    }
+
+    // Project the existing owner-facing characteristic shape from one flat
+    // definition and explicit usage metadata. Never write it back into the
+    // generic definition; all numerical and mechanical fields remain canonical.
+    private static bool TryReadContextualPayload(NativeRuleEntity trait, JsonElement usage,
+        bool operational, out JsonElement payload)
+    {
+        payload = default;
+        var definition = trait.Definition;
+        if (definition.ValueKind != JsonValueKind.Object ||
+            !definition.TryGetProperty("name", out var name) || name.ValueKind != JsonValueKind.String ||
+            definition.EnumerateObject().Any(p => p.Name is "trait" or "originFamily" or
+                "originBindings" or "originComposition" or "requiresOperationalComponent"))
+            return false;
+
+        var fields = new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+        {
+            ["id"] = usage.GetProperty("id"),
+            ["name"] = usage.TryGetProperty("name", out var localName) ? localName : name
+        };
+        if (usage.TryGetProperty("description", out var localDescription))
+            fields.Add("description", localDescription);
+        else if (definition.TryGetProperty("description", out var description))
+        {
+            if (description.ValueKind != JsonValueKind.String) return false;
+            fields.Add("description", description);
+        }
+        foreach (var field in definition.EnumerateObject())
+        {
+            if (field.Name is "id" or "name" or "kind" or "description" or "rulesStatus")
+                continue;
+            if (!fields.TryAdd(field.Name, field.Value)) return false;
+        }
+        if (usage.TryGetProperty("abilityChoiceWhen", out var when))
+        {
+            if (!fields.TryGetValue("abilityChoice", out var choice) ||
+                choice.ValueKind != JsonValueKind.Object || choice.TryGetProperty("when", out _))
+                return false;
+            var choiceFields = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+            foreach (var field in choice.EnumerateObject())
+                if (!choiceFields.TryAdd(field.Name, field.Value)) return false;
+            choiceFields.Add("when", when);
+            fields["abilityChoice"] = JsonSerializer.SerializeToElement(choiceFields);
+        }
+        if (usage.TryGetProperty("originBindings", out var bindings))
+            fields.Add("originBindings", bindings);
+        if (operational)
+            fields.Add("requiresOperationalComponent", JsonSerializer.SerializeToElement(true));
+
+        payload = JsonSerializer.SerializeToElement(fields);
+        return true;
+    }
 }

@@ -52,7 +52,7 @@
         "construct-material.wicker": 2
       },
       "initialConstructionAllowance": 200,
-      "traits": {
+      "traitUsages": {
         "trait.construct.ordinary-optical-sight": {
           "id": "ordinary-optical-sight",
           "name": "Ordinary Optical Sight",
