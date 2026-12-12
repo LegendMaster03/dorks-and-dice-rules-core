@@ -54,7 +54,10 @@ class ApprovedVisionReviewTests(unittest.TestCase):
         stone = ancestry("goliath/stone")
         cavern = next(t for t in stone["traits"] if t["id"] == "cavernous-sight")
         self.assertIn("Darkvision", cavern["description"])
-        self.assertIn("60 feet", cavern["description"])
+        self.assertIn("{rangeFeet} feet", cavern["description"])
+        self.assertIn("{addToExistingDarkvisionFeet} feet", cavern["description"])
+        self.assertEqual(60, cavern["rangeFeet"])
+        self.assertEqual(60, cavern["addToExistingDarkvisionFeet"])
 
     def test_unmodified_species_do_not_gain_vision(self):
         for slug in ("human", "halfling", "goliath"):

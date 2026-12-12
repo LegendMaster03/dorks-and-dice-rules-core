@@ -32,7 +32,7 @@ public sealed class NativeOriginChthonicLifeSiphonPricingTests
         var catalog = Catalog();
         Assert.True(catalog.TryGetById("trait.chthonic-life-siphon",
             out var entity));
-        var trait = entity!.Definition.GetProperty("trait");
+        var trait = entity!.Definition;
         Assert.True(trait.GetProperty("oncePerTurn").GetBoolean());
         Assert.False(trait.TryGetProperty("abilityScoreIncrease", out _));
         Assert.False(trait.TryGetProperty("requiredCharacterLevel", out _));

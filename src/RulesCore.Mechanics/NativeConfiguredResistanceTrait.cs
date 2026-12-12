@@ -48,8 +48,7 @@ internal static class NativeConfiguredResistanceTrait
                 (sources.Count != 1 || !sources.TryGetValue("damageType", out var sourceId) ||
                  sourceId != grant.SourceCandidateIds[0]) ||
             !catalog.TryGetById(TraitId, out var definition) ||
-            !NativeTraitDefinitionCatalog.IsOriginTrait(definition) ||
-            !definition.Definition.TryGetProperty("trait", out var canonical) ||
+            !NativeTraitDefinitionCatalog.TryReadBiologicalPayload(catalog, definition, out var canonical) ||
             grant.EffectiveValue is not { ValueKind: JsonValueKind.Object } effect ||
             !JsonElement.DeepEquals(canonical, effect) ||
             !TryReadComponent(effect, bound.GetString()!, out var resistance))
@@ -125,7 +124,7 @@ internal static class NativeConfiguredResistanceTrait
             !effect.TryGetProperty("damageResistance", out var damage) ||
             damage.ValueKind != JsonValueKind.Object || damage.EnumerateObject().Count() != 2 ||
             !damage.TryGetProperty("damageTypeFrom", out var from) ||
-            from.ValueKind != JsonValueKind.String || from.GetString() != "selected-dragonborn-leaf" ||
+            from.ValueKind != JsonValueKind.String || from.GetString() != "damageType" ||
             !effect.TryGetProperty("originBindings", out var bindings) ||
             bindings.ValueKind != JsonValueKind.Object || bindings.EnumerateObject().Count() != 1 ||
             !bindings.TryGetProperty("damageType", out var binding) ||

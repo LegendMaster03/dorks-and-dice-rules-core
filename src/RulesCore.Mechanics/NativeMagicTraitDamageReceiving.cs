@@ -88,7 +88,7 @@ internal static class NativeMagicTraitDamageReceiving
             !grants.Any(g => g.TraitId == traitId && g.RequiredTrainingLevel == 0 &&
                 g.RequiredFactIds is not { Count: > 0 }) ||
             !catalog.TryGetById(traitId, out var trait) ||
-            !NativeTraitDefinitionCatalog.SupportsDirectGrantTarget(trait) ||
+            !NativeTraitDefinitionCatalog.SupportsDirectGrantTarget(catalog, trait) ||
             !NativeAcquiredPassiveTraits.TryDecode(catalog, traitId, out _, out _, out _,
                 out _, out _, out var defense) ||
             defense is not { RequiredCharacterLevel: null, Defense: { Kind: "resistance" or "immunity" or "vulnerability" } term })

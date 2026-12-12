@@ -57,20 +57,15 @@ public static class NativeOriginSkillProficiencyProjector
                 offeredType.ValueKind == JsonValueKind.String &&
                 offeredType.GetString() == "skill-proficiency";
             var definitionId = grant.Identity.MechanicalDefinitionId;
-            var found = definitionId is not null &&
-                catalog.TryGetById(definitionId, out var definition) &&
-                definition is not null && NativeTraitDefinitionCatalog.IsOriginTrait(definition) &&
-                definition.Definition.TryGetProperty("trait", out var trait) &&
-                trait.ValueKind == JsonValueKind.Object;
-            if (!found)
+            if (definitionId is null ||
+                !catalog.TryGetById(definitionId, out var definition) ||
+                !NativeTraitDefinitionCatalog.TryReadBiologicalPayload(catalog, definition, out var canonical))
             {
                 if (looksLikeSkill)
                     return Unresolved("skill-proficiency-definition-unverified");
                 continue;
             }
 
-            catalog.TryGetById(definitionId!, out var entity);
-            var canonical = entity!.Definition.GetProperty("trait");
             var authoredSkill = String(canonical, "grantType") == "skill-proficiency";
             if (!authoredSkill && !looksLikeSkill)
                 continue;

@@ -196,9 +196,8 @@ internal static class NativeOriginAllocationPriceResolver
     {
         if (grant.Identity.Kind != NativeOriginCharacteristicKind.Trait ||
             grant.Identity.MechanicalDefinitionId is not { } id ||
-            !catalog.TryGetById(id, out var entity) || entity is null ||
-            !NativeTraitDefinitionCatalog.IsOriginTrait(entity) ||
-            !entity.Definition.TryGetProperty("trait", out var definition))
+            !catalog.TryGetById(id, out var entity) ||
+            !NativeTraitDefinitionCatalog.TryReadBiologicalPayload(catalog, entity, out var definition))
             return null;
         return definition;
     }

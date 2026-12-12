@@ -69,9 +69,7 @@ public static class NativeOriginPhysiologyProjector
             if (!VerifyNativeGrant(grant))
                 return Unresolved("physiological-adaptation-not-verified:" + id);
             if (!catalog.TryGetById(id, out var native) ||
-                native is null || !NativeTraitDefinitionCatalog.IsOriginTrait(native) ||
-                !native.Definition.TryGetProperty("trait", out var canonical) ||
-                canonical.ValueKind != JsonValueKind.Object ||
+                !NativeTraitDefinitionCatalog.TryReadBiologicalPayload(catalog, native, out var canonical) ||
                 grant.EffectiveValue is not { ValueKind: JsonValueKind.Object } actual ||
                 !JsonElement.DeepEquals(canonical, actual))
                 return Unresolved("physiological-adaptation-payload-invalid:" + id);

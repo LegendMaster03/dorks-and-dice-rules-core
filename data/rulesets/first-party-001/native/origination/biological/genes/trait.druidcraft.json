@@ -2,19 +2,8 @@
   "id": "trait.druidcraft",
   "name": "Druidcraft",
   "kind": "trait",
-  "originFamily": "biological",
-  "trait": {
-    "id": "druidcraft",
-    "originBindings": {
-      "spellcastingAbility": {
-        "lookup": "manifested-intrinsic",
-        "intrinsicSlot": "spellcastingAbility",
-        "scope": "source"
-      }
-    },
-    "description": "Gain Druidcraft at level 1.",
-    "spell": "druidcraft",
-    "level": 1,
-    "atWill": true
-  }
+  "description": "Gain Druidcraft at level {level}.",
+  "spell": "druidcraft",
+  "level": 1,
+  "atWill": true
 }

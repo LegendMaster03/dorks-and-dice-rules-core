@@ -74,7 +74,7 @@ public static class NativeTemporaryDamageImmunity
     private const string Mechanics = """
         {"requiredCharacterLevel":5,"activation":{"action":"action"},"duration":{"minutes":1},
          "uses":{"value":1,"recharge":"long-rest"},
-         "damageResistanceOverride":{"percent":100,"damageTypeFrom":"selected-dragonborn-leaf",
+         "damageResistanceOverride":{"percent":100,"damageTypeFrom":"damageType",
            "stacking":"replace-lower-same-type"},"doesNotGrantConditionImmunity":true,
          "originBindings":{"damageType":{"lookup":"leaf","sourceField":"damageType"}}}
         """;

@@ -143,8 +143,7 @@ public sealed class NativeLocalMagicCastingCompositionTests
                    "duration":[{"type":"timed","duration":{"type":"minute","amount":1},"concentration":true}],
                    "nativeTraitDelivery":{"definitionId":"effect.fixture-ward.native.v1"},
                    "traitGrants":[{"traitId":"trait.fixture-ward"}]},
-                  {"id":"trait.fixture-ward","name":"Fixture Ward Defense","kind":"trait",
-                   "trait":{"id":"fixture-ward","damageDefense":{"damageTypeId":"acid","kind":"resistance","amount":50}}}
+                  {"id":"trait.fixture-ward","name":"Fixture Ward Defense","kind":"trait","damageDefense":{"damageTypeId":"acid","kind":"resistance","amount":50}}
                 ]
                 """);
             var catalog = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(root, "first-party-001"));

@@ -76,9 +76,7 @@ public static class NativeOriginRestSurvivalProjector
                 !catalog.TryGetById(grant.Identity.Occurrence.Source.Id, out var source) ||
                 source is null || source.Category is not ("species" or "ancestry") ||
                 !catalog.TryGetById(id, out var definition) ||
-                definition is null || !NativeTraitDefinitionCatalog.IsOriginTrait(definition) ||
-                !definition.Definition.TryGetProperty("trait", out var canonical) ||
-                canonical.ValueKind != JsonValueKind.Object ||
+                !NativeTraitDefinitionCatalog.TryReadBiologicalPayload(catalog, definition, out var canonical) ||
                 grant.EffectiveValue is not { ValueKind: JsonValueKind.Object } value ||
                 !JsonElement.DeepEquals(canonical, value) ||
                 !VerifiedSelectedGrant(grant))

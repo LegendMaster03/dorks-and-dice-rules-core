@@ -2,16 +2,11 @@
   "id": "trait.savage-attacks",
   "name": "Savage Attacks",
   "kind": "trait",
-  "originFamily": "biological",
-  "trait": {
-    "id": "savage-attacks",
-    "name": "Savage Attacks",
-    "description": "When you score a critical hit with a melee weapon attack, roll one additional die of the weapon's damage and add it to the critical hit's damage. Roll this supplemental die once; it is not maximized or repeated by critical escalation. Triple-critical direct-zero resolution does not infer an ordinary damage roll.",
-    "trigger": "critical-hit-with-melee-weapon-attack",
-    "bonusDamageDice": {
-      "count": 1,
-      "dieFrom": "weapon-damage-die"
-    },
-    "requiresCriticalHit": true
-  }
+  "description": "When you score a critical hit with a melee weapon attack, roll {bonusDamageDice.count} additional dice of the weapon's damage and add it to the critical hit's damage. Roll these supplemental dice once; it is not maximized or repeated by critical escalation. Triple-critical direct-zero resolution does not infer an ordinary damage roll.",
+  "trigger": "critical-hit-with-melee-weapon-attack",
+  "bonusDamageDice": {
+    "count": 1,
+    "dieFrom": "weapon-damage-die"
+  },
+  "requiresCriticalHit": true
 }

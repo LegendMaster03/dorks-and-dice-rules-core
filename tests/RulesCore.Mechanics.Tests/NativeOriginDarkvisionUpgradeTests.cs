@@ -74,36 +74,42 @@ public sealed class NativeOriginDarkvisionUpgradeTests
                 JsonNode.Parse(
                     """{"id":"ancestry.goliath.stone","kind":"ancestry","name":"Stone Goliath"}""")
             };
+            var genes = new JsonObject();
+            var rule = new JsonObject
+            {
+                ["id"] = "rule.creature-origination",
+                ["kind"] = "rule",
+                ["name"] = "Creature Type Origination Methods and Compatibility",
+                ["biologicalTransmission"] = new JsonObject { ["genes"] = genes }
+            };
             if (trait is not null)
-                definitions.Add(new JsonObject
+            {
+                var definition = trait.DeepClone().AsObject();
+                genes["trait.cavernous-sight"] = new JsonObject
                 {
-                    ["id"] = "trait.cavernous-sight",
-                    ["kind"] = "trait",
-                    ["originFamily"] = "biological",
-                    ["name"] = "Cavernous Sight",
-                    ["trait"] = trait.DeepClone()
-                });
+                    ["id"] = definition["id"]!.DeepClone()
+                };
+                definition["id"] = "trait.cavernous-sight";
+                definition["kind"] = "trait";
+                definitions.Add(definition);
+            }
             if (innateThresholdFeet is { } threshold)
             {
-                // The native threshold is a ruleset setting, not a property
-                // written into any Darkvision-bearing Species definition.
-                definitions.Add(new JsonObject
+                // The native threshold belongs to the ruleset, not to a species.
+                rule["darkvisionSensitivity"] = new JsonObject
                 {
-                    ["id"] = "rule.creature-origination",
-                    ["kind"] = "rule",
-                    ["name"] = "Creature Type Origination Methods and Compatibility",
-                    ["darkvisionSensitivity"] = new JsonObject
-                    {
-                        ["innateRangeThresholdFeet"] = threshold,
-                        ["drawbackTraitId"] = "trait.sunlight-sensitivity",
-                        ["appliesTo"] = "total-innate-darkvision",
-                        ["temporaryMagicalVision"] = "excluded"
-                    }
-                });
-                Assert.True(Catalog().TryGetById(
-                    "trait.sunlight-sensitivity", out var sunlight));
-                definitions.Add(JsonNode.Parse(sunlight!.Definition.GetRawText()));
+                    ["innateRangeThresholdFeet"] = threshold,
+                    ["drawbackTraitId"] = "trait.sunlight-sensitivity",
+                    ["appliesTo"] = "total-innate-darkvision",
+                    ["temporaryMagicalVision"] = "excluded"
+                };
+                var catalog = Catalog();
+                Assert.True(catalog.TryGetById("trait.sunlight-sensitivity", out var sunlight));
+                Assert.True(NativeTraitDefinitionCatalog.TryReadBiologicalUsage(catalog, sunlight!.Id, out var usage));
+                genes[sunlight.Id] = JsonNode.Parse(usage.GetRawText());
+                definitions.Add(JsonNode.Parse(sunlight.Definition.GetRawText()));
             }
+            definitions.Add(rule);
             File.WriteAllText(Path.Combine(native, "fixture.json"),
                 definitions.ToJsonString());
             Snapshot = NativeCatalogLoader.Load(
@@ -119,10 +125,10 @@ public sealed class NativeOriginDarkvisionUpgradeTests
 
     private static JsonObject CanonicalCavernousSight()
     {
-        Assert.True(Catalog().TryGetById(
-            "trait.cavernous-sight", out var definition));
-        return JsonNode.Parse(definition!.Definition.GetProperty("trait")
-            .GetRawText())!.AsObject();
+        var catalog = Catalog();
+        Assert.True(catalog.TryGetById("trait.cavernous-sight", out var definition));
+        Assert.True(NativeTraitDefinitionCatalog.TryReadBiologicalPayload(catalog, definition, out var payload));
+        return JsonNode.Parse(payload.GetRawText())!.AsObject();
     }
 
     private static NativeOriginConstructionResult DirectStone()

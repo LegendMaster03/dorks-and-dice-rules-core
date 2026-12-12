@@ -60,10 +60,11 @@ internal static class NativePassiveLightTrait
         reference.ValueKind == JsonValueKind.String && reference.GetString() == RuleId;
 
     internal static bool TryRead(NativeCatalogSnapshot catalog, JsonElement value,
-        [NotNullWhen(true)] out NativePassiveLightComponent? light)
+        [NotNullWhen(true)] out NativePassiveLightComponent? light,
+        string expectedId = "low-light-vision")
     {
         light = null;
-        if (!NativeTraitDefinitionCatalog.IsLowLightPayload(value) ||
+        if (!NativeTraitDefinitionCatalog.IsLowLightPayload(value, expectedId) ||
             !catalog.TryGetById(RuleId, out var rule) || rule?.Category != "rule" ||
             !rule.Definition.TryGetProperty("effects", out var effects) ||
             effects.ValueKind != JsonValueKind.Array || effects.GetArrayLength() != 1)
@@ -126,9 +127,8 @@ internal static class NativePassiveLightTrait
         if (acquired.Count != 0 || other.Count != 0 || equipment.Count != 0)
         {
             if (!catalog.TryGetById("trait.low-light-vision", out var definition) ||
-                !NativeTraitDefinitionCatalog.IsTrait(definition) ||
-                !definition.Definition.TryGetProperty("trait", out var effect) ||
-                !TryRead(catalog, effect, out mapping))
+                !NativeTraitDefinitionCatalog.TryReadFlatMechanicalPayload(definition, out var effect) ||
+                !TryRead(catalog, effect, out mapping, "trait.low-light-vision"))
                 return new("unresolved");
         }
         var perceived = Perceive(scope.ActualLightLevel, mapping?.ActualLightLevel,

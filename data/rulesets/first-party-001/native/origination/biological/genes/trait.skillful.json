@@ -2,14 +2,9 @@
   "id": "trait.skillful",
   "name": "Skillful",
   "kind": "trait",
-  "originFamily": "biological",
-  "trait": {
-    "id": "skillful",
-    "name": "Skillful",
-    "description": "At character creation, choose one additional Skill in which you gain proficiency. This choice is separate from your additional skill ranks and from any Upbringing benefits.",
-    "grantType": "skill-proficiency",
-    "chooseFrom": "any-native-skill",
-    "choiceCount": 1,
-    "when": "character-creation"
-  }
+  "description": "At character creation, choose additional Skill proficiencies ({choiceCount} in total). This choice is separate from your additional skill ranks and from any Upbringing benefits.",
+  "grantType": "skill-proficiency",
+  "chooseFrom": "any-native-skill",
+  "choiceCount": 1,
+  "when": "character-creation"
 }

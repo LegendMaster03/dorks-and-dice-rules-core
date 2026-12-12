@@ -109,7 +109,7 @@ class Pillar2DragonbornBindingTests(unittest.TestCase):
         self.assertEqual("fire",
                          p["configuredDefinition"]["damageResistance"]["damageType"])
         self.assertEqual(
-            "selected-dragonborn-leaf",
+            "damageType",
             p["authoredDefinition"]["damageResistance"]["damageTypeFrom"],
         )
         self.assertNotIn("damageTypeFrom",

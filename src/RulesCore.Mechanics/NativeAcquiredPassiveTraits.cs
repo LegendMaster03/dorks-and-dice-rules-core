@@ -44,15 +44,13 @@ internal static class NativeAcquiredPassiveTraits
         effect = default;
         movement = null; light = null; resistance = null; darkvision = null; typedDefense = null;
         if (!catalog.TryGetById(traitId, out var definition) ||
-            !NativeTraitDefinitionCatalog.IsTrait(definition) ||
-            !definition.Definition.TryGetProperty("trait", out effect) ||
-            effect.ValueKind != JsonValueKind.Object ||
+            !NativeTraitDefinitionCatalog.TryReadFlatMechanicalPayload(definition, out effect) ||
             effect.EnumerateObject().Select(p => p.Name).Distinct(StringComparer.Ordinal).Count() !=
                 effect.EnumerateObject().Count())
             return false;
         if (NativePassiveMovementTrait.TryReadOrdinary(effect, out var speed))
             movement = new(speed.Mode, speed.SpeedFeet);
-        else if (NativePassiveLightTrait.TryRead(catalog, effect, out var perception))
+        else if (NativePassiveLightTrait.TryRead(catalog, effect, out var perception, "trait.low-light-vision"))
             light = new(NativePassiveLightTrait.RuleId, perception.ActualLightLevel, perception.PerceivedLightLevel);
         else if (NativePassiveResistanceTrait.TryReadPoisonResilience(effect, out var defense, out var against))
             resistance = new(defense.DamageTypeId, defense.Percent, against);

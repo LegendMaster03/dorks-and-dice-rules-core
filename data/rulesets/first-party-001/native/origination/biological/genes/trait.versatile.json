@@ -2,14 +2,9 @@
   "id": "trait.versatile",
   "name": "Versatile",
   "kind": "trait",
-  "originFamily": "biological",
-  "trait": {
-    "id": "versatile",
-    "name": "Versatile",
-    "description": "At character creation, choose one additional Origin feat. This choice is in addition to any feat granted by your other character-creation selections.",
-    "grantType": "feat-choice",
-    "featCategory": "origin",
-    "choiceCount": 1,
-    "when": "character-creation"
-  }
+  "description": "At character creation, choose additional Origin feats ({choiceCount} in total). This choice is in addition to any feat granted by your other character-creation selections.",
+  "grantType": "feat-choice",
+  "featCategory": "origin",
+  "choiceCount": 1,
+  "when": "character-creation"
 }

@@ -97,10 +97,10 @@ public static class NativeBreathWeaponExecution
       "activation":{"action":"attack","replaces":"one-attack","timing":"on-your-turn"},
       "uses":{"value":"proficiency-bonus","recharge":"long-rest"},
       "savingThrow":{"ability":"dexterity","dc":"8 + proficiency-bonus + constitution-modifier","onSuccess":"half-damage"},
-      "damage":{"typeFrom":"selected-dragonborn-leaf","progression":[
+      "damage":{"typeFrom":"damageType","progression":[
         {"characterLevel":1,"dice":"1d10"},{"characterLevel":5,"dice":"2d10"},
         {"characterLevel":11,"dice":"3d10"},{"characterLevel":17,"dice":"4d10"}]},
-      "areaFrom":"selected-dragonborn-family-or-leaf",
+      "areaFrom":"area",
       "originBindings":{"damageType":{"lookup":"leaf","sourceField":"damageType"},
         "area":{"lookup":"nearest","sourceField":"breathWeaponArea"}}
     }

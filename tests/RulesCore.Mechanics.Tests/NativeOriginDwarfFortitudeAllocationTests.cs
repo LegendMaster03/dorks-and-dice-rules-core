@@ -83,7 +83,7 @@ public sealed class NativeOriginDwarfFortitudeAllocationTests
     {
         var catalog = Catalog();
         Assert.True(catalog.TryGetById("trait.dwarven-fortitude", out var entity));
-        var trait = entity!.Definition.GetProperty("trait");
+        var trait = entity!.Definition;
         Assert.Equal("when-taking-dodge-action-in-combat",
             trait.GetProperty("trigger").GetString());
         var healing = trait.GetProperty("hitDieHealing");
@@ -103,7 +103,7 @@ public sealed class NativeOriginDwarfFortitudeAllocationTests
     {
         var catalog = Catalog();
         Assert.True(catalog.TryGetById("trait.stability", out var entity));
-        var effect = entity!.Definition.GetProperty("trait")
+        var effect = entity!.Definition
             .GetProperty("conditionalAdvantage");
         Assert.Equal("stable-ground", effect.GetProperty("requires").GetString());
         Assert.Equal(new[] { "ability-checks", "saving-throws" },

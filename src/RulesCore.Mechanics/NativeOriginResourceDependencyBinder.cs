@@ -28,10 +28,7 @@ internal static class NativeOriginResourceDependencyBinder
         {
             if (grant.Identity.Kind != NativeOriginCharacteristicKind.Trait ||
                 grant.Identity.MechanicalDefinitionId is not { } id ||
-                !catalog.TryGetById(id, out var entity) || entity is null ||
-                !NativeTraitDefinitionCatalog.IsOriginTrait(entity) ||
-                !entity.Definition.TryGetProperty("trait", out var authored) ||
-                authored.ValueKind != JsonValueKind.Object ||
+                !catalog.TryGetById(id, out var entity) || !NativeOriginOccurrenceTraitReader.TryRead(catalog, entity, grant.Identity, out var authored) ||
                 !authored.TryGetProperty("sharedUsesFromTrait", out var reference))
             {
                 retained.Add(grant);
@@ -100,10 +97,7 @@ internal static class NativeOriginResourceDependencyBinder
     {
         var id = grant.Identity.MechanicalDefinitionId;
         if (id is null ||
-            !catalog.TryGetById(id, out var entity) || entity is null ||
-            !NativeTraitDefinitionCatalog.IsOriginTrait(entity) ||
-            !entity.Definition.TryGetProperty("trait", out var trait) ||
-            trait.ValueKind != JsonValueKind.Object ||
+            !catalog.TryGetById(id, out var entity) || !NativeOriginOccurrenceTraitReader.TryRead(catalog, entity, grant.Identity, out var trait) ||
             !trait.TryGetProperty("uses", out var expected) ||
             expected.ValueKind != JsonValueKind.Object ||
             grant.EffectiveValue is not { ValueKind: JsonValueKind.Object } effective ||

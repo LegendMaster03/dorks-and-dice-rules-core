@@ -22,8 +22,8 @@ internal static class NativeCreatureActivatedTraits
     {
         if (!NativeTraitGrantCatalog.TryReadGrants(definition, out var grants)) return null;
         var direct = grants.Where(g => catalog.TryGetById(g.TraitId, out var trait) &&
-            trait.Definition.TryGetProperty("trait", out var payload) &&
-            payload.ValueKind == JsonValueKind.Object && payload.TryGetProperty("areaDamage", out _))
+            NativeTraitDefinitionCatalog.TryReadFlatMechanicalPayload(trait, out var payload) &&
+            payload.TryGetProperty("areaDamage", out _))
             .GroupBy(g => g.TraitId, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.ToArray(), StringComparer.Ordinal);
         var rules = contributions.Where(c => c.Rule.Kind == NativeCreatureCapabilityKind.ActivatedTrait)
             .GroupBy(c => c.Rule.TargetId, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.ToArray(), StringComparer.Ordinal);

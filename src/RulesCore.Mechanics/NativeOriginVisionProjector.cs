@@ -51,13 +51,9 @@ public static class NativeOriginVisionProjector
 
         var candidates = profile.Current.InherentGrants
             .Where(grant => grant.Identity.Kind == NativeOriginCharacteristicKind.Trait &&
-                (grant.Identity.MechanicalDefinitionId?.EndsWith(
-                    "#trait:low-light-vision", StringComparison.Ordinal) == true ||
-                 // Independently stored traits use canonical IDs. A changed
-                 // payload must still reach the verification gate below,
-                 // rather than silently disappearing as an absent sense.
-                 grant.Identity.MechanicalDefinitionId?.EndsWith(
-                    ".low-light-vision", StringComparison.Ordinal) == true ||
+                (grant.Identity.MechanicalDefinitionId == "trait.low-light-vision" ||
+                 // A changed payload must still reach the verification gate.
+                 
                  NativePassiveLightTrait.IsLowLightRule(grant.EffectiveValue)))
             .ToArray();
         if (candidates.Length == 0)
@@ -89,10 +85,14 @@ public static class NativeOriginVisionProjector
         if (occurrence.Source.Kind != NativeOriginSourceKind.Native ||
             !catalog.TryGetById(occurrence.Source.Id, out var species) ||
             species is null || species.Category is not ("species" or "ancestry") ||
+            trait.Identity.MechanicalDefinitionId != "trait.low-light-vision" ||
+            !catalog.TryGetById("trait.low-light-vision", out var definition) ||
+            !NativeTraitDefinitionCatalog.TryReadBiologicalPayload(catalog, definition, out var canonical) ||
             trait.Authorization is null ||
             trait.Authorization.Adjudication != expectedAdjudication ||
             !evidenceVerified ||
             trait.EffectiveValue is not { ValueKind: JsonValueKind.Object } value ||
+            !JsonElement.DeepEquals(canonical, value) ||
             !NativePassiveLightTrait.TryRead(catalog, value, out var light))
             return new("unresolved", null, ["low-light-vision-not-verified"]);
 

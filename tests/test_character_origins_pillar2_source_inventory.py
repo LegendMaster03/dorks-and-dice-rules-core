@@ -124,9 +124,9 @@ class OriginCharacteristicInventoryTests(unittest.TestCase):
             t["definition"] for t in base["traits"]
             if t["localTraitId"] == "breath-weapon"
         )
-        self.assertEqual("selected-dragonborn-leaf", breath["damage"]["typeFrom"])
+        self.assertEqual("damageType", breath["damage"]["typeFrom"])
         self.assertEqual(
-            "selected-dragonborn-family-or-leaf", breath["areaFrom"]
+            "area", breath["areaFrom"]
         )
         self.assertEqual(
             {"shape": "line", "lengthFeet": 30, "widthFeet": 5},

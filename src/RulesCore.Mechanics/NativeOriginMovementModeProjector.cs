@@ -64,9 +64,9 @@ public static class NativeOriginMovementModeProjector
                  payload.TryGetProperty("walkingSpeedFeet", out _));
             if (definitionId is null ||
                 !catalog.TryGetById(definitionId, out var definition) ||
-                !NativeTraitDefinitionCatalog.IsOriginTrait(definition) ||
-                !definition.Definition.TryGetProperty("trait", out var canonical) ||
-                canonical.ValueKind != JsonValueKind.Object)
+                !NativeTraitDefinitionCatalog.TryReadConstructPayload(catalog, definition,
+                    grant.Identity.Occurrence.OccurrencePath.StartsWith("/operationalOriginTraitIds/", StringComparison.Ordinal),
+                    out var canonical))
             {
                 if (submittedMovement)
                     return Unresolved("construct-movement-mode-definition-unverified");
@@ -139,12 +139,9 @@ public static class NativeOriginMovementModeProjector
             var submittedMovement = effective is { ValueKind: JsonValueKind.Object } payload &&
                 payload.TryGetProperty("movementMode", out _);
             var definitionId = grant.Identity.MechanicalDefinitionId;
-            var hasDefinition = definitionId is not null &&
-                catalog.TryGetById(definitionId, out var found) &&
-                found is not null && NativeTraitDefinitionCatalog.IsOriginTrait(found) &&
-                found.Definition.TryGetProperty("trait", out var authored) &&
-                authored.ValueKind == JsonValueKind.Object;
-            if (!hasDefinition)
+            if (definitionId is null ||
+                !catalog.TryGetById(definitionId, out var found) ||
+                !NativeTraitDefinitionCatalog.TryReadBiologicalPayload(catalog, found, out var canonical))
             {
                 if (submittedMovement)
                     return Unresolved("movement-mode-definition-unverified");
@@ -153,8 +150,6 @@ public static class NativeOriginMovementModeProjector
 
             // A forged payload must not introduce a new movement mode on a
             // nonmovement trait or strip the mode from a canonical grant.
-            catalog.TryGetById(definitionId!, out var canonicalDefinition);
-            var canonical = canonicalDefinition!.Definition.GetProperty("trait");
             var authoredMovement = canonical.TryGetProperty("movementMode", out _);
             if (!authoredMovement && !submittedMovement)
                 continue;

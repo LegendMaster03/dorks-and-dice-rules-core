@@ -145,6 +145,7 @@ public static partial class NativeOriginApiEndpoints
                 primaryProjectionCoverage = NativeOriginPrimaryProjectionCoverage.ProjectFreshMixed(catalog, result),
                 skillProficiencies = NativeOriginSkillProficiencyProjector.ProjectApprovedMixed(catalog, result),
                 passiveEntitlements = NativeOriginPassiveEntitlementProjector.ProjectApprovedMixed(catalog, result),
+                traitPresentation = NativeOriginTraitPresentation.Project(result),
                 result
             });
         });
@@ -202,6 +203,8 @@ public static partial class NativeOriginApiEndpoints
                 completionId = request.CompletionId,
                 previewOnly = true,
                 committed = false,
+                traitPresentation = result.ResultingProfile is { } profile
+                    ? NativeOriginTraitPresentation.Project(profile) : null,
                 result
             }, statusCode: result.IsMechanicallyAuthorized ? 200 : 422);
         });

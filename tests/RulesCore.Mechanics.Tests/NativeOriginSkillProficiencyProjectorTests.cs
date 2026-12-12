@@ -148,10 +148,12 @@ public sealed class NativeOriginSkillProficiencyProjectorTests
         Assert.Equal("/traits/0", selected.OccurrencePath);
         Assert.Single(selected.SourceCandidateIds);
 
-        var rank = NativeOriginSkillRankEntitlementProjector.Project(
-            catalog, human, 1);
-        Assert.Equal("retired", rank.Status);
-        Assert.Null(rank.TotalEntitledExtraRanks);
+        var passive = NativeOriginPassiveEntitlementProjector.Project(catalog, human);
+        Assert.Contains(passive.OutsideScopeTraits, trait =>
+            trait.DefinitionId == "trait.adaptable-learning" &&
+            trait.CompleteEffect.GetProperty("retiredSkillRankBenefit").GetBoolean());
+        Assert.DoesNotContain(passive.Traits, trait =>
+            trait.DefinitionId == "trait.adaptable-learning");
         Assert.DoesNotContain(view.Proficiencies, x =>
             x.SkillId is "feat.test-origin" or "trait.adaptable-learning");
 

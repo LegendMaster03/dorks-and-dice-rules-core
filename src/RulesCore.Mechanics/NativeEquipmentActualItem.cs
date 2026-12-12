@@ -81,9 +81,9 @@ public sealed partial class NativeEquipmentQualifications
         if (trait is null) return new("none");
         if (trait.Status != "available") return new(trait.Status);
         if (!catalog.TryGetById(trait.TraitId, out var definition) ||
-            !NativeTraitDefinitionCatalog.SupportsDirectGrantTarget(definition) ||
-            !definition.Definition.TryGetProperty("trait", out var effect) ||
-            !NativePassiveLightTrait.TryRead(catalog, effect, out _))
+            !NativeTraitDefinitionCatalog.SupportsDirectGrantTarget(catalog, definition) ||
+            !NativeTraitDefinitionCatalog.TryReadFlatMechanicalPayload(definition, out var effect) ||
+            !NativePassiveLightTrait.TryRead(catalog, effect, out _, "trait.low-light-vision"))
             return new("unresolved");
         return new("resolved", new(catalog.RulesetId, catalog.Fingerprint,
             item.HoldingId, item.Revision, trait.Routes.Where(r => r.Status == "available").ToArray()));

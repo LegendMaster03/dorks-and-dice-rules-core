@@ -50,7 +50,7 @@ class TieflingSpeciesReconciliationTests(unittest.TestCase):
         self.assertNotIn("darkvisionFeet", base)
         self.assertTrue(traits["otherworldly-presence"]["atWill"])
         self.assertEqual("thaumaturgy", traits["otherworldly-presence"]["spell"])
-        self.assertEqual("selected-tiefling-ancestry",
+        self.assertEqual("spellcastingAbility",
                          traits["otherworldly-presence"]["spellcastingAbilityFrom"])
 
     def test_three_distinct_fiendish_ancestries(self):

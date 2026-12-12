@@ -45,15 +45,13 @@ public sealed class NativeOriginHighElfFeyTeleportationPricingTests
         {
             "trait.arcane-cantrip", "trait.detect-magic", "trait.misty-step"
         }, traits);
-        var step = Definition(catalog, "trait.misty-step")
-            .GetProperty("trait");
+        var step = Definition(catalog, "trait.misty-step");
         Assert.Equal("misty-step", step.GetProperty("spell").GetString());
         Assert.Equal(5, step.GetProperty("level").GetInt32());
         Assert.Equal(1, step.GetProperty("freeUses").GetInt32());
         Assert.Equal("short-or-long-rest", step.GetProperty("recharge").GetString());
         Assert.True(step.GetProperty("slotCasting").GetBoolean());
-        var detect = Definition(catalog, "trait.detect-magic")
-            .GetProperty("trait");
+        var detect = Definition(catalog, "trait.detect-magic");
         Assert.Equal("long-rest", detect.GetProperty("recharge").GetString());
         Assert.Equal(3, detect.GetProperty("level").GetInt32());
     }

@@ -7,7 +7,7 @@
       "bindings": [
         {
           "path": "damageResistance.damageTypeFrom",
-          "authoredReference": "selected-dragonborn-leaf",
+          "authoredReference": "damageType",
           "lookup": {
             "scope": "selected-lineage",
             "field": "damageType",
@@ -22,7 +22,7 @@
       "bindings": [
         {
           "path": "damage.typeFrom",
-          "authoredReference": "selected-dragonborn-leaf",
+          "authoredReference": "damageType",
           "lookup": {
             "scope": "selected-lineage",
             "field": "damageType",
@@ -32,7 +32,7 @@
         },
         {
           "path": "areaFrom",
-          "authoredReference": "selected-dragonborn-family-or-leaf",
+          "authoredReference": "area",
           "lookup": {
             "scope": "selected-lineage",
             "field": "breathWeaponArea",
@@ -47,7 +47,7 @@
       "bindings": [
         {
           "path": "damageResistanceOverride.damageTypeFrom",
-          "authoredReference": "selected-dragonborn-leaf",
+          "authoredReference": "damageType",
           "lookup": {
             "scope": "selected-lineage",
             "field": "damageType",

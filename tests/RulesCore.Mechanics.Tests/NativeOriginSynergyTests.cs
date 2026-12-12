@@ -15,30 +15,30 @@ public sealed class NativeOriginSynergyTests
         [
           {"id":"locomotion-stability","resultTraitId":"trait.fixture.stability",
            "inputs":[
-             {"anyOf":[{"mechanicalDefinitionId":"species.fixture#trait:locomotion"}],"count":1},
-             {"anyOf":[{"mechanicalDefinitionId":"species.fixture#trait:stabilizer"}],"count":1}]},
+             {"anyOf":[{"mechanicalDefinitionId":"trait.fixture.locomotion"}],"count":1},
+             {"anyOf":[{"mechanicalDefinitionId":"trait.fixture.stabilizer"}],"count":1}]},
           {"id":"powered-flight","resultTraitId":"trait.fixture.flight",
            "inputs":[
-             {"anyOf":[{"mechanicalDefinitionId":"species.fixture#trait:wings"}],"count":1},
-             {"anyOf":[{"mechanicalDefinitionId":"species.fixture#trait:muscle"}],"count":1}]},
+             {"anyOf":[{"mechanicalDefinitionId":"trait.fixture.wings"}],"count":1},
+             {"anyOf":[{"mechanicalDefinitionId":"trait.fixture.muscle"}],"count":1}]},
           {"id":"three-parts","resultTraitId":"trait.fixture.guardian",
            "inputs":[
-             {"anyOf":[{"mechanicalDefinitionId":"species.fixture#trait:locomotion"}],"count":1},
-             {"anyOf":[{"mechanicalDefinitionId":"species.fixture#trait:stabilizer"}],"count":1},
+             {"anyOf":[{"mechanicalDefinitionId":"trait.fixture.locomotion"}],"count":1},
+             {"anyOf":[{"mechanicalDefinitionId":"trait.fixture.stabilizer"}],"count":1},
              {"anyOf":[{"intrinsicSlotId":"size"}],"count":1}]},
           {"id":"alternate-actuation","resultTraitId":"trait.fixture.response",
            "inputs":[
              {"anyOf":[
-               {"mechanicalDefinitionId":"species.fixture#trait:kinetic"},
-               {"mechanicalDefinitionId":"species.fixture#trait:alchemical"}],"count":1},
-             {"anyOf":[{"mechanicalDefinitionId":"species.fixture#trait:stabilizer"}],"count":1}]},
+               {"mechanicalDefinitionId":"trait.fixture.kinetic"},
+               {"mechanicalDefinitionId":"trait.fixture.alchemical"}],"count":1},
+             {"anyOf":[{"mechanicalDefinitionId":"trait.fixture.stabilizer"}],"count":1}]},
           {"id":"transitive","resultTraitId":"trait.fixture.aerial-stability",
            "inputs":[
              {"anyOf":[{"mechanicalDefinitionId":"trait.fixture.stability"}],"count":1},
-             {"anyOf":[{"mechanicalDefinitionId":"species.fixture#trait:wings"}],"count":1}]},
+             {"anyOf":[{"mechanicalDefinitionId":"trait.fixture.wings"}],"count":1}]},
           {"id":"cannot-reuse-one-grant","resultTraitId":"trait.fixture.duplicate",
            "inputs":[
-             {"anyOf":[{"mechanicalDefinitionId":"species.fixture#trait:locomotion"}],"count":2}]}
+             {"anyOf":[{"mechanicalDefinitionId":"trait.fixture.locomotion"}],"count":2}]}
         ]
         """;
 
@@ -60,35 +60,234 @@ public sealed class NativeOriginSynergyTests
                  "parent":"creature","originationMethods":["biological"]}
                 """);
             File.WriteAllText(Path.Combine(native, "species.json"), """
-                {"id":"species.fixture","kind":"species","name":"Fixture","selectable":true,
-                 "creatureType":"humanoid","size":"medium","walkingSpeedFeet":30,
-                 "traits":[
-                   {"id":"locomotion","name":"Locomotion","systemTag":"motion"},
-                   {"id":"stabilizer","name":"Stabilization","systemTag":"balance"},
-                   {"id":"wings","name":"Wings","systemTag":"wing"},
-                   {"id":"muscle","name":"Flight Musculature","systemTag":"muscle"},
-                   {"id":"kinetic","name":"Kinetic Actuator","systemTag":"kinetic"},
-                   {"id":"alchemical","name":"Alchemical Actuator","systemTag":"alchemical"}]}
+                {
+                  "id": "species.fixture",
+                  "kind": "species",
+                  "name": "Fixture",
+                  "selectable": true,
+                  "creatureType": "humanoid",
+                  "size": "medium",
+                  "walkingSpeedFeet": 30,
+                  "traits": [
+                    {
+                      "traitId": "trait.fixture.locomotion"
+                    },
+                    {
+                      "traitId": "trait.fixture.stabilizer"
+                    },
+                    {
+                      "traitId": "trait.fixture.wings"
+                    },
+                    {
+                      "traitId": "trait.fixture.muscle"
+                    },
+                    {
+                      "traitId": "trait.fixture.kinetic"
+                    },
+                    {
+                      "traitId": "trait.fixture.alchemical"
+                    }
+                  ]
+                }
                 """);
             File.WriteAllText(Path.Combine(native, "rules.json"),
                 """{"id":"rule.fixture","kind":"rule","name":"Fixture Rule","methodDefinitions":[{"id":"biological","name":"Biological"}],"originSynergies":""" +
                 synergies + "}");
             File.WriteAllText(Path.Combine(native, "traits", "results.json"), """
                 [
-                  {"id":"trait.fixture.stability","kind":"trait","originFamily":"biological","name":"Stability","trait":{"id":"stability","name":"Stability","systemTag":"stability"}},
-                  {"id":"trait.fixture.flight","kind":"trait","originFamily":"biological","name":"Flight","trait":{"id":"flight","name":"Flight","systemTag":"flight"}},
-                  {"id":"trait.fixture.guardian","kind":"trait","originFamily":"biological","name":"Guardian","trait":{"id":"guardian","name":"Guardian","systemTag":"guardian"}},
-                  {"id":"trait.fixture.response","kind":"trait","originFamily":"biological","name":"Response","trait":{"id":"response","name":"Response","systemTag":"response"}},
-                  {"id":"trait.fixture.aerial-stability","kind":"trait","originFamily":"biological","name":"Aerial Stability","trait":{"id":"aerial-stability","name":"Aerial Stability","systemTag":"aerial"}},
-                  {"id":"trait.fixture.duplicate","kind":"trait","originFamily":"biological","name":"Duplicate","trait":{"id":"duplicate","name":"Duplicate","systemTag":"duplicate"}},
-                  {"id":"trait.fixture.loop-a","kind":"trait","originFamily":"biological","name":"Loop A","trait":{"id":"loop-a","name":"Loop A","systemTag":"loop-a"}},
-                  {"id":"trait.fixture.loop-b","kind":"trait","originFamily":"biological","name":"Loop B","trait":{"id":"loop-b","name":"Loop B","systemTag":"loop-b"}},
-                  {"id":"trait.fixture.choice","kind":"trait","originFamily":"biological","name":"Choice","trait":{"id":"choice","choices":[{"id":"mode","options":["a","b"]}]}},
-                  {"id":"trait.fixture.resource","kind":"trait","originFamily":"biological","name":"Resource","trait":{"id":"resource","uses":3}},
-                  {"id":"trait.fixture.select","kind":"trait","originFamily":"biological","name":"Select","trait":{"id":"select","chooseFrom":"feat:all","choiceCount":1}},
-                  {"id":"trait.fixture.feat","kind":"trait","originFamily":"biological","name":"Feat","trait":{"id":"feat","grantType":"feat-choice"}},
-                  {"id":"trait.fixture.text-only","kind":"trait","originFamily":"biological","name":"Text Only","trait":{"id":"text-only","name":"Flavor Only","description":"No normalized mechanics."}}
+                  {
+                    "id": "trait.fixture.locomotion",
+                    "kind": "trait",
+                    "name": "Locomotion",
+                    "systemTag": "motion"
+                  },
+                  {
+                    "id": "trait.fixture.stabilizer",
+                    "kind": "trait",
+                    "name": "Stabilization",
+                    "systemTag": "balance"
+                  },
+                  {
+                    "id": "trait.fixture.wings",
+                    "kind": "trait",
+                    "name": "Wings",
+                    "systemTag": "wing"
+                  },
+                  {
+                    "id": "trait.fixture.muscle",
+                    "kind": "trait",
+                    "name": "Flight Musculature",
+                    "systemTag": "muscle"
+                  },
+                  {
+                    "id": "trait.fixture.kinetic",
+                    "kind": "trait",
+                    "name": "Kinetic Actuator",
+                    "systemTag": "kinetic"
+                  },
+                  {
+                    "id": "trait.fixture.alchemical",
+                    "kind": "trait",
+                    "name": "Alchemical Actuator",
+                    "systemTag": "alchemical"
+                  },
+                  {
+                    "id": "trait.fixture.stability",
+                    "kind": "trait",
+                    "name": "Stability",
+                    "systemTag": "stability"
+                  },
+                  {
+                    "id": "trait.fixture.flight",
+                    "kind": "trait",
+                    "name": "Flight",
+                    "systemTag": "flight"
+                  },
+                  {
+                    "id": "trait.fixture.guardian",
+                    "kind": "trait",
+                    "name": "Guardian",
+                    "systemTag": "guardian"
+                  },
+                  {
+                    "id": "trait.fixture.response",
+                    "kind": "trait",
+                    "name": "Response",
+                    "systemTag": "response"
+                  },
+                  {
+                    "id": "trait.fixture.aerial-stability",
+                    "kind": "trait",
+                    "name": "Aerial Stability",
+                    "systemTag": "aerial"
+                  },
+                  {
+                    "id": "trait.fixture.duplicate",
+                    "kind": "trait",
+                    "name": "Duplicate",
+                    "systemTag": "duplicate"
+                  },
+                  {
+                    "id": "trait.fixture.loop-a",
+                    "kind": "trait",
+                    "name": "Loop A",
+                    "systemTag": "loop-a"
+                  },
+                  {
+                    "id": "trait.fixture.loop-b",
+                    "kind": "trait",
+                    "name": "Loop B",
+                    "systemTag": "loop-b"
+                  },
+                  {
+                    "id": "trait.fixture.choice",
+                    "kind": "trait",
+                    "name": "Choice",
+                    "choices": [
+                      {
+                        "id": "mode",
+                        "options": [
+                          "a",
+                          "b"
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "id": "trait.fixture.resource",
+                    "kind": "trait",
+                    "name": "Resource",
+                    "uses": 3
+                  },
+                  {
+                    "id": "trait.fixture.select",
+                    "kind": "trait",
+                    "name": "Select",
+                    "chooseFrom": "feat:all",
+                    "choiceCount": 1
+                  },
+                  {
+                    "id": "trait.fixture.feat",
+                    "kind": "trait",
+                    "name": "Feat",
+                    "grantType": "feat-choice"
+                  },
+                  {
+                    "id": "trait.fixture.text-only",
+                    "kind": "trait",
+                    "name": "Text Only",
+                    "description": "No normalized mechanics."
+                  }
                 ]
+                """);
+            File.WriteAllText(Path.Combine(native, "origination-usage.json"), """
+                {
+                  "id": "rule.creature-origination",
+                  "kind": "rule",
+                  "name": "Origination usage fixture",
+                  "biologicalTransmission": {
+                    "genes": {
+                      "trait.fixture.locomotion": {
+                        "id": "locomotion"
+                      },
+                      "trait.fixture.stabilizer": {
+                        "id": "stabilizer"
+                      },
+                      "trait.fixture.wings": {
+                        "id": "wings"
+                      },
+                      "trait.fixture.muscle": {
+                        "id": "muscle"
+                      },
+                      "trait.fixture.kinetic": {
+                        "id": "kinetic"
+                      },
+                      "trait.fixture.alchemical": {
+                        "id": "alchemical"
+                      },
+                      "trait.fixture.stability": {
+                        "id": "stability"
+                      },
+                      "trait.fixture.flight": {
+                        "id": "flight"
+                      },
+                      "trait.fixture.guardian": {
+                        "id": "guardian"
+                      },
+                      "trait.fixture.response": {
+                        "id": "response"
+                      },
+                      "trait.fixture.aerial-stability": {
+                        "id": "aerial-stability"
+                      },
+                      "trait.fixture.duplicate": {
+                        "id": "duplicate"
+                      },
+                      "trait.fixture.loop-a": {
+                        "id": "loop-a"
+                      },
+                      "trait.fixture.loop-b": {
+                        "id": "loop-b"
+                      },
+                      "trait.fixture.choice": {
+                        "id": "choice"
+                      },
+                      "trait.fixture.resource": {
+                        "id": "resource"
+                      },
+                      "trait.fixture.select": {
+                        "id": "select"
+                      },
+                      "trait.fixture.feat": {
+                        "id": "feat"
+                      },
+                      "trait.fixture.text-only": {
+                        "id": "text-only",
+                        "name": "Flavor Only"
+                      }
+                    }
+                  }
+                }
                 """);
             Catalog = NativeCatalogLoader.Load(
                 NativeRulesetLayout.Resolve(_root, "first-party-001"));
@@ -153,7 +352,7 @@ public sealed class NativeOriginSynergyTests
             "/walkingSpeedFeet", "/traits/0");
         Assert.Equal(NativeOriginConstructionStatus.Authorized, missing.Status);
         Assert.False(Has(missing, "trait.fixture.stability"));
-        Assert.True(Has(missing, "species.fixture#trait:locomotion"));
+        Assert.True(Has(missing, "trait.fixture.locomotion"));
         Assert.DoesNotContain(full.Issues, issue => issue.Code == "synergy-provenance-invalid");
     }
 
@@ -404,9 +603,9 @@ public sealed class NativeOriginSynergyTests
             inputs = new[]
             {
                 new { anyOf = new[] { new { mechanicalDefinitionId =
-                    "species.fixture#trait:wings" } }, count = 1 },
+                    "trait.fixture.wings" } }, count = 1 },
                 new { anyOf = new[] { new { mechanicalDefinitionId =
-                    "species.fixture#trait:muscle" } }, count = 1 }
+                    "trait.fixture.muscle" } }, count = 1 }
             }
         });
         return new NativeTableRuleDecision(decisionId,
@@ -438,7 +637,7 @@ public sealed class NativeOriginSynergyTests
         Assert.Equal(2, grant.Synergy.Inputs.Count);
         Assert.Equal(2, grant.SourceCandidateIds.Count);
         Assert.All(grant.Synergy.Inputs, input => Assert.StartsWith(
-            "species.fixture#trait:", input.Identity.MechanicalDefinitionId));
+            "trait.fixture.", input.Identity.MechanicalDefinitionId));
 
         // A structural review without an authenticated policy context may
         // inspect the claim, but must never confer table-created benefits.
@@ -553,7 +752,7 @@ public sealed class NativeOriginSynergyTests
     {
         const string doubleWing = """
             [{"id":"double-wing","resultTraitId":"trait.fixture.guardian",
-              "inputs":[{"anyOf":[{"mechanicalDefinitionId":"species.fixture#trait:wings"}],"count":2}]}]
+              "inputs":[{"anyOf":[{"mechanicalDefinitionId":"trait.fixture.wings"}],"count":2}]}]
             """;
         using var fixture = new Fixture(doubleWing);
         var proposal = new NativeOriginProposal("two-parents", NativeOriginIntent.Mixed,
@@ -584,7 +783,7 @@ public sealed class NativeOriginSynergyTests
 
         Assert.NotNull(result.Profile);
         var effectiveWings = result.Profile.Underlying.InherentGrants.Where(x =>
-            x.Identity.MechanicalDefinitionId == "species.fixture#trait:wings").ToArray();
+            x.Identity.MechanicalDefinitionId == "trait.fixture.wings").ToArray();
         Assert.Single(effectiveWings);
         Assert.Equal(2, effectiveWings[0].SourceCandidateIds.Count);
         Assert.False(Has(result, "trait.fixture.guardian"));
@@ -618,12 +817,12 @@ public sealed class NativeOriginSynergyTests
             [
               {"id":"unsafe-condition","resultTraitId":"trait.fixture.guardian",
                "requiresPoweredMode":true,
-               "inputs":[{"anyOf":[{"mechanicalDefinitionId":"species.fixture#trait:wings"}],"count":1},
-                         {"anyOf":[{"mechanicalDefinitionId":"species.fixture#trait:muscle"}],"count":1}]},
+               "inputs":[{"anyOf":[{"mechanicalDefinitionId":"trait.fixture.wings"}],"count":1},
+                         {"anyOf":[{"mechanicalDefinitionId":"trait.fixture.muscle"}],"count":1}]},
               {"id":"unsafe-selector","resultTraitId":"trait.fixture.response",
-               "inputs":[{"anyOf":[{"mechanicalDefinitionId":"species.fixture#trait:wings",
+               "inputs":[{"anyOf":[{"mechanicalDefinitionId":"trait.fixture.wings",
                                     "unlessSuppressed":true}],"count":1},
-                         {"anyOf":[{"mechanicalDefinitionId":"species.fixture#trait:muscle"}],"count":1}]}
+                         {"anyOf":[{"mechanicalDefinitionId":"trait.fixture.muscle"}],"count":1}]}
             ]
             """;
         using var fixture = new Fixture(unsupported);
@@ -663,17 +862,17 @@ public sealed class NativeOriginSynergyTests
         const string rules = """
             [
               {"id":"a-initial-stability","resultTraitId":"trait.fixture.stability",
-               "inputs":[{"anyOf":[{"mechanicalDefinitionId":"species.fixture#trait:locomotion"}],"count":1},
-                         {"anyOf":[{"mechanicalDefinitionId":"species.fixture#trait:stabilizer"}],"count":1}]},
+               "inputs":[{"anyOf":[{"mechanicalDefinitionId":"trait.fixture.locomotion"}],"count":1},
+                         {"anyOf":[{"mechanicalDefinitionId":"trait.fixture.stabilizer"}],"count":1}]},
               {"id":"b-late-stability","resultTraitId":"trait.fixture.stability",
-               "inputs":[{"anyOf":[{"mechanicalDefinitionId":"species.fixture#trait:wings"}],"count":1},
+               "inputs":[{"anyOf":[{"mechanicalDefinitionId":"trait.fixture.wings"}],"count":1},
                          {"anyOf":[{"mechanicalDefinitionId":"trait.fixture.response"}],"count":1}]},
               {"id":"m-dependent","resultTraitId":"trait.fixture.aerial-stability",
                "inputs":[{"anyOf":[{"mechanicalDefinitionId":"trait.fixture.stability"}],"count":1},
-                         {"anyOf":[{"mechanicalDefinitionId":"species.fixture#trait:wings"}],"count":1}]},
+                         {"anyOf":[{"mechanicalDefinitionId":"trait.fixture.wings"}],"count":1}]},
               {"id":"z-enable-late","resultTraitId":"trait.fixture.response",
-               "inputs":[{"anyOf":[{"mechanicalDefinitionId":"species.fixture#trait:wings"}],"count":1},
-                         {"anyOf":[{"mechanicalDefinitionId":"species.fixture#trait:muscle"}],"count":1}]}
+               "inputs":[{"anyOf":[{"mechanicalDefinitionId":"trait.fixture.wings"}],"count":1},
+                         {"anyOf":[{"mechanicalDefinitionId":"trait.fixture.muscle"}],"count":1}]}
             ]
             """;
         using var fixture = new Fixture(rules);
@@ -718,8 +917,8 @@ public sealed class NativeOriginSynergyTests
     {
         const string descriptive = """
             [{"id":"text-only","resultTraitId":"trait.fixture.text-only",
-              "inputs":[{"anyOf":[{"mechanicalDefinitionId":"species.fixture#trait:wings"}],"count":1},
-                        {"anyOf":[{"mechanicalDefinitionId":"species.fixture#trait:muscle"}],"count":1}]}]
+              "inputs":[{"anyOf":[{"mechanicalDefinitionId":"trait.fixture.wings"}],"count":1},
+                        {"anyOf":[{"mechanicalDefinitionId":"trait.fixture.muscle"}],"count":1}]}]
             """;
         using var fixture = new Fixture(descriptive);
         var result = Evaluate(fixture, "/traits/2", "/traits/3");
@@ -782,17 +981,17 @@ public sealed class NativeOriginSynergyTests
         const string unsafeResults = """
             [
               {"id":"unsafe-choice","resultTraitId":"trait.fixture.choice",
-               "inputs":[{"anyOf":[{"mechanicalDefinitionId":"species.fixture#trait:wings"}],"count":1},
-                         {"anyOf":[{"mechanicalDefinitionId":"species.fixture#trait:muscle"}],"count":1}]},
+               "inputs":[{"anyOf":[{"mechanicalDefinitionId":"trait.fixture.wings"}],"count":1},
+                         {"anyOf":[{"mechanicalDefinitionId":"trait.fixture.muscle"}],"count":1}]},
               {"id":"unsafe-resource","resultTraitId":"trait.fixture.resource",
-               "inputs":[{"anyOf":[{"mechanicalDefinitionId":"species.fixture#trait:wings"}],"count":1},
-                         {"anyOf":[{"mechanicalDefinitionId":"species.fixture#trait:muscle"}],"count":1}]},
+               "inputs":[{"anyOf":[{"mechanicalDefinitionId":"trait.fixture.wings"}],"count":1},
+                         {"anyOf":[{"mechanicalDefinitionId":"trait.fixture.muscle"}],"count":1}]},
               {"id":"unsafe-select","resultTraitId":"trait.fixture.select",
-               "inputs":[{"anyOf":[{"mechanicalDefinitionId":"species.fixture#trait:wings"}],"count":1},
-                         {"anyOf":[{"mechanicalDefinitionId":"species.fixture#trait:muscle"}],"count":1}]},
+               "inputs":[{"anyOf":[{"mechanicalDefinitionId":"trait.fixture.wings"}],"count":1},
+                         {"anyOf":[{"mechanicalDefinitionId":"trait.fixture.muscle"}],"count":1}]},
               {"id":"unsafe-feat","resultTraitId":"trait.fixture.feat",
-               "inputs":[{"anyOf":[{"mechanicalDefinitionId":"species.fixture#trait:wings"}],"count":1},
-                         {"anyOf":[{"mechanicalDefinitionId":"species.fixture#trait:muscle"}],"count":1}]}
+               "inputs":[{"anyOf":[{"mechanicalDefinitionId":"trait.fixture.wings"}],"count":1},
+                         {"anyOf":[{"mechanicalDefinitionId":"trait.fixture.muscle"}],"count":1}]}
             ]
             """;
         using var fixture = new Fixture(unsafeResults);

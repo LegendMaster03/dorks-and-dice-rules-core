@@ -345,7 +345,7 @@ class NativeSrdBaselineTests(unittest.TestCase):
         self.assertEqual("half-damage", breath["savingThrow"]["onSuccess"])
         self.assertEqual([(1, "1d10"), (5, "2d10"), (11, "3d10"), (17, "4d10")],
                          [(x["characterLevel"], x["dice"]) for x in breath["damage"]["progression"]])
-        self.assertEqual("selected-dragonborn-family-or-leaf", breath["areaFrom"])
+        self.assertEqual("area", breath["areaFrom"])
         self.assertNotIn("shape", breath)
         self.assertFalse((WORKING / "species/base/dragonborn.json").exists())
         row = next(r for r in self.entries if r["nativeId"] == "species.dragonborn")
@@ -369,7 +369,7 @@ class NativeSrdBaselineTests(unittest.TestCase):
         self.assertEqual(1, warding["duration"]["minutes"])
         self.assertEqual({"value": 1, "recharge": "long-rest"}, warding["uses"])
         self.assertEqual(100, warding["damageResistanceOverride"]["percent"])
-        self.assertEqual("selected-dragonborn-leaf",
+        self.assertEqual("damageType",
                          warding["damageResistanceOverride"]["damageTypeFrom"])
         self.assertEqual("replace-lower-same-type",
                          warding["damageResistanceOverride"]["stacking"])

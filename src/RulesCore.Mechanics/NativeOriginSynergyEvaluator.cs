@@ -26,7 +26,7 @@ internal sealed class NativeOriginSynergyEvaluator(NativeCatalogSnapshot catalog
         IReadOnlyList<NativeTableRuleDecision>? verifiedTableSynergies = null)
     {
         var issues = new List<NativeOriginContractIssue>();
-        var rules = ReadRules(issues, verifiedTableSynergies)
+        var rules = ReadRules(issues, verifiedTableSynergies, proposal.Method?.MethodId)
             .Where(rule => !rule.Inherited).ToList();
         if (rules.Count == 0) return ([], issues);
 
@@ -199,7 +199,7 @@ internal sealed class NativeOriginSynergyEvaluator(NativeCatalogSnapshot catalog
         var choices = proposal.BiologicalTransmission?.Combinations ?? [];
         if (choices.Count == 0)
             return ([], new HashSet<string>(StringComparer.Ordinal), issues);
-        var rules = ReadRules(issues, verifiedTableSynergies)
+        var rules = ReadRules(issues, verifiedTableSynergies, proposal.Method?.MethodId)
             .Where(rule => rule.Inherited).ToArray();
         var offers = (proposal.Candidates ?? []).Where(x =>
                 x is not null && !string.IsNullOrWhiteSpace(x.Id) &&
@@ -374,7 +374,7 @@ internal sealed class NativeOriginSynergyEvaluator(NativeCatalogSnapshot catalog
             genes.Select(g => g.SourceCandidateId).Distinct(StringComparer.Ordinal).Count() != genes.Count)
             return null;
         var issues = new List<NativeOriginContractIssue>();
-        var rules = ReadRules(issues, null).Where(rule => rule.Inherited).ToArray();
+        var rules = ReadRules(issues, null, "biological").Where(rule => rule.Inherited).ToArray();
         var options = new List<NativeOriginBiologicalInteractionOption>();
         foreach (var rule in rules)
         {
@@ -443,7 +443,7 @@ internal sealed class NativeOriginSynergyEvaluator(NativeCatalogSnapshot catalog
     }
 
     private IReadOnlyList<Rule> ReadRules(List<NativeOriginContractIssue> issues,
-        IReadOnlyList<NativeTableRuleDecision>? verifiedTableSynergies)
+        IReadOnlyList<NativeTableRuleDecision>? verifiedTableSynergies, string? methodId)
     {
         var results = new List<Rule>();
         var keys = new HashSet<string>(StringComparer.Ordinal);
@@ -498,9 +498,9 @@ internal sealed class NativeOriginSynergyEvaluator(NativeCatalogSnapshot catalog
                 inputsJson.ValueKind != JsonValueKind.Array ||
                 inputsJson.GetArrayLength() is < 1 or > 16 ||
                 !catalog.TryGetById(resultTraitId, out var result) ||
-                result is null || !NativeTraitDefinitionCatalog.IsOriginTrait(result) ||
-                !result.Definition.TryGetProperty("trait", out var effect) ||
-                effect.ValueKind != JsonValueKind.Object ||
+                !TryReadResultPayload(result, methodId,
+                    item.TryGetProperty("inputEvidence", out var resultEvidence) &&
+                    resultEvidence.GetString() == "inherited-gene", out var effect) ||
                 // A display-only entry is not a mechanical entitlement. Apply
                 // the same minimum normalized-mechanic check used for source
                 // traits during native candidate deconstruction.
@@ -595,6 +595,22 @@ internal sealed class NativeOriginSynergyEvaluator(NativeCatalogSnapshot catalog
         void Invalid(string ownerId, string detail) =>
             issues.Add(new("synergy-authoring-invalid", "originSynergies." + ownerId,
                 NativeOriginIssueSeverity.Unresolved, detail));
+    }
+
+    // The same fixed interaction result may be described by either owner.
+    // Preserve existing single-owner rule results and use the current method
+    // to disambiguate a shared result; input proof and grant admission are
+    // still determined by the existing interaction evaluator.
+    private bool TryReadResultPayload(NativeRuleEntity? definition, string? methodId,
+        bool inherited, out JsonElement effect)
+    {
+        if (inherited)
+            return NativeTraitDefinitionCatalog.TryReadBiologicalPayload(catalog, definition, out effect);
+        if (methodId == "construct-assembly")
+            return NativeTraitDefinitionCatalog.TryReadConstructPayload(catalog, definition, false, out effect) ||
+                NativeTraitDefinitionCatalog.TryReadBiologicalPayload(catalog, definition, out effect);
+        return NativeTraitDefinitionCatalog.TryReadBiologicalPayload(catalog, definition, out effect) ||
+            NativeTraitDefinitionCatalog.TryReadConstructPayload(catalog, definition, false, out effect);
     }
 
     private static bool TrySelectInputs(Rule rule, IReadOnlyList<NativeOriginEffectiveGrant> available,
