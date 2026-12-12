@@ -27,8 +27,7 @@
       "competency": "competency.disguise",
       "description": "Gain one rank in the native Disguise Competency, associated with a Disguise Kit. This does not grant ownership of a physical Disguise Kit.",
       "competencyTraining": {
-        "ranks": 1,
-        "proficient": false
+        "ranks": 1
       }
     },
     {
@@ -38,8 +37,7 @@
       "competency": "competency.inscription",
       "description": "Gain one rank in Inscription for producing and reproducing documents and handwriting. This does not grant ownership of Inscription Tools.",
       "competencyTraining": {
-        "ranks": 1,
-        "proficient": false
+        "ranks": 1
       }
     },
     {

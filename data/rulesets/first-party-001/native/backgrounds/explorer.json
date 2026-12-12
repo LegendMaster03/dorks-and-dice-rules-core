@@ -63,8 +63,7 @@
               "grantType": "competency-training",
               "competency": "competency.inscription",
               "competencyTraining": {
-                "ranks": 1,
-                "proficient": false
+                "ranks": 1
               }
             }
           ]

@@ -68,8 +68,7 @@
               "competency": "competency.inscription",
               "description": "Gain one level in the native Inscription Competency, associated with Inscription Tools. The equipment association grants neither ownership nor a second equipment proficiency.",
               "competencyTraining": {
-                "ranks": 1,
-                "proficient": false
+                "ranks": 1
               }
             }
           ]
@@ -83,8 +82,7 @@
               "competency": "competency.cooking",
               "description": "Gain one level in the native Cooking Competency, associated with Cook's Utensils. The equipment association grants neither ownership nor a second equipment proficiency.",
               "competencyTraining": {
-                "ranks": 1,
-                "proficient": false
+                "ranks": 1
               }
             }
           ]

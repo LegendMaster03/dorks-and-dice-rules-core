@@ -82,8 +82,8 @@ public sealed class SavedLifeExperienceAcquisitionTests
         Assert.All(result.CandidateGrants, grant => Assert.StartsWith("life:", grant.OccurrenceId));
         Assert.All(result.CandidateGrants.Where(g => g.Kind == "skill-training"), g =>
         {
-            Assert.True(g.Proficient);
-            Assert.Equal(0, g.Ranks);
+            Assert.True(g.Proficient == true);
+            Assert.Null(g.Ranks);
         });
         if (duplicates)
         {
@@ -98,7 +98,7 @@ public sealed class SavedLifeExperienceAcquisitionTests
             Assert.Contains(result.CandidateGrants, g => g.TargetId == "skill.history");
             var grant = Assert.Single(result.CandidateGrants, g => g.Kind == "competency-training");
             Assert.Equal("competency.cooking", grant.TargetId);
-            Assert.False(grant.Proficient);
+            Assert.Null(grant.Proficient);
             Assert.Equal(1, grant.Ranks);
         }
     }

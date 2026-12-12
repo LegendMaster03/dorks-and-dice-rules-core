@@ -40,8 +40,7 @@
         "competency.alchemy"
       ],
       "competencyTraining": {
-        "ranks": 1,
-        "proficient": false
+        "ranks": 1
       },
       "choiceCategoryId": "competency-category.crafting-method"
     },

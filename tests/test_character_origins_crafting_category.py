@@ -35,7 +35,7 @@ class CharacterOriginsCraftingCategoryTests(unittest.TestCase):
         self.assertEqual(category["choiceCategory"],
                          self.trade["choiceCategory"])
         self.assertEqual(1, self.trade["choiceCount"])
-        self.assertEqual({"ranks": 1, "proficient": False},
+        self.assertEqual({"ranks": 1},
                          self.trade["competencyTraining"])
         self.assertNotIn("equipmentTrainingGrants", self.artisan)
 

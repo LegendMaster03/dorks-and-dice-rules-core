@@ -36,8 +36,7 @@
       ],
       "choiceCount": 1,
       "competencyTraining": {
-        "ranks": 1,
-        "proficient": false
+        "ranks": 1
       }
     }
   ],

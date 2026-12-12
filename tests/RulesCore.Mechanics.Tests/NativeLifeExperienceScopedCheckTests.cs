@@ -189,7 +189,7 @@ public sealed class NativeLifeExperienceScopedCheckTests
         Assert.Empty(result.CandidateEquipment!.Qualifications);
         var grant = Assert.Single(result.CandidateGrants, grant => grant.Kind == "competency-training");
         Assert.Equal(expected, grant.TargetId);
-        Assert.False(grant.Proficient);
+        Assert.Null(grant.Proficient);
         Assert.Equal(1, grant.Ranks);
         selections["upbringing.aristocratic/equipment/aristocratic-gaming-set"] = ["equipment.tool.flute"];
         Assert.Equal("invalid", resolver.Resolve(proposal).Status);
@@ -215,7 +215,7 @@ public sealed class NativeLifeExperienceScopedCheckTests
             item => item.QualificationId == "equipment.tool.navigators-tools"));
         Assert.Equal(inscription, discovery.CandidateGrants.Any(
             grant => grant.Kind == "competency-training" && grant.TargetId == "competency.inscription" &&
-                grant.Ranks == 1 && !grant.Proficient));
+                grant.Ranks == 1 && grant.Proficient is null));
         Assert.DoesNotContain(discovery.CandidateGrants,
             grant => grant.TargetId == "competency.navigation");
         Assert.Null(discovery.EarnedProjection);
@@ -266,7 +266,7 @@ public sealed class NativeLifeExperienceScopedCheckTests
             new NoItemContext());
         var result = resolver.Resolve(proposal, authority, resolveIndependentTraining: true);
         Assert.NotEqual("invalid", result.Status);
-        Assert.Contains(result.ResolvedTrainingGrants!, grant => grant.TargetId == skill && grant.Proficient);
+        Assert.Contains(result.ResolvedTrainingGrants!, grant => grant.TargetId == skill && grant.Proficient == true);
         Assert.Equal("resolved", result.ResolvedCompetencyTraining!.Status);
         Assert.Null(result.EarnedProjection);
         Assert.Equal("invalid", resolver.Resolve(proposal, authority).Status);
@@ -328,8 +328,8 @@ public sealed class NativeLifeExperienceScopedCheckTests
         Assert.NotEqual("invalid", result.Status);
         var replaced = Assert.Single(result.CandidateGrants, grant => grant.OriginalTargetId == "skill.intimidation");
         Assert.Equal("skill.insight", replaced.TargetId);
-        Assert.True(replaced.Proficient);
-        Assert.Equal(0, replaced.Ranks);
+        Assert.True(replaced.Proficient == true);
+        Assert.Null(replaced.Ranks);
         Assert.Single(result.CandidateGrants, grant => grant.Kind == "skill-training" && grant.TargetId == "skill.intimidation");
         Assert.Null(result.EarnedProjection);
     }

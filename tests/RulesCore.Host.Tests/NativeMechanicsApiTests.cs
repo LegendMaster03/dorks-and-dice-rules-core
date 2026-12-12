@@ -1575,7 +1575,7 @@ public sealed class NativeMechanicsApiTests
         var inscription = Assert.Single(result.GetProperty("candidateGrants").EnumerateArray(),
             x => x.GetProperty("targetId").GetString() == "competency.inscription");
         Assert.Equal(1, inscription.GetProperty("ranks").GetInt32());
-        Assert.False(inscription.GetProperty("proficient").GetBoolean());
+        Assert.False(inscription.TryGetProperty("proficient", out _));
 
         selections["background.spy/spy-field-skills"] = ["skill.stealth", "skill.stealth"];
         (_, body) = await Send(proposal, catalog.Fingerprint);
@@ -1676,7 +1676,7 @@ public sealed class NativeMechanicsApiTests
         var grant = Assert.Single(resolved.GetProperty("resolvedTrainingGrants").EnumerateArray(),
             g => g.GetProperty("targetId").GetString() == "competency.smithing");
         Assert.Equal(1, grant.GetProperty("ranks").GetInt32());
-        Assert.False(grant.GetProperty("proficient").GetBoolean());
+        Assert.False(grant.TryGetProperty("proficient", out _));
         Assert.Equal(JsonValueKind.Null, resolved.GetProperty("earnedProjection").ValueKind);
         var invalid = await Send("competency.disguise");
         Assert.DoesNotContain(invalid.GetProperty("resolvedTrainingGrants").EnumerateArray(),
@@ -1762,7 +1762,7 @@ public sealed class NativeMechanicsApiTests
         var competency = Assert.Single(earned.GetProperty("competencyGrants").EnumerateArray());
         Assert.Equal("competency.disguise", competency.GetProperty("competencyId").GetString());
         Assert.Equal(1, competency.GetProperty("ranks").GetInt32());
-        Assert.False(competency.GetProperty("proficient").GetBoolean());
+        Assert.False(competency.TryGetProperty("proficient", out _));
         Assert.DoesNotContain(earned.GetProperty("equipment").GetProperty("qualifications").EnumerateArray(),
             x => x.GetProperty("qualificationId").GetString()!.StartsWith("equipment.tool.", StringComparison.Ordinal));
         Assert.Equal("fixture.disguise-kit", earned.GetProperty("startingItems")[0].GetProperty("verifiedItemId").GetString());

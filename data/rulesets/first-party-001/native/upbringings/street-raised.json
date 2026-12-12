@@ -43,8 +43,7 @@
               "grantType": "competency-training",
               "competency": "competency.disguise",
               "competencyTraining": {
-                "ranks": 1,
-                "proficient": false
+                "ranks": 1
               },
               "description": "Increase the selected Competency's level by one."
             }
@@ -77,8 +76,7 @@
               "grantType": "competency-training",
               "competency": "competency.cooking",
               "competencyTraining": {
-                "ranks": 1,
-                "proficient": false
+                "ranks": 1
               },
               "description": "Increase the selected Competency's level by one."
             }
@@ -92,8 +90,7 @@
               "grantType": "competency-training",
               "competency": "competency.inscription",
               "competencyTraining": {
-                "ranks": 1,
-                "proficient": false
+                "ranks": 1
               },
               "description": "Increase the selected Competency's level by one."
             }

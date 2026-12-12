@@ -11,8 +11,7 @@
       "competency": "competency.tinkering",
       "grantType": "competency-training",
       "competencyTraining": {
-        "ranks": 1,
-        "proficient": false
+        "ranks": 1
       }
     },
     {

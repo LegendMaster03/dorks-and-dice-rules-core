@@ -326,7 +326,7 @@ class CharacterOriginsEquipmentContractTests(unittest.TestCase):
         self.assertNotIn("equipmentTrainingGrants", options["disguise-kit"])
         disguise_training = self.assert_single(options["disguise-kit"]["benefits"])
         self.assertEqual("competency.disguise", disguise_training["competency"])
-        self.assertEqual({"ranks": 1, "proficient": False},
+        self.assertEqual({"ranks": 1},
                          disguise_training["competencyTraining"])
 
         instrument = next(x for x in branches

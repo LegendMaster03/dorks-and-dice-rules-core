@@ -102,7 +102,6 @@ class AuthorizedOriginOptionContractTests(unittest.TestCase):
                         self.assertIn(rule["targetId"], self.competencies)
                         self.assertEqual({
                             "ranks": rule["ranks"],
-                            "proficient": rule["proficient"],
                         }, effect["competencyTraining"])
                         self.assertNotIn("equipmentTrainingGrants", option)
                         self.assertNotIn("extraLanguages", effect)

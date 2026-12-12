@@ -22,7 +22,10 @@ public sealed record NativeLifeExperienceSelectedPath(string SourceId, string Oc
     string BenefitId, string OptionId);
 public sealed record NativeLifeExperienceGrant(string SourceId, string OccurrenceId,
     string BenefitId, string? OptionId, string Kind, string TargetId,
-    int Ranks = 0, bool Proficient = false, JsonElement? AuthoredEffect = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    int? Ranks = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    bool? Proficient = null, JsonElement? AuthoredEffect = null,
     string? GrantPath = null, string? OriginalTargetId = null);
 public sealed record NativeLifeExperienceItemIntent(string Key, string Name, int Quantity,
     IReadOnlyList<string> OrdinaryOptions, string? ExpectedEquipmentTypeId,
@@ -153,7 +156,7 @@ public sealed class NativeLifeExperienceResolver(NativeCatalogSnapshot catalog)
                 ? new NativeLifeExperienceEarnedProjection(grants.ToArray(),
                     grants.Where(grant => grant.Kind == "competency-training")
                         .Select(grant => new NativeCompetencyTrainingGrant(grant.SourceId,
-                            CompetencyOccurrence(grant), grant.TargetId, grant.Ranks)).ToArray(),
+                            CompetencyOccurrence(grant), grant.TargetId, grant.Ranks.GetValueOrDefault())).ToArray(),
                     equipment, equipmentReplacements.ToArray(), items.ToArray(), currency.ToArray()) : null;
             var localTraining = resolveIndependentTraining && sourcesValidated && authorization is not null
                 ? grants.Where((grant, index) => !pendingDuplicateSkills.Contains(index) &&
@@ -165,7 +168,7 @@ public sealed class NativeLifeExperienceResolver(NativeCatalogSnapshot catalog)
                 NativeCompetencyTraining.CombineValidated(catalog, localTraining
                     .Where(grant => grant.Kind == "competency-training")
                     .Select(grant => new NativeCompetencyTrainingGrant(grant.SourceId,
-                        CompetencyOccurrence(grant), grant.TargetId, grant.Ranks)).ToArray());
+                        CompetencyOccurrence(grant), grant.TargetId, grant.Ranks.GetValueOrDefault())).ToArray());
             if (localCompetencies is { Status: not "resolved" } && localTraining is not null)
             {
                 var affected = localTraining.Where(grant => grant.Kind == "competency-training")
@@ -555,7 +558,7 @@ public sealed class NativeLifeExperienceResolver(NativeCatalogSnapshot catalog)
             { unknownTrainingCoverage = true; Unavailable("invalid-life-experience-benefit", path, "Native benefit must be an object."); return; }
             var kind = Text(benefit, "grantType");
             var constraint = Text(benefit, "choiceConstraint");
-            void Grant(string domain, string target, int ranks = 0, bool proficient = false,
+            void Grant(string domain, string target, int? ranks = null, bool? proficient = null,
                 JsonElement? effect = null) =>
                 grants.Add(new(source.SourceId, source.OccurrenceId, benefitId, optionId,
                     domain, target, ranks, proficient, effect, path));
@@ -583,18 +586,17 @@ public sealed class NativeLifeExperienceResolver(NativeCatalogSnapshot catalog)
                 }
                 else targets = Text(benefit, domain) is string fixedId ? [fixedId] : null;
                 if (targets is null) return;
-                var ranks = 0;
-                var proficient = true;
+                int? ranks = null;
+                bool? proficient = true;
                 if (domain == "competency")
                 {
                     if (!benefit.TryGetProperty("competencyTraining", out var training) ||
                         training.ValueKind != JsonValueKind.Object ||
-                        Number(training, "ranks") is not int rank || rank <= 0 ||
-                        (training.TryGetProperty("proficient", out var prof) &&
-                            prof.ValueKind != JsonValueKind.False))
+                        training.EnumerateObject().Count() != 1 ||
+                        Number(training, "ranks") is not int rank || rank <= 0)
                     { pendingTraining.UnionWith(targets); unresolvedAppliedTraining.UnionWith(targets); Unavailable("competency-grant-unavailable", path, "Native Competency benefits require an explicit positive level increase without proficiency."); return; }
                     ranks = rank;
-                    proficient = false;
+                    proficient = null;
                 }
                 foreach (var target in targets)
                     if (Eligible(target, domain)) Grant(kind, target, ranks, proficient);
