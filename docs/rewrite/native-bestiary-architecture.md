@@ -1,0 +1,99 @@
+# Native Bestiary — architecture and authoring design
+
+Status: design work in progress; no native corpus conversion authorized by this document.
+Base Core: 83be696d8633f21daa0aaa8f10919abf18b0f9e9. Composition infrastructure: draft PR #310.
+This is a consolidated working design record. Explicitly proposed sections are not approved mechanics or a final serialization contract.
+
+## Established scope
+
+- The imported 5.x SRD corpus is temporary test content. Its generic roster is a useful inventory for constructing a replacement native Bestiary. Source statistics, schema, feature suites and CRs are not native design constraints. Keep historical source evidence and license obligations separate.
+- External 3.x and 5.x statblocks remain usable for combat indefinitely, including partial native adaptation and DM adjudication. These are integration degrees, not separate rules engines. Remove superseded internal representations when replacing them; preserve intentional external compatibility.
+- Statblocks define mechanical capabilities and limitations for efficient DM operation, not individual personality, history, lineage, narrative identity or mandatory advancement histories.
+- Standard and Complex share the same definition. Complex is an optional combat-procedure classification independent of size, power, type, role and character complexity. Additional fields are optional and inactive for Standard use. Populate the Standard corpus; full Complex procedure implementation and corpus-wide Complex data are out of scope.
+- Meaningful mechanical variants can have separate definitions; tactics alone do not justify duplicates. Families consolidate common mechanical characteristics, not biological lineage or mandatory browsing hierarchies.
+- Use existing mechanical owners, Generalized Traits and Generalized Creature Advancement. No new generic effect engine, separate progression, parallel persistence, security handshake or independent combat engine.
+
+## Established Type and Family composition
+
+Classification is mixed and applies to playable species as well as NPCs; NPC statistical defaults do not automatically become PC grants. Retain 16 Types: Outsider, Celestial, Fiend, Elemental, Fey, Beast, Vermin, Humanoid, Giant, Monstrosity, Aberration, Construct, Dragon, Ooze, Plant, Undead. Remove Magical Beast and individually review its references. Outsider is inherently extraplanar, not a consequence of travel or an automatic parent of Celestial, Fiend, Elemental, Fey. Vermin does not inherit Beast by default. Giant is a specialization of Humanoid without required statistical inheritance or size classification. Monstrosity and Aberration remain distinct. Reduce Type statistical defaults, retaining genuinely justified optional mechanical inheritance.
+
+Families are optional, partial, may inherit from other Families, may be disconnected and uneven in depth. Multiple parents are supported; ordinary authoring need not use them. No artificial common root. Type-to-Type, Family-to-Type/Family, concrete-to-Type/Family are the permitted inheritance directions.
+
+Resolve effective classification before selecting Type-derived defaults; removed classifications must not retain their mechanical grants. Then compose the schema-owned characteristic identities. Actual Family definitions take precedence over direct Type defaults, and explicit local definitions over inherited terms. Parent branches of the same layer are peers, even if a retained value originated at an earlier layer. Branch-local removals/replacements affect only that path; different retained values require an explicit downstream resolution. Equivalent values deduplicate with provenance; distinct occurrence identities remain distinct. No arbitrary parent ordering, recursive JSON merge, implicit statistical addition or automatic effect stacking. Omission inherits, explicit null is unknown, zero is real, empty replacement means none, empty extension is a no-op, and explicit removal/clear affects inherited entries. Cycles, invalid references, unresolved peer conflicts and invalid mechanical dependencies require validation.
+
+The current shared resolver is intentionally limited to static characteristic composition. Classification selection, field mapping, category completeness and full mechanical validation remain caller responsibilities. Its branch correction is 082a25b. Do not claim that this makes native creature inheritance executable.
+
+## Proposed shared authoring contract
+
+One authoritative native definition uses existing typed input semantics, with a common resolved representation consumed by existing mechanics. The DM-facing statblock is a projection, not a duplicate authority. Separate definition, resolved/effective characteristics and current individual state. Explicitly distinguish authorship, acquisition, possession, availability, execution eligibility and actual settlement. Optional narrative material remains separate.
+
+| Domain | Authoritative inputs / owners | Open design or integration |
+| --- | --- | --- |
+| Classification | Type/Family references, size | Mixed Types, taxonomy and consumer audit |
+| Basic statistics | Six ability scores, BAB, PM, independent saves | Reuse arithmetic; normalization is provisional |
+| Vitality | Explicit die pools, faces, count, base gains, additional HP contributions | Authoring convention; no HD-to-level or CR conversion |
+| Defenses | Typed AC contributions, applicable equipment, damage defense occurrences, condition immunities | Normal/Touch/Flat-Footed/etc derived; conditional defenses and magical resistance review |
+| Movement and senses | Keyed modes, ranges, native dependencies | No mandatory walking; conditional and unbounded sense representation review |
+| Training | Canonical Skill proficiency/enhancements, Competency level, equipment training | No Skill ranks or Competency proficiency; direct definition receiving and normalized replacement coverage |
+| Anatomy/physiology | Mechanical structures, functions, requirements, adaptations | Locate authoritative organ/Phion design; no automatic targetability |
+| Traits | Canonical definitions and applicable configured grants | Reuse existing receiving; extend bounded configuration only when actual creature use requires it |
+| Attacks | Native natural profiles, equipment references, governing abilities, associated riders | Anatomy and actual equipment requirements; attack sequence definition |
+| Magic | Innate access, spells, casting sources and applicable resource entitlements | Preserve existing NPC slot/point policy; no CR-derived slots |
+| Actions and reactions | Explicit capability grants, timing, cost, triggers, targets, sequences | Existing activity/effect owners; no new universal action grants |
+| Resources | Stable pool IDs, capacities and recovery rules | Current balances belong to existing state owner |
+| Other interactions | Communication, harvesting eligibility and materials | Audit current owners rather than invent data requirements |
+| Complex | Optional typed configuration | No detailed new serialization or procedure imposed here |
+| Difficulty | Versioned diagnostic assessment of resolved capabilities | No final CR or encounter formula |
+
+Existing field-level composition uses scalars, maps keyed by canonical characteristic, and stable occurrence identities for independently authored grants. Ordered sequences and structured records are atomic unless a specific existing owner defines a legitimate subfield operation. References must resolve after composition. Do not treat ordinary statistics, organs, resources or equipment properties as Traits merely for reuse.
+
+### Proposed completeness and validation
+
+A partial Family is not an assertion that other characteristics are absent. Presence, known absence and unresolved are distinct. A concrete fully native Standard definition must establish all applicable core combat information, and relevant extended-mechanics coverage, without filling irrelevant Complex fields. An external definition can retain unknown native categories and participate wherever its available facts suffice.
+
+Carry category coverage separately from values through composition. An explicit complete declaration or explicit empty replacement may establish coverage; inherited partial declarations or a count of known entries alone can not establish completeness. Validate coverage against the resolved result and applicable owners; an unresolved entry or dependency is not an executable grant. Exact rules for inheriting category-complete declarations need review before schema integration. Do not silently fall back to source defaults for native gaps.
+
+Check canonical references, identities, numerical domains, composition conflicts and dependent capabilities. A natural attack needs an appropriate functional anatomy capability and a valid profile; an innate spell needs actual grant/access and applicable costs; an attack sequence needs resolvable activities and the proper budget. Missing optional information limits the relevant operation, not all combat. Distinguish authoring validation, static projection, executable capability and live state authorization.
+
+### Proposed normalized foundations
+
+Normalization is a reusable starting point, not equal power, universal creature level, maturity tier, compulsory advancement or companion-only mechanic. Ordinary representative statblocks may be authored directly. Optional normalized foundations reuse inherent definitions and replace only explicitly selected development terms for authorized governed establishment. Share such foundations through Families where appropriate. Preserve existing individuals when binding; no reverse engineering level from HD/CR or silent reset.
+
+NativeCreatureFoundation already supports replacement of pools, abilities, BAB, PM, defense contributions, base saves and save proficiency. Generalized Creature Advancement supports subsequent typed magnitude/gate changes and additive development. Investigate how to receive creature-specific starting foundations and remove representative acquired training/capabilities without copying creature statistics into every NPC class. Existing bounded foundation replacement does not cover all training/capability fields. Do not add a second progression engine. Biological maturity and inherent potency are independent of formal advancement.
+
+Use the shared ability modifier, HP, attack, training, save and defense arithmetic. Current Bard/Warlock authored BAB and PM are reference data only; combined proficiency conversion remains an explicit playtest, not final balance. Competencies are independent levels 0–6; Skill ranks are retired. Consider average-based fixed die gains for representative creatures, with explicit exceptions. No universal starting HD, BAB, PM, scores, save strengths or ability cap is established. Inapplicable ability semantics require review.
+
+## Adjustable balance and mechanical identity
+
+Established objective: distinctive capabilities that change how an encounter is fought, not only larger numbers. Keep Standard creatures capable of meaningful conditional abilities, reactions, cooperation, regeneration, unusual attacks and defenses. Complexity of running a creature is distinct from its power or depth. Do not add a unique mechanic to every creature solely for uniqueness, or impose universal immunity/extra turns.
+
+Balance remains provisional throughout class development and playtesting. Adjust numerical terms at their legitimate owning scope: system calculation/progression, canonical Trait procedure or supported parameters, Family defaults, creature-specific terms. Avoid a second global balance override engine or indiscriminate parameterization. Derived results recompute through existing owners. Keep canonical mechanics and configured occurrences distinct; an inherited configured occurrence is not another automatic grant. Actual adjustable parameters require existing typed support or deliberate owner-specific extension; no arbitrary expression evaluator.
+
+Proposed diagnostic dimensions: offense (accuracy, sustained/burst/area damage), durability (actual defense profiles, damage reduction, resistance, recovery), control, mobility, action economy, and synergy. Measure against explicit builds, resource states, encounter compositions and terrain. Do not confuse aggregate HP with effective durability under flat mitigation; distinguish total damage, hit frequency and damage components according to the real settlement procedure. Record assumptions, exact content revisions, observed outputs and failure reasons. Track balance changes separately from mechanical correctness. No universal rounds, DPR target, point cost, cap, final CR formula or CR-derived stats approved. External CR remains source metadata.
+
+## Proposed representative validation before corpus construction
+
+| Representative | Main coverage |
+| --- | --- |
+| Owl | Optional movement, flight, senses, low-power native attack and anatomy |
+| Wolf | Shared predatory foundation, distinct attack/positioning/cooperation capability |
+| Goblin variants | Equipment and training, explicit variant differences, inherited values and overrides |
+| Imp | Inherent magic, mobility, unusual defenses, normalized foundation eligibility |
+| Troll or bounded regenerating fixture | Recurrence, suppression, recovery and actual mitigation interplay |
+| Construct | Nonbiological requirements and functional anatomy |
+| Dragon variant | High inherent potency, multiple capabilities and shared Family inheritance |
+
+These are candidate test subjects, not roster changes or authored mechanics. Select a small slice sufficient to expose gaps, not full content for every listed creature. Use synthetic regression fixtures where useful. A Complex fixture may be added only to test the shared architecture; it is not required for Standard authoring.
+
+Test structural composition and order independence, coverage/unknown handling, actual owner calculations, optional advancement, action/resource payment, and ordinary combat with external and native participants. Tune a shared numerical characteristic and demonstrate propagation to descendants, explicit overrides and derived statistics. Test representative character builds against matched benchmark scenarios (including durable and burst-capable Warlock and cooperative Bard). Record both balance observations and unsupported operations; no claim that Core tests alone prove consumer readiness or encounter balance.
+
+## Next implementation boundaries
+
+1. Review/approve the concrete authoring and coverage contract, including anatomy dependency boundaries.
+2. Resolve mixed-Type classification and Type consumer references before connecting the resolver to native definitions.
+3. Integrate typed common statblock inputs and resolved coverage, using the existing owners and native schema. Keep obsolete testing corpus readers separate from new native authority; remove superseded internal paths during the actual cutover, not external support.
+4. Address bounded trait, anatomy, equipment, action and normalized-foundation integration gaps demonstrated by representatives.
+5. Author and test representative native Standard definitions. Establish repeatable balance diagnostics. Expand the native corpus only after validated design and representative coverage; tune iteratively.
+6. Coordinate consumers and retire the temporary native import when replacement is ready.
+
+Open blockers: comprehensive organ/Phion design not located in reviewed Core, Sheet, Wiki, Site or Block Initiative repositories; no final native schema, mixed-Type receiving, completeness rules, full action/trait coverage, foundation training replacement, numerical balancing or end-to-end consumer acceptance. The draft PR retains only shared composition infrastructure. No main change, deployment or corpus conversion.
