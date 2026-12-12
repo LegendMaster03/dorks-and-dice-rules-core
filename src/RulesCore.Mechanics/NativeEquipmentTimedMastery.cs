@@ -477,8 +477,7 @@ internal static class NativeEquipmentTimedUse
 {
     private static bool Id(string? s) => !string.IsNullOrWhiteSpace(s) && s.Length <= 160;
     internal static NativeEquipmentTimedUsePlan Plan(NativeEquipmentTimedUseRequest request,
-        INativeEquipmentTimedUseAuthority authority, NativeCatalogSnapshot? catalog = null,
-        IReadOnlyList<NativeMovementSpeedTraitComponent>? verifiedOtherSpeedComponents = null)
+        INativeEquipmentTimedUseAuthority authority, NativeCatalogSnapshot? catalog = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(authority);
@@ -504,9 +503,7 @@ internal static class NativeEquipmentTimedUse
         var consumed = new List<string>();
         var expired = new List<string>();
         bool advantage = false, disadvantage = false;
-        var speedComponents = (verifiedOtherSpeedComponents ?? []).ToList();
-        if (r.Kind != NativeEquipmentTimedUseKind.Speed && speedComponents.Count != 0)
-            return Fail("invalid-input", "Speed components require a Speed observation.");
+        var speedComponents = new List<NativeMovementSpeedTraitComponent>();
         bool reactionsPrevented = false, movementPrevented = false;
         foreach (var item in r.Effects)
         {

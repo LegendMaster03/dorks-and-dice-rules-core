@@ -4,13 +4,6 @@ using RulesCore.Content;
 
 namespace RulesCore.Mechanics;
 
-/// <summary>Already active, owner-verified non-equipment occurrence of an
-/// admitted canonical Speed trait. Not acquisition, activation or payment.
-/// The receiving owner verifies the complete applicable current occurrences
-/// and excludes these contributions from ordinary adjustments.</summary>
-public sealed record NativeMovementSpeedTraitOccurrence(string TraitId, string SourceId, string OccurrenceId,
-    IReadOnlyList<NativeCombatExecutionRevision> ReadRevisions);
-
 internal enum NativeMovementSpeedTraitOperation { Subtract, Multiply }
 internal sealed record NativeMovementSpeedTraitComponent(string TraitId,
     NativeMovementSpeedTraitOperation Operation, decimal Value);
