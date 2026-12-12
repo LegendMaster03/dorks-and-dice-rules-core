@@ -32,7 +32,7 @@ public sealed class NativeOriginInfernalFlamesPricingTests
         var catalog = Catalog();
         Assert.True(catalog.TryGetById("trait.flames-of-phlegethos",
             out var entity));
-        var effect = entity!.Definition.GetProperty("trait");
+        var effect = entity!.Definition;
         Assert.False(effect.TryGetProperty("abilityScoreIncrease", out _));
         Assert.False(effect.TryGetProperty("uses", out _));
         Assert.False(effect.TryGetProperty("requiredCharacterLevel", out _));

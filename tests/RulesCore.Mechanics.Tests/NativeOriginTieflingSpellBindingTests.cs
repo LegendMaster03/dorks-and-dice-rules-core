@@ -136,7 +136,7 @@ public sealed class NativeOriginTieflingSpellBindingTests
         Assert.Equal("descendant", shared.EffectiveValue!.Value
             .GetProperty("originBindings").GetProperty("spellcastingAbility")
             .GetProperty("scope").GetString());
-        Assert.Equal("selected-tiefling-ancestry",
+        Assert.Equal("spellcastingAbility",
             shared.EffectiveValue.Value.GetProperty("spellcastingAbilityFrom")
                 .GetString());
         Assert.Equal("thaumaturgy", shared.EffectiveValue.Value

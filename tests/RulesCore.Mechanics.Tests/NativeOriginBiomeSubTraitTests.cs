@@ -74,7 +74,7 @@ public sealed class NativeOriginBiomeSubTraitTests
             speech.OfferedParameters!["subTrait"]
                 .GetProperty("animalHabitat").GetString());
         Assert.True(catalog.TryGetById("trait.animal-speech", out var definition));
-        var mechanic = definition!.Definition.GetProperty("trait");
+        var mechanic = definition!.Definition;
         Assert.Equal("subTrait.animalHabitat", mechanic
             .GetProperty("animalCommunication")
             .GetProperty("habitatParameter").GetString());
