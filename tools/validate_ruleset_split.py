@@ -1,13 +1,8 @@
 #!/usr/bin/env python3
-"""Validate the physical ruleset boundary without inferring rule approval.
-
-Use --check-migration-sha only for the Phase 1A snapshot: future approved
-promotions will legitimately change content while preserving stable IDs.
-"""
+"""Validate the physical ruleset boundary without inferring rule approval."""
 import argparse
 from collections import defaultdict
 from functools import lru_cache
-import hashlib
 import json
 from pathlib import Path
 import re
@@ -195,38 +190,6 @@ def check_migration_ledger():
     return errors, len(files)
 
 
-def check_migration_shas():
-    """Snapshot-only proof: not a permanent publication or future-edit gate."""
-    errors = []
-    ledger = read_json(REPO / "docs/rewrite/phase-1a-native-working-ledger.json")
-    files = ledger["files"]
-    if len(files) != ledger["counts"]["beforeFiles"]:
-        errors.append("migration ledger file count mismatch")
-    old = set()
-    new = set()
-    for entry in files:
-        before, after = entry["oldPath"], entry["newPath"]
-        if before in old or after in new:
-            errors.append(f"duplicate migration path: {before} -> {after}")
-        old.add(before)
-        new.add(after)
-        path = REPO / after
-        try:
-            data = path.read_bytes()
-        except OSError as exc:
-            errors.append(f"lost original blob: {after}: {exc}")
-            continue
-        sha = hashlib.sha1(b"blob " + str(len(data)).encode() + bytes([0]) + data).hexdigest()
-        if sha != entry["gitBlobSha"]:
-            errors.append(f"modified original blob: {after}")
-        if len(data) != entry["bytes"]:
-            errors.append(f"original byte length changed: {after}")
-    source = read_json(REPO / "data/reference/srd/native-coverage-manifest.json")
-    if len(ledger["records"]) != len(source["coverage"]):
-        errors.append("migration record ledger does not match source manifest")
-    return errors, len(files)
-
-
 @lru_cache(maxsize=1)
 def selected_srd_spell_references():
     """Exactly one published reference per spell ID; newer SRD wins."""
@@ -342,9 +305,7 @@ def matches_preserved_working_evidence(native_record, working_record, working_pa
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--check-migration-sha", action="store_true",
-                        help="Verify the immutable Phase 1A snapshot, not appropriate after later promotions")
-    args = parser.parse_args(argv)
+    parser.parse_args(argv)
     errors = []
     package = read_json(PACKAGE / "manifest.json")
     if (package.get("id") != "first-party-001" or
@@ -396,13 +357,8 @@ def main(argv=None):
         )
         if not matches_preserved_working_evidence(native_record, working_record, working_path):
             errors.append(f"authoritative {ident} conflicts with preserved working evidence")
-    checked = None
-    if args.check_migration_sha:
-        sha_errors, checked = check_migration_shas()
-        errors.extend(sha_errors)
     print(json.dumps({"nativeRecords": len(ids),
                       "workingIdentities": len(working_ids),
-                      "migrationBlobsChecked": checked,
                       "errors": errors}, indent=2))
     return 1 if errors else 0
 

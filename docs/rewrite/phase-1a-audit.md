@@ -101,7 +101,7 @@ Validation was performed by the repository's GitHub Actions `Validate Rules Core
 - Independent ruleset boundary and relationship checks: **35 authoritative records**, **2,626 distinct working identities**, no overlap or missing referenced condition definitions.
 - Migration snapshot verification: **2,277** original Git blobs checked against their old SHA and length, all identical; **2,522** source-coverage manifest rows remain mapped and accounted for.
 
-The SHA snapshot mode (`python3 tools/validate_ruleset_split.py --check-migration-sha`) proves this Phase 1A move was lossless. It is a one-time historical migration gate, not a design decision or a permanent prohibition on editing or promoting approved rules. Future content changes should preserve the historical ledger and use ordinary rule validation, not require the current working-tree files to remain byte-identical to their original staged versions.
+The completed SHA snapshot check proved that the Phase 1A move was lossless. The snapshot-only command is retired from current tooling; its implementation and original content remain in Git history. Preserve the historical ledger and use ordinary rule validation, not byte equality against the original staged versions.
 
 ## Follow-up verification: candidate counts and full-class dependencies
 
@@ -121,4 +121,4 @@ The seven reconciled Band 1 base classes (Barbarian, Bard, Cleric, Druid, Rogue,
 
 These are **historical manifest labels**, not an owner-decision tally. Some candidate feature files are intentionally inactive subclass/epic placeholders and must not be granted during a later promotion. The Druid companion-path revision additionally requires reconciliation with the existing JSON's outdated coexistence representation; Rogue detection/anticipation details and Wizard/Sorcerer companion integration have documented deferrals. Preserve approved decisions and prior test coverage during future promotion.
 
-The permanent test suite now validates the ledger's unique mappings, stable historical SRD identity roster, category/count reconciliation and current content boundary; it no longer requires the working files to retain their original byte representation forever. The original 2,277 SHA comparisons remain available as the **one-time completed Phase 1A snapshot proof** through `--check-migration-sha`. Legitimate later updates will not be blocked by that historical test.
+The permanent test suite now validates the ledger's unique mappings, stable historical SRD identity roster, category/count reconciliation and current content boundary; it no longer requires the working files to retain their original byte representation forever. The original 2,277 SHA comparisons are recorded as completed historical evidence. Current validation retains the ledger and stable SRD identity checks; it does not compare mutable files to obsolete snapshot bytes.
