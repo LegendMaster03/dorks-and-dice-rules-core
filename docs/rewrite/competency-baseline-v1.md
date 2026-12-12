@@ -16,7 +16,7 @@ An ordinary Competency check modifier combines the applicable activity Ability m
 
 For magical item crafting, minimum levels 1–6 correspond to Common through Artifact rarity respectively. The applicable procedure still establishes recipe, material, equipment, eligibility and other requirements. A level does not by itself grant success, additional techniques, production speed, or material substitutions. Procedure-specific qualification is distinct from retired Competency proficiency.
 
-`NativeCompetencyTraining.CheckPrerequisite` evaluates an explicit nonnegative minimum level against a valid native Competency identity. It reports unresolved for unknown identities or invalid requirements. The retained obsolete `RequiresProficiency` input cannot satisfy a native prerequisite.
+`NativeCompetencyTraining.CheckPrerequisite` evaluates an explicit nonnegative minimum level against a valid native Competency identity. It reports unresolved for unknown identities or invalid requirements.
 
 ## Grant and authority contract
 

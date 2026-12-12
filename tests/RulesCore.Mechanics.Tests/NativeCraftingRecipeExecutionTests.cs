@@ -881,6 +881,23 @@ public sealed class NativeCraftingRecipeExecutionTests : IDisposable
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RecipeSourceRejectsRetiredCompetencyProficiencyFlag(bool flag)
+    {
+        var recipe = new NativeCraftingRecipe(Recipe, "manufacturing",
+            [new("qualification", new("competency", "competency.smithing", "crafter", 2))],
+            new Dictionary<string, JsonElement>());
+        var current = NativeCraftingRecipeDefinitionCodec.Encode(recipe);
+        Assert.NotNull(NativeCraftingRecipeSources.ReadAuthorized(Recipe, current, _ => true));
+
+        var obsolete = System.Text.Json.Nodes.JsonNode.Parse(current.GetRawText())!;
+        obsolete["requirements"]![0]!["default"]!["requiresProficiency"] = flag;
+        Assert.Null(NativeCraftingRecipeSources.ReadAuthorized(Recipe,
+            JsonSerializer.SerializeToElement(obsolete), _ => true));
+    }
+
+    [Theory]
     [InlineData("native", NativeCraftingPlanStatus.Resolved)]
     [InlineData("table", NativeCraftingPlanStatus.Resolved)]
     [InlineData("foreign-scope", NativeCraftingPlanStatus.Unresolved)]

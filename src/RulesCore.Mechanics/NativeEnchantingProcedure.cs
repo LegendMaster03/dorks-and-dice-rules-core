@@ -245,7 +245,7 @@ public sealed partial class NativeEnchantingProcedure : INativeCraftingProcedure
         if (requirement.MechanicKey == "skill-proficiency")
             return NativeCraftingRecipeQualifications.SkillProficiency(scope, requirement, participants);
         if (Configuration(scope) is not { } config || participants.Count != 1 ||
-            requirement.MinimumRanks != 0 || requirement.RequiresProficiency ||
+            requirement.MinimumRanks != 0 ||
             requirement.MechanicKey is not (Capability or ForgingCapability or Knowledge or "verified-capability"))
             return new(null);
         if (requirement.MechanicKey == ForgingCapability &&

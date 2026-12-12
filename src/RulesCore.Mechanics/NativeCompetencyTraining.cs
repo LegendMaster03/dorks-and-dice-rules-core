@@ -26,12 +26,9 @@ public sealed record NativeCompetencyGrantResult(
     string Status, IReadOnlyDictionary<string, NativeCompetencyTrainingState> Training,
     IReadOnlyList<NativeIssue> Issues);
 
-/// <summary>
-/// A typed, native prerequisite. Requiring a rank never implicitly requires
-/// proficiency, and requiring proficiency never implies a minimum rank.
-/// </summary>
+/// <summary>An explicit native Competency level prerequisite.</summary>
 public sealed record NativeCompetencyPrerequisite(
-    string CompetencyId, int MinimumRanks = 0, bool RequiresProficiency = false);
+    string CompetencyId, int MinimumRanks = 0);
 
 public sealed record NativeCompetencyPrerequisiteResult(
     string Status, bool? Satisfied, string? Reason = null);
@@ -163,9 +160,6 @@ public static class NativeCompetencyTraining
 
         var state = training.GetValueOrDefault(prerequisite.CompetencyId)
             ?? new NativeCompetencyTrainingState(0);
-        if (prerequisite.RequiresProficiency)
-            return new("unresolved", null,
-                "Competency proficiency is retired; author an explicit level prerequisite.");
         var satisfied = NativeCompetencyRankNames.CapEffectiveLevel(state.Ranks) >= prerequisite.MinimumRanks;
         return new(satisfied ? "satisfied" : "not-satisfied", satisfied);
     }

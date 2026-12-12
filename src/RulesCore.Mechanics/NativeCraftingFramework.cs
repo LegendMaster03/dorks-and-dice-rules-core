@@ -632,8 +632,7 @@ public sealed class NativeCraftingFramework
                         else
                         {
                             var results = participants.Select(p => NativeCompetencyTraining.CheckPrerequisite(_catalog,
-                                p.Competencies, new(selected.SubjectId, selected.MinimumRanks,
-                                    selected.RequiresProficiency)).Satisfied).ToArray();
+                                p.Competencies, new(selected.SubjectId, selected.MinimumRanks)).Satisfied).ToArray();
                             bool? satisfied = selected.Quantifier == NativeCraftingParticipantQuantifier.All
                                 ? results.Contains(false) ? false : results.Contains(null) ? null : true
                                 : results.Contains(true) ? true : results.Contains(null) ? null : false;

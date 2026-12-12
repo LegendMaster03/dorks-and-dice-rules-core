@@ -199,15 +199,9 @@ public sealed class NativeMechanicsTests
         Assert.Empty(result.Issues);
         Assert.Equal(3, result.Training["competency.smithing"].Ranks);
         Assert.Equal(2, result.Training["competency.cooking"].Ranks);
-        Assert.Equal("unresolved", NativeCompetencyTraining.CheckPrerequisite(
-            fixture.Catalog, result.Training,
-            new("competency.smithing", MinimumRanks: 3, RequiresProficiency: true)).Status);
         Assert.True(NativeCompetencyTraining.CheckPrerequisite(
             fixture.Catalog, result.Training,
             new("competency.cooking", MinimumRanks: 2)).Satisfied);
-        Assert.Null(NativeCompetencyTraining.CheckPrerequisite(
-            fixture.Catalog, result.Training,
-            new("competency.cooking", MinimumRanks: 2, RequiresProficiency: true)).Satisfied);
         Assert.False(NativeCompetencyTraining.CheckPrerequisite(
             fixture.Catalog, result.Training,
             new("competency.smithing", MinimumRanks: 4)).Satisfied);
