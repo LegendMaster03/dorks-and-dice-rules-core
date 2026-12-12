@@ -132,7 +132,7 @@ public static class NativeCharacterTrainingComposer
             .ToDictionary(p => p.Key, p => p.Value with { Proficient = false }, StringComparer.Ordinal);
         foreach (var (id, training) in combined.Training)
             competencyMap[id] = (competencyMap.GetValueOrDefault(id) ?? new()) with
-            { Ranks = training.Ranks, Proficient = training.Proficient };
+            { Ranks = training.Ranks, Proficient = false };
 
         // Retain the exact detached request used for the numeric projection.
         // The owning host can verify and store it as the primary sheet input,

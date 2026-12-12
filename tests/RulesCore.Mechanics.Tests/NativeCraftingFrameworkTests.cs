@@ -392,7 +392,7 @@ public sealed class NativeCraftingFrameworkTests : IDisposable
     {
         var actor = _authority.Context.Participants["character"] with {
             Competencies = new Dictionary<string, NativeCompetencyTrainingState> {
-                ["competency.tinkering"] = new(2, false), ["competency.smithing"] = new(trainedSmith ? 2 : 0, false) }
+                ["competency.tinkering"] = new(2), ["competency.smithing"] = new(trainedSmith ? 2 : 0) }
         };
         var requirements = new List<NativeCraftingRequirement> {
             new("trade", new("competency", "competency.smithing", "crafter", 2),
@@ -537,10 +537,10 @@ public sealed class NativeCraftingFrameworkTests : IDisposable
     public void IndividualQualificationsAreNotSummedAcrossCollaborators(NativeCraftingParticipantQuantifier quantifier, bool allowed)
     {
         var primary = _authority.Context.Participants["character"] with {
-            Competencies = new Dictionary<string, NativeCompetencyTrainingState> { ["competency.smithing"] = new(2, false) }
+            Competencies = new Dictionary<string, NativeCompetencyTrainingState> { ["competency.smithing"] = new(2) }
         };
         var helper = primary with { CharacterId = "helper", StateRevision = 7, EvidenceId = "helper-evidence",
-            Competencies = new Dictionary<string, NativeCompetencyTrainingState> { ["competency.smithing"] = new(1, false) } };
+            Competencies = new Dictionary<string, NativeCompetencyTrainingState> { ["competency.smithing"] = new(1) } };
         _authority.Context = _authority.Context with {
             Participants = new Dictionary<string, NativeCraftingParticipant> { ["character"] = primary, ["helper"] = helper },
             Roles = [new("crafter", "character"), new("crafter", "helper")]
@@ -583,10 +583,10 @@ public sealed class NativeCraftingFrameworkTests : IDisposable
     {
         var primary = _authority.Context.Participants["character"] with
         {
-            Competencies = new Dictionary<string, NativeCompetencyTrainingState> { ["competency.smithing"] = new(3, false) }
+            Competencies = new Dictionary<string, NativeCompetencyTrainingState> { ["competency.smithing"] = new(3) }
         };
         var helper = primary with { CharacterId = "helper", StateRevision = 7, EvidenceId = "helper-evidence",
-            Competencies = new Dictionary<string, NativeCompetencyTrainingState> { ["competency.tinkering"] = new(3, false) } };
+            Competencies = new Dictionary<string, NativeCompetencyTrainingState> { ["competency.tinkering"] = new(3) } };
         var inherit = scenario is "inherited" or "inheritance-denied";
         var childActor = scenario == "unqualified-child" ? "character" : "helper";
         _authority.Context = _authority.Context with
@@ -1354,7 +1354,7 @@ public sealed class NativeCraftingFrameworkTests : IDisposable
         Recipe("other-child-recipe", "enchanting", _authority.Recipes["child-recipe"].Requirements);
         var ritualCalls = 0;
         var role = _authority.Context.Participants["character"] with {
-            Competencies = new Dictionary<string, NativeCompetencyTrainingState> { ["competency.smithing"] = new(1, false) }
+            Competencies = new Dictionary<string, NativeCompetencyTrainingState> { ["competency.smithing"] = new(1) }
         };
         var owner = childMode ? "child" : "root";
         var ritual = new NativeCraftingVerifiedInput(owner, "roll", "ritual-proof", NativeCraftingInputOrigin.VerifiedEvent,

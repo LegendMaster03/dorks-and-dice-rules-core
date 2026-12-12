@@ -27,7 +27,7 @@ public sealed class NativeManufacturingActivityTests : IDisposable
             ParticipantRevisions: [new("helper", 5)]);
         NativeCraftingParticipant Actor(string id, long rev) => new(id, rev,
             new(_request.RulesetId, _request.Fingerprint, new Dictionary<string, int>(), []),
-            new Dictionary<string, NativeCompetencyTrainingState> { ["competency.smithing"] = new(2, false) },
+            new Dictionary<string, NativeCompetencyTrainingState> { ["competency.smithing"] = new(2) },
             "actor-" + id);
         _authority = new(new(_request.RulesetId, _request.Fingerprint, "character", 4, "authority",
             new Dictionary<string, NativeCraftingParticipant> {
@@ -292,7 +292,7 @@ public sealed class NativeManufacturingActivityTests : IDisposable
         var participants = _authority.Context.Participants.ToDictionary(p => p.Key, p => p.Value);
         participants["helper"] = participants["helper"] with {
             StateRevision = 6,
-            Competencies = new Dictionary<string, NativeCompetencyTrainingState> { ["competency.smithing"] = new(1, false) }
+            Competencies = new Dictionary<string, NativeCompetencyTrainingState> { ["competency.smithing"] = new(1) }
         };
         _authority.Context = _authority.Context with { Participants = participants };
         _request = _request with { ParticipantRevisions = [new("helper", 6)] };
@@ -960,7 +960,7 @@ public sealed class NativeManufacturingActivityTests : IDisposable
         var actor = new NativeCraftingParticipant("character", 4,
             new(real.RulesetId, real.Fingerprint, new Dictionary<string,int>(), []),
             new Dictionary<string, NativeCompetencyTrainingState> {
-                ["competency.alchemy"] = new(2, false)
+                ["competency.alchemy"] = new(2)
             }, "actor-proof");
         _authority.Context = new(real.RulesetId, real.Fingerprint, "character", 4, "authority",
             new Dictionary<string, NativeCraftingParticipant> { ["character"] = actor },

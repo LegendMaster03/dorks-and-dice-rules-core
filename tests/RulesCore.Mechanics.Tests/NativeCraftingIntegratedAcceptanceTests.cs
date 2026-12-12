@@ -39,7 +39,7 @@ public sealed class NativeCraftingIntegratedAcceptanceTests : IDisposable
             new(Definition: Recipe), ParticipantRevisions: [new("assistant", 2)]);
         NativeCraftingParticipant Actor(string id, long revision, string competency, int level) =>
             new(id, revision, new(_request.RulesetId, _request.Fingerprint, new Dictionary<string,int>(), []),
-                new Dictionary<string, NativeCompetencyTrainingState> { [competency] = new(level, false) },
+                new Dictionary<string, NativeCompetencyTrainingState> { [competency] = new(level) },
                 "actor-" + id);
         _authority = new(new(_request.RulesetId, _request.Fingerprint, "character", 4, "context",
             new Dictionary<string, NativeCraftingParticipant> {

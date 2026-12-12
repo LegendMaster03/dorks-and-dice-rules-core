@@ -40,7 +40,7 @@ public sealed class NativeCraftingRecipeExecutionTests : IDisposable
             new(Definition: Recipe), ParticipantRevisions: [new("assistant", 2)]);
         NativeCraftingParticipant Actor(string id, long revision, string competency, int level) =>
             new(id, revision, new(_request.RulesetId, _request.Fingerprint, new Dictionary<string,int>(), []),
-                new Dictionary<string, NativeCompetencyTrainingState> { [competency] = new(level, false) },
+                new Dictionary<string, NativeCompetencyTrainingState> { [competency] = new(level) },
                 "actor-" + id);
         _authority = new(new(_request.RulesetId, _request.Fingerprint, "character", 4, "context",
             new Dictionary<string, NativeCraftingParticipant> {
@@ -755,7 +755,7 @@ public sealed class NativeCraftingRecipeExecutionTests : IDisposable
         var instructor = participants["assistant"];
         participants["assistant"] = instructor with {
             Competencies = new Dictionary<string, NativeCompetencyTrainingState> {
-                ["competency.smithing"] = new(scenario == "low-instructor-level" ? 1 : 3, false)
+                ["competency.smithing"] = new(scenario == "low-instructor-level" ? 1 : 3)
             }
         };
         _authority.Context = _authority.Context with { Participants = participants };
@@ -984,7 +984,7 @@ public sealed class NativeCraftingRecipeExecutionTests : IDisposable
         var later = creator with {
             StateRevision = creator.StateRevision + 1, EvidenceId = "later-proof",
             Competencies = new Dictionary<string, NativeCompetencyTrainingState> {
-                ["competency.tinkering"] = new(5, false)
+                ["competency.tinkering"] = new(5)
             }
         };
         Assert.Equal("actor-assistant", property.SourceOccurrenceId);

@@ -71,7 +71,7 @@ public sealed class NativeCraftingCrossWorkstreamTests : IDisposable
             new Dictionary<string,int> { ["strength"] = 14, ["dexterity"] = 10, ["constitution"] = 10,
                 ["intelligence"] = 10, ["wisdom"] = 6, ["charisma"] = 10 }, [],
             Skills: new Dictionary<string, NativeSkillTraining> { ["skill.demo"] = new(MiscModifier: 2) }),
-            new Dictionary<string, NativeCompetencyTrainingState> { ["competency.smithing"] = new(2, false) }, "actor-proof");
+            new Dictionary<string, NativeCompetencyTrainingState> { ["competency.smithing"] = new(2) }, "actor-proof");
         var authority = new Authority(new(_catalog.RulesetId, _catalog.Fingerprint, "actor", 1, "authority",
             new Dictionary<string, NativeCraftingParticipant> { ["actor"] = actor },
             new Dictionary<string, NativeCraftingHolding> { ["essence"] = new("essence", essence, 1) },
@@ -202,7 +202,7 @@ public sealed class NativeCraftingCrossWorkstreamTests : IDisposable
             new Dictionary<string,int> { ["strength"] = 14, ["dexterity"] = 10, ["constitution"] = 10,
                 ["intelligence"] = 14, ["wisdom"] = 6, ["charisma"] = 10 }, [],
             Skills: new Dictionary<string, NativeSkillTraining> { ["skill.demo"] = new(MiscModifier: 2) }),
-            new Dictionary<string, NativeCompetencyTrainingState> { ["competency.smithing"] = new(2, false) }, "actor-proof");
+            new Dictionary<string, NativeCompetencyTrainingState> { ["competency.smithing"] = new(2) }, "actor-proof");
         var authority = new Authority(new(_catalog.RulesetId, _catalog.Fingerprint, "actor", 1, "authority",
             new Dictionary<string, NativeCraftingParticipant> { ["actor"] = actor },
             new Dictionary<string, NativeCraftingHolding> {
@@ -377,7 +377,7 @@ public sealed class NativeCraftingCrossWorkstreamTests : IDisposable
             });
         var actor = new NativeCraftingParticipant("actor", 1, new(_catalog.RulesetId, _catalog.Fingerprint,
             new Dictionary<string, int> { ["strength"] = 14, ["intelligence"] = 14 }, []),
-            new Dictionary<string, NativeCompetencyTrainingState> { ["competency.smithing"] = new(2, false) }, "actor-proof");
+            new Dictionary<string, NativeCompetencyTrainingState> { ["competency.smithing"] = new(2) }, "actor-proof");
         var authority = new Authority(new(_catalog.RulesetId, _catalog.Fingerprint, "actor", 1, "authority",
             new Dictionary<string, NativeCraftingParticipant> { ["actor"] = actor },
             new Dictionary<string, NativeCraftingHolding> {

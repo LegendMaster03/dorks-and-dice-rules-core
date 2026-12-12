@@ -19,8 +19,8 @@ public enum NativeCompetencyDuplicateProficiencyPolicy
     ChooseAnotherProficiency = 1
 }
 
-/// <summary>Native Competency level; legacy proficiency is retained only for transport compatibility.</summary>
-public sealed record NativeCompetencyTrainingState(int Ranks, bool Proficient);
+/// <summary>Native Competency level after authorized grant aggregation.</summary>
+public sealed record NativeCompetencyTrainingState(int Ranks);
 
 public sealed record NativeCompetencyGrantResult(
     string Status, IReadOnlyDictionary<string, NativeCompetencyTrainingState> Training,
@@ -123,7 +123,7 @@ public static class NativeCompetencyTraining
         foreach (var grant in validated)
         {
             var current = training.GetValueOrDefault(grant.CompetencyId)
-                ?? new NativeCompetencyTrainingState(0, false);
+                ?? new NativeCompetencyTrainingState(0);
             if (current.Ranks > TransportRankLimit - grant.Ranks)
             {
                 issues.Add(new("competency-rank-overflow", grant.CompetencyId,
@@ -132,7 +132,7 @@ public static class NativeCompetencyTraining
             }
             // Preserve explicitly authored level increases, not retired
             // proficiency or any duplicate-proficiency conversions.
-            training[grant.CompetencyId] = new(current.Ranks + grant.Ranks, false);
+            training[grant.CompetencyId] = new(current.Ranks + grant.Ranks);
         }
 
         // Preserve the source occurrences and their audit results, but expose only
@@ -162,7 +162,7 @@ public static class NativeCompetencyTraining
                 "The prerequisite does not reference a valid native Competency and rank threshold.");
 
         var state = training.GetValueOrDefault(prerequisite.CompetencyId)
-            ?? new NativeCompetencyTrainingState(0, false);
+            ?? new NativeCompetencyTrainingState(0);
         if (prerequisite.RequiresProficiency)
             return new("unresolved", null,
                 "Competency proficiency is retired; author an explicit level prerequisite.");
