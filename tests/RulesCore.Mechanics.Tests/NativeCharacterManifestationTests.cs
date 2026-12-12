@@ -1697,7 +1697,7 @@ public sealed class NativeCharacterManifestationTests
         NativeCharacterTrainingComposition Compose(NativeCharacterRequest primary) =>
             NativeCharacterTrainingComposer.Compose(catalog, primary, life.EarnedProjection,
                 [new("fixture.independent-training", "class-skill-1", "skill.survival")],
-                [new("fixture.independent-training", "class-competency-1", "competency.disguise", Proficient: true)],
+                [],
                 new Dictionary<string, string> { ["class-skill-1"] = "skill.stealth" });
         var composed = Compose(unaggregated);
         Assert.Equal("resolved", composed.Status);
