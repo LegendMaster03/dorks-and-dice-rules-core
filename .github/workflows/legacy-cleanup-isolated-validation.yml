@@ -15,10 +15,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: '653173b51a7355e855320481fc6c33481c3ed8ba'
+          ref: 'f17cd6e7194df894bbfffd6e07b70ef675af205e'
           persist-credentials: false
       - name: Verify exact workstream checkout
-        run: test "$(git rev-parse HEAD)" = "653173b51a7355e855320481fc6c33481c3ed8ba"
+        run: test "$(git rev-parse HEAD)" = "f17cd6e7194df894bbfffd6e07b70ef675af205e"
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
