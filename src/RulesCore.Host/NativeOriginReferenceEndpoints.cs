@@ -196,6 +196,10 @@ internal static class NativeOriginReferenceEndpoints
             slot = candidate.Identity.IntrinsicSlotId,
             offeredValue = candidate.OfferedValue,
             authoredParameters = candidate.OfferedParameters,
+            // Reference preview only; never replace the authored/evidence payload.
+            descriptionPresentation = candidate.Identity.Kind == NativeOriginCharacteristicKind.Trait &&
+                candidate.OfferedValue is { } offered
+                ? NativeTraitPresentation.Describe(offered, candidate.OfferedParameters) : null,
             requiredChoices = candidate.RequiredChoices,
             unresolvedEvidence = candidate.UnresolvedEvidence,
             sourceRestriction = candidate.SelectionBasis.Eligibility == NativeOriginEligibility.Restricted

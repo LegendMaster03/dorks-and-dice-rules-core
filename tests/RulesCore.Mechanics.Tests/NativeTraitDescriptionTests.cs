@@ -79,4 +79,48 @@ public sealed class NativeTraitDescriptionTests
         Assert.True(result.IsResolved);
         Assert.Equal("A fixed description.", result.Text);
     }
+
+    [Theory]
+    [InlineData(50, "fire")]
+    [InlineData(25, "cold")]
+    public void ConfiguredResistancePresentationUsesEffectiveFieldPaths(int percent, string type)
+    {
+        var effective = JsonSerializer.SerializeToElement(new
+        {
+            description = Resistance,
+            damageResistance = new { percent, damageTypeFrom = "damageType" }
+        });
+        var configured = new Dictionary<string, JsonElement>
+        {
+            ["damageType"] = JsonSerializer.SerializeToElement(type)
+        };
+        var result = NativeTraitPresentation.Describe(effective, configured);
+        Assert.NotNull(result);
+        Assert.True(result.IsResolved);
+        Assert.Equal($"You have {percent}% resistance to {type} damage.", result.Text);
+        Assert.False(effective.GetProperty("damageResistance").TryGetProperty("damageType", out _));
+        Assert.Equal("damageType", effective.GetProperty("damageResistance").GetProperty("damageTypeFrom").GetString());
+
+        var missing = NativeTraitPresentation.Describe(effective);
+        Assert.NotNull(missing);
+        Assert.False(missing.IsResolved);
+        Assert.Equal(new[] { "damageResistance.damageType" }, missing.UnresolvedPaths);
+    }
+
+    [Fact]
+    public void FixedEffectiveDamageTypeIsNotReplacedByParameters()
+    {
+        var effect = JsonSerializer.SerializeToElement(new
+        {
+            description = Resistance,
+            damageResistance = new { percent = 40, damageType = "cold" }
+        });
+        var result = NativeTraitPresentation.Describe(effect,
+            new Dictionary<string, JsonElement>
+            {
+                ["damageType"] = JsonSerializer.SerializeToElement("fire")
+            });
+        Assert.NotNull(result);
+        Assert.Equal("You have 40% resistance to cold damage.", result.Text);
+    }
 }

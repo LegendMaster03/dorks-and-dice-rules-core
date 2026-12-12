@@ -2,7 +2,7 @@
   "id": "trait.sand-burrower",
   "name": "Sand Burrower",
   "kind": "trait",
-  "description": "You have a Burrow Speed of 15 feet through loose natural sand only. You can not burrow through stone, compact soil, built structures or water with this trait, and you leave no permanent traversable tunnel. The trait does not independently negate suffocation, visibility or other terrain restrictions.",
+  "description": "You have a Burrow Speed of {speedFeet} feet through loose natural sand only. You can not burrow through stone, compact soil, built structures or water with this trait, and you leave no permanent traversable tunnel. The trait does not independently negate suffocation, visibility or other terrain restrictions.",
   "movementMode": "burrow",
   "speedFeet": 15,
   "allowedMaterials": [

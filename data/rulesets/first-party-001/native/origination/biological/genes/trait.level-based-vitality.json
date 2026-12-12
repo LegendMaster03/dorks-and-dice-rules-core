@@ -2,6 +2,6 @@
   "id": "trait.level-based-vitality",
   "name": "Level-Based Vitality",
   "kind": "trait",
-  "description": "Increase maximum hit points by 1 for each character level.",
+  "description": "Increase maximum hit points by {hitPointsPerCharacterLevel} for each character level.",
   "hitPointsPerCharacterLevel": 1
 }

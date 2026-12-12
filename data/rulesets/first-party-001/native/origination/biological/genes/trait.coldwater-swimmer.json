@@ -2,7 +2,7 @@
   "id": "trait.coldwater-swimmer",
   "name": "Coldwater Swimmer",
   "kind": "trait",
-  "description": "You have a Swim Speed of 15 feet. This trait does not let you breathe underwater.",
+  "description": "You have a Swim Speed of {speedFeet} feet. This trait does not let you breathe underwater.",
   "movementMode": "swim",
   "speedFeet": 15,
   "grantsWaterBreathing": false
