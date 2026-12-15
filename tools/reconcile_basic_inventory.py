@@ -247,6 +247,10 @@ def generate():
         elif identity in ARMOR_UNRESOLVED_VARIANTS:
             item.update(status="armor-variant-unresolved",
                         armorVariantReconciliation=ARMOR_UNRESOLVED_VARIANTS[identity])
+        if identity == "baseitem.shield":
+            # Keep the canonical identity and edition references; publish the
+            # approved training type name rather than the historical generic label.
+            item["name"] = taxonomy[LINKS[identity]]["name"]
         definitions.append(item)
         if preserved:
             historical = dict(preserved[1])

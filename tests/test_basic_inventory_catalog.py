@@ -49,5 +49,14 @@ class BasicInventoryCatalogTests(unittest.TestCase):
             self.assertNotIn("equipmentTypeId", by_id[identity])
             self.assertEqual("armor-variant-unresolved", by_id[identity]["status"])
 
+    def test_light_shield_uses_approved_name_without_duplicate_identity(self):
+        items = reconciliation.read(reconciliation.NATIVE)
+        shields = [i for i in items if i.get("equipmentTypeId") == "equipment.shield.shield"]
+        self.assertEqual(1, len(shields))
+        self.assertEqual("baseitem.shield", shields[0]["id"])
+        self.assertEqual("Light Shield", shields[0]["name"])
+        self.assertIn("shield", shields[0]["name"].lower())
+        self.assertEqual(2, len(shields[0]["srdReferences"]))
+
 if __name__ == "__main__":
     unittest.main()
