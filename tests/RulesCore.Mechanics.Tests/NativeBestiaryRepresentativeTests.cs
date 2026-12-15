@@ -12,11 +12,15 @@ public sealed class NativeBestiaryRepresentativeTests
     private const string Fixture = """
         {"entries":[
           {"id":"creature-type.beast","name":"Beast","kind":"creatureType"},
+          {"id":"rule.low-light-vision","name":"Low-Light Vision","kind":"rule",
+            "effects":[{"actualLightLevel":"dim","perceivedLightLevel":"bright"}]},
+          {"id":"trait.low-light-vision","name":"Low-Light Vision","kind":"trait","rule":"rule.low-light-vision"},
           {"id":"skill.listen","name":"Listen","kind":"skill","defaultAbility":"wisdom"},
           {"id":"skill.spot","name":"Spot","kind":"skill","defaultAbility":"wisdom"},
           {"id":"skill.tracking","name":"Tracking","kind":"skill","defaultAbility":"wisdom"},
           {"id":"skill.move-silently","name":"Move Silently","kind":"skill","defaultAbility":"dexterity"},
-          {"id":"monster.fixture-owl","name":"Owl (native authoring fixture)","kind":"monster","definition":{
+          {"id":"monster.fixture-owl","name":"Owl (native authoring fixture)","kind":"monster",
+            "traitGrants":[{"traitId":"trait.low-light-vision"}],"definition":{
             "creatureTypeId":"creature-type.beast","sizeId":"size.tiny",
             "abilityScores":{"strength":4,"dexterity":14,"constitution":10,"intelligence":2,"wisdom":14,"charisma":6},
             "hitDice":[{"poolId":"innate","sourceId":"monster.fixture-owl","faces":4,"fixedCount":1,"fixedBaseHitPoints":2}],
@@ -30,7 +34,8 @@ public sealed class NativeBestiaryRepresentativeTests
             "naturalAttacks":[{"id":"talons","delivery":"melee","governingAbility":"dexterity","functionalAnatomyId":"talons",
               "damageProfile":{"damageDice":[{"damageTypeId":"slashing","count":1,"faces":2}],"reachFeet":5}}]
           }},
-          {"id":"monster.fixture-wolf","name":"Wolf (native authoring fixture)","kind":"monster","definition":{
+          {"id":"monster.fixture-wolf","name":"Wolf (native authoring fixture)","kind":"monster",
+            "traitGrants":[{"traitId":"trait.low-light-vision"}],"definition":{
             "creatureTypeId":"creature-type.beast","sizeId":"size.medium",
             "abilityScores":{"strength":14,"dexterity":14,"constitution":14,"intelligence":3,"wisdom":14,"charisma":6},
             "hitDice":[{"poolId":"innate","sourceId":"monster.fixture-wolf","faces":8,"fixedCount":3,"fixedBaseHitPoints":13}],
@@ -102,6 +107,33 @@ public sealed class NativeBestiaryRepresentativeTests
             Assert.Empty(effective.Resources);
             Assert.Null(effective.ChallengeRating);
             Assert.Null(effective.Senses);
+        });
+    }
+
+    [Theory]
+    [InlineData("owl")]
+    [InlineData("wolf")]
+    public void LowLightUsesCanonicalTraitRatherThanInventedNumericSense(string creature)
+    {
+        WithCatalog(Fixture, catalog =>
+        {
+            Assert.True(catalog.TryGetById("monster.fixture-" + creature, out var record));
+            Assert.True(NativeTraitGrantCatalog.TryReadGrants(record!.Definition, out var grants));
+            var grant = Assert.Single(grants);
+            Assert.Equal("trait.low-light-vision", grant.TraitId);
+            Assert.Equal(0, grant.RequiredTrainingLevel);
+            Assert.Empty(grant.RequiredFactIds!);
+            Assert.True(catalog.TryGetById(grant.TraitId, out var trait));
+            Assert.True(NativeTraitDefinitionCatalog.IsTrait(trait));
+            Assert.Equal("rule.low-light-vision", trait!.Definition.GetProperty("rule").GetString());
+            Assert.True(catalog.TryGetById("rule.low-light-vision", out var rule));
+            var effect = Assert.Single(rule!.Definition.GetProperty("effects").EnumerateArray());
+            Assert.Equal("dim", effect.GetProperty("actualLightLevel").GetString());
+            Assert.Equal("bright", effect.GetProperty("perceivedLightLevel").GetString());
+            // Authored reference only: the existing creature projector does
+            // not receive this trait. Do not manufacture a range or claim
+            // executable light perception from catalog validation.
+            Assert.Null(Project(catalog, creature, creature == "owl" ? "talons" : "jaw").Senses);
         });
     }
 
