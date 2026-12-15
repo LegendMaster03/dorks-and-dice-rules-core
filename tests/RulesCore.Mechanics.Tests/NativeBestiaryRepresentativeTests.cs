@@ -68,10 +68,11 @@ public sealed class NativeBestiaryRepresentativeTests
                 VerifiedFunctionalAnatomyIds: anatomy));
 
     [Theory]
-    [InlineData("owl", "talons", 2, 1, 14, 14, 12, 2, 2, 0)]
-    [InlineData("wolf", "jaw", 19, 3, 13, 12, 11, 4, 6, 2)]
+    [InlineData("owl", "talons", 2, 1, 12, 14, 14, 12, 12, 2, 2, 0)]
+    [InlineData("wolf", "jaw", 19, 3, 11, 13, 12, 11, 10, 4, 6, 2)]
     public void OrdinaryNativeStatisticsResolveWithoutImportedTotals(string creature, string anatomy,
-        int hp, int dice, int normalAc, int touchAc, int flatAc, int accuracy, int damageFaces, int damageModifier)
+        int hp, int dice, int baseAc, int normalAc, int touchAc, int flatAc, int exposedTouchAc,
+        int accuracy, int damageFaces, int damageModifier)
     {
         WithCatalog(Fixture, catalog =>
         {
@@ -79,9 +80,17 @@ public sealed class NativeBestiaryRepresentativeTests
             Assert.Equal("partial", effective.Status);
             Assert.Equal(hp, effective.Values["hit-points.maximum"].Value);
             Assert.Equal(dice, effective.Values["hit-dice.maximum"].Value);
+            Assert.Equal(baseAc, effective.Values["ac.base"].Value);
             Assert.Equal(normalAc, effective.Values["ac.normal"].Value);
             Assert.Equal(touchAc, effective.Values["ac.touch"].Value);
             Assert.Equal(flatAc, effective.Values["ac.flat-footed"].Value);
+            Assert.Equal(exposedTouchAc, effective.Values["ac.touch-flat-footed"].Value);
+            var contributions = Assert.IsAssignableFrom<IReadOnlyDictionary<string, int>>(effective.DefenseContributions);
+            Assert.Equal(baseAc, NativeDefenses.EvaluateBase(contributions));
+            Assert.Equal(normalAc, NativeDefenses.Evaluate(NativeDefenseProfile.Normal, contributions));
+            Assert.Equal(touchAc, NativeDefenses.Evaluate(NativeDefenseProfile.Touch, contributions));
+            Assert.Equal(flatAc, NativeDefenses.Evaluate(NativeDefenseProfile.FlatFooted, contributions));
+            Assert.Equal(exposedTouchAc, NativeDefenses.Evaluate(NativeDefenseProfile.TouchFlatFooted, contributions));
             Assert.Equal(2, effective.Values["initiative"].Value);
             Assert.Equal(2, effective.Values["proficiency.bonus"].Value);
             Assert.Equal(accuracy, Assert.Single(effective.NaturalAttackAccuracy).Modifier);
@@ -124,7 +133,27 @@ public sealed class NativeBestiaryRepresentativeTests
             Assert.Equal(5, wolf.Values["save.fortitude"].Value);
             Assert.Equal(3, wolf.Values["save.constitution"].Value);
             Assert.Equal(4, Assert.Single(wolf.NaturalAttackAccuracy).Modifier);
+            Assert.Equal(11, wolf.Values["ac.base"].Value);
             Assert.Equal(13, wolf.Values["ac.normal"].Value);
+            Assert.Equal(12, wolf.Values["ac.touch"].Value);
+            Assert.Equal(11, wolf.Values["ac.flat-footed"].Value);
+            Assert.Equal(10, wolf.Values["ac.touch-flat-footed"].Value);
+        });
+    }
+
+    [Fact]
+    public void DexterityTuningUsesAllSharedDefenseProfiles()
+    {
+        // Positive Dexterity is excluded when flat-footed; negative
+        // Dexterity remains. Base AC is independent of either.
+        WithCatalog(Fixture.Replace("\"dexterity\":14", "\"dexterity\":8", StringComparison.Ordinal), catalog =>
+        {
+            var wolf = Project(catalog, "wolf", "jaw");
+            Assert.Equal(11, wolf.Values["ac.base"].Value);
+            Assert.Equal(10, wolf.Values["ac.normal"].Value);
+            Assert.Equal(9, wolf.Values["ac.touch"].Value);
+            Assert.Equal(10, wolf.Values["ac.flat-footed"].Value);
+            Assert.Equal(9, wolf.Values["ac.touch-flat-footed"].Value);
         });
     }
 }
