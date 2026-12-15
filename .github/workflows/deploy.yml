@@ -112,6 +112,11 @@ jobs:
             -t "dorks-and-dice-rules-core:rewrite-$RELEASE_SHA" .
       - name: Build full application and content image
         if: inputs.deployment_type == 'Full deploy'
-        run: docker build --label "org.opencontainers.image.revision=$RELEASE_SHA" -t "dorks-and-dice-rules-core:rewrite-$RELEASE_SHA" .
+        run: docker build --pull --label "org.opencontainers.image.revision=$RELEASE_SHA" -t "dorks-and-dice-rules-core:rewrite-$RELEASE_SHA" .
+      - name: Verify current .NET runtime
+        uses: LegendMaster03/dorks-and-dice-site/.github/actions/verify-dotnet@ca60526e55c44aec62298ff349caa84a75324226
+        with:
+          image: dorks-and-dice-rules-core:rewrite-${{ env.RELEASE_SHA }}
+
       - name: Deploy and monitor the approved native ingresses
         run: python3 tools/deploy_native_core.py deploy
