@@ -24,6 +24,9 @@ jobs:
         run: |
           dotnet restore RulesCore.slnx
           dotnet build RulesCore.slnx -c Release --no-restore
+      - name: Audit direct and transitive NuGet dependencies
+        run: dotnet list RulesCore.slnx package --vulnerable --include-transitive --no-restore
+
       - name: Complete C# test suite (includes real HTTP public/private ingress tests)
         run: dotnet test RulesCore.slnx -c Release --no-build
       # Full discovery includes Character Origins and adjacent source contracts.
@@ -34,7 +37,12 @@ jobs:
           python3 tools/audit_native_baseline.py --native data/rulesets/first-party-001/native --strict
           python3 tools/validate_ruleset_split.py
       - name: Build native-only Docker image
-        run: docker build -t rules-core-phase3b:ci .
+        run: docker build --pull -t rules-core-phase3b:ci .
+
+      - name: Verify current .NET runtime
+        uses: LegendMaster03/dorks-and-dice-site/.github/actions/verify-dotnet@ca60526e55c44aec62298ff349caa84a75324226
+        with:
+          image: rules-core-phase3b:ci
       - name: Verify content-only Docker layering preserves the native catalog
         shell: bash
         run: |
@@ -55,6 +63,11 @@ jobs:
           updated=$(docker image inspect rules-core-content-only:ci --format '{{.Config.User}}')
           test -n "$original" && test "$original" != "root" && test "$updated" = "$original"
           test -n "$(docker logs rules-core-content-only-smoke 2>&1 | grep -oE 'fingerprint [0-9a-f]{64}' | head -1)"
+      - name: Verify content-only runtime
+        uses: LegendMaster03/dorks-and-dice-site/.github/actions/verify-dotnet@ca60526e55c44aec62298ff349caa84a75324226
+        with:
+          image: rules-core-content-only:ci
+
       - name: Docker public/private and readiness smoke
         shell: bash
         run: |
