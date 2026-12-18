@@ -52,7 +52,8 @@
       "kind": "trait",
       "name": "Escape Artist",
       "description": "On your turn, you can take the ordinary Disengage activity as a Bonus Action instead of an Action. This does not grant movement or automatically end a hold.",
-      "npcEncounterProcedure": "bonus-disengage"
+      "npcEncounterProcedure": "bonus-disengage",
+      "actionCostOverride": { "targetId": "activity.disengage", "from": "action", "to": "bonus-action" }
     },
     {
       "id": "trait.npc-ambush",

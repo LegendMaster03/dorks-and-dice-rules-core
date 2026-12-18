@@ -94,14 +94,6 @@ public interface INativeGrantedReactionActivityAuthority : INativeCombatActivity
     bool AuthorizesGrantedReaction(NativeCombatActivityState state, NativeCombatActivityCommand command);
 }
 
-/// <summary>Verify that this exact active source permits the actor to pay for
-/// ordinary Disengage with a Bonus Action. The source must be bound to the
-/// current encounter occurrence; the payment choice by itself grants nothing.</summary>
-public interface INativeBonusDisengageActivityAuthority : INativeCombatActivityAuthority
-{
-    bool AuthorizesBonusDisengage(NativeCombatActivityState state, NativeCombatActivityCommand command);
-}
-
 public sealed record NativeCombatActivityPlan(string Status,
     NativeCombatActivityState? State = null, string? Reason = null,
     NativeOffensiveAttackGrant? OffensiveAttack = null, string? ConsumedGrantedReactionId = null,
@@ -355,8 +347,8 @@ public static class NativeCombatActivityResolution
                 NativeCombatActivityKind.TotalDefense => ActionPayment(),
             NativeCombatActivityKind.Disengage => ActionPayment() ||
                 c.Payment == NativeCombatPayment.BonusAction &&
-                authority is INativeBonusDisengageActivityAuthority bonusDisengage &&
-                bonusDisengage.AuthorizesBonusDisengage(state, c),
+                NativeActivityCostTraits.Authorizes(authority, state, c,
+                    NativeActivityCostTraits.Disengage, NativeCombatPayment.PrimaryAction),
             NativeCombatActivityKind.BonusActivity or NativeCombatActivityKind.Dash =>
                 ActionPayment() || c.Payment == NativeCombatPayment.BonusAction,
             NativeCombatActivityKind.Reaction => c.Payment is NativeCombatPayment.Reaction or NativeCombatPayment.GrantedReaction,

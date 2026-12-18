@@ -18,7 +18,11 @@ public sealed record NativeOriginNpcTalentPreview(string TraitId, string Name, s
         var description = Text(trait, "description");
         var procedure = Text(trait, "npcEncounterProcedure");
         if (trait.TryGetProperty("skillBonuses", out _) || string.IsNullOrWhiteSpace(name) ||
-            string.IsNullOrWhiteSpace(description) || procedure is not (BonusDisengage or OpeningWeaponAdvantage))
+            string.IsNullOrWhiteSpace(description) || procedure is not (BonusDisengage or OpeningWeaponAdvantage) ||
+            (procedure == BonusDisengage
+                ? !NativeActivityCostTraits.Matches(trait, NativeActivityCostTraits.Disengage,
+                    NativeCombatPayment.PrimaryAction, NativeCombatPayment.BonusAction)
+                : trait.TryGetProperty("actionCostOverride", out _)))
             return false;
         preview = new(traitId, name, description, procedure);
         return true;
