@@ -1,0 +1,1654 @@
+{
+  "entries": [
+    {
+      "id": "trait.creature.rat-keen-smell",
+      "name": "Keen Smell",
+      "kind": "trait",
+      "description": "The rat has Advantage on Perception checks that rely on smell."
+    },
+    {
+      "id": "trait.creature.ape-rock",
+      "name": "Rock",
+      "kind": "trait",
+      "description": "Action. Throw a rock at one target using the Rock attack profile. Rock and Boulder Toss share one use. The pool starts ready; at the start of each turn, if spent, roll a d6 and restore the use on a 6."
+    },
+    {
+      "id": "trait.creature.ape-boulder-toss",
+      "name": "Boulder Toss",
+      "kind": "trait",
+      "description": "Action. Choose a point the ape can see within 90 feet. Each creature in a 5-foot-radius sphere centered there makes a Reflex save (DC 10 + the ape’s proficiency bonus + its Strength modifier). On a failure, it takes 7d6 Bludgeoning damage and falls Prone if it is at least one size category smaller than the ape. On a success, it takes half damage and does not fall Prone. Uses the same rechargeable use as Rock.",
+      "catalogReferences": [
+        "condition.prone",
+        "trait.creature.ape-rock"
+      ]
+    },
+    {
+      "id": "trait.creature.ape-leap",
+      "name": "Leap",
+      "kind": "trait",
+      "description": "Bonus Action. Spend 10 feet of movement to jump up to 30 feet."
+    },
+    {
+      "id": "trait.creature.ape-double-fist",
+      "name": "Double Fist",
+      "kind": "trait",
+      "description": "Action. Make two Fist attacks, choosing a legal target for each. This is not an Attack Action and does not grant additional attacks."
+    },
+    {
+      "id": "trait.creature.hyena-rampage",
+      "name": "Rampage",
+      "kind": "trait",
+      "description": "Bonus Action, once per Long Rest. Immediately after the hyena damages a creature that was already Bloodied, the hyena can move up to half its Speed and make one Bite attack."
+    },
+    {
+      "id": "trait.creature.rat-agile",
+      "name": "Agile",
+      "kind": "trait",
+      "description": "The rat does not provoke Opportunity Attacks when it leaves an enemy’s reach using its own movement."
+    },
+    {
+      "id": "trait.creature.seahorse-bubble-dash",
+      "name": "Bubble Dash",
+      "kind": "trait",
+      "description": "Action. While underwater, the seahorse moves up to its Swim Speed without provoking Opportunity Attacks. Use Bubble Dash only once per turn, regardless of action type."
+    },
+    {
+      "id": "trait.creature.seahorse-bubble-dash-quick",
+      "name": "Quick Bubble Dash",
+      "kind": "trait",
+      "description": "The seahorse can instead use Bubble Dash as a Bonus Action, moving up to half its Swim Speed. This counts toward the same once-per-turn limit.",
+      "catalogReferences": [
+        "trait.creature.seahorse-bubble-dash"
+      ]
+    },
+    {
+      "id": "trait.creature.seahorse-ram-run-up",
+      "name": "Ram Run-Up",
+      "kind": "trait",
+      "description": "If the seahorse moves at least 20 feet straight toward the target immediately before a successful Ram, roll d8s instead of d6s for that attack’s damage dice."
+    },
+    {
+      "id": "creature-progression.ape",
+      "name": "Ape progression",
+      "kind": "creatureProgression",
+      "catalogReferences": [
+        "creature-type.beast",
+        "trait.creature.ape-rock",
+        "trait.creature.ape-boulder-toss",
+        "trait.creature.ape-leap",
+        "trait.creature.ape-double-fist"
+      ],
+      "progression": {
+        "layer": "Creature",
+        "parentIds": [],
+        "changes": [
+          {
+            "level": 1,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 1
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.ape",
+                  "faces": 10,
+                  "fixedCount": 1,
+                  "fixedBaseHitPoints": 8
+                }
+              },
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 16
+              },
+              {
+                "section": "abilityScores",
+                "key": "dexterity",
+                "value": 14
+              },
+              {
+                "section": "abilityScores",
+                "key": "constitution",
+                "value": 14
+              },
+              {
+                "section": "abilityScores",
+                "key": "intelligence",
+                "value": 6
+              },
+              {
+                "section": "abilityScores",
+                "key": "wisdom",
+                "value": 12
+              },
+              {
+                "section": "abilityScores",
+                "key": "charisma",
+                "value": 7
+              },
+              {
+                "section": "creatureTypeIds",
+                "key": "creature-type.beast",
+                "value": true
+              },
+              {
+                "section": "sizeId",
+                "value": "size.medium"
+              },
+              {
+                "section": "defenseContributions",
+                "key": "size",
+                "value": 0
+              },
+              {
+                "section": "defenseContributions",
+                "key": "natural-armor",
+                "value": 0
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 2
+              },
+              {
+                "section": "resources",
+                "value": []
+              },
+              {
+                "section": "baseSaves",
+                "key": "fortitude",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "reflex",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "will",
+                "value": 0
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "walk",
+                "value": 30
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "climb",
+                "value": 30
+              },
+              {
+                "section": "functionalAnatomy",
+                "key": "arms",
+                "value": true
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "fist",
+                "value": {
+                  "id": "fist",
+                  "delivery": "melee",
+                  "governingAbility": "strength",
+                  "functionalAnatomyId": "arms",
+                  "damageProfile": {
+                    "damageDice": [
+                      {
+                        "damageTypeId": "bludgeoning",
+                        "count": 1,
+                        "faces": 4
+                      }
+                    ],
+                    "governingAbilityDamageGroupIndex": 0,
+                    "reachFeet": 5
+                  }
+                }
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "rock",
+                "value": {
+                  "id": "rock",
+                  "delivery": "ranged",
+                  "governingAbility": "strength",
+                  "functionalAnatomyId": "arms",
+                  "damageProfile": {
+                    "damageDice": [
+                      {
+                        "damageTypeId": "bludgeoning",
+                        "count": 2,
+                        "faces": 6
+                      }
+                    ],
+                    "governingAbilityDamageGroupIndex": 0,
+                    "normalRangeFeet": 25,
+                    "maximumRangeFeet": 50
+                  }
+                }
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.ape-rock",
+                "value": true
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.ape-double-fist",
+                "value": true
+              }
+            ]
+          },
+          {
+            "level": 2,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 2
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.ape",
+                  "faces": 10,
+                  "fixedCount": 2,
+                  "fixedBaseHitPoints": 16
+                }
+              },
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 17
+              },
+              {
+                "section": "abilityScores",
+                "key": "dexterity",
+                "value": 14
+              },
+              {
+                "section": "abilityScores",
+                "key": "constitution",
+                "value": 15
+              },
+              {
+                "section": "abilityScores",
+                "key": "intelligence",
+                "value": 6
+              },
+              {
+                "section": "abilityScores",
+                "key": "wisdom",
+                "value": 12
+              },
+              {
+                "section": "abilityScores",
+                "key": "charisma",
+                "value": 7
+              }
+            ]
+          },
+          {
+            "level": 3,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 3
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.ape",
+                  "faces": 10,
+                  "fixedCount": 3,
+                  "fixedBaseHitPoints": 25
+                }
+              },
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 18
+              },
+              {
+                "section": "abilityScores",
+                "key": "dexterity",
+                "value": 14
+              },
+              {
+                "section": "abilityScores",
+                "key": "constitution",
+                "value": 15
+              },
+              {
+                "section": "abilityScores",
+                "key": "intelligence",
+                "value": 6
+              },
+              {
+                "section": "abilityScores",
+                "key": "wisdom",
+                "value": 12
+              },
+              {
+                "section": "abilityScores",
+                "key": "charisma",
+                "value": 7
+              }
+            ]
+          },
+          {
+            "level": 4,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 4
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.ape",
+                  "faces": 10,
+                  "fixedCount": 4,
+                  "fixedBaseHitPoints": 34
+                }
+              },
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 20
+              },
+              {
+                "section": "abilityScores",
+                "key": "dexterity",
+                "value": 14
+              },
+              {
+                "section": "abilityScores",
+                "key": "constitution",
+                "value": 16
+              },
+              {
+                "section": "abilityScores",
+                "key": "intelligence",
+                "value": 7
+              },
+              {
+                "section": "abilityScores",
+                "key": "wisdom",
+                "value": 12
+              },
+              {
+                "section": "abilityScores",
+                "key": "charisma",
+                "value": 7
+              }
+            ]
+          },
+          {
+            "level": 5,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 5
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.ape",
+                  "faces": 10,
+                  "fixedCount": 5,
+                  "fixedBaseHitPoints": 44
+                }
+              },
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 21
+              },
+              {
+                "section": "abilityScores",
+                "key": "dexterity",
+                "value": 14
+              },
+              {
+                "section": "abilityScores",
+                "key": "constitution",
+                "value": 17
+              },
+              {
+                "section": "abilityScores",
+                "key": "intelligence",
+                "value": 7
+              },
+              {
+                "section": "abilityScores",
+                "key": "wisdom",
+                "value": 12
+              },
+              {
+                "section": "abilityScores",
+                "key": "charisma",
+                "value": 7
+              }
+            ]
+          },
+          {
+            "level": 6,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 6
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.ape",
+                  "faces": 10,
+                  "fixedCount": 6,
+                  "fixedBaseHitPoints": 55
+                }
+              },
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 22
+              },
+              {
+                "section": "abilityScores",
+                "key": "dexterity",
+                "value": 14
+              },
+              {
+                "section": "abilityScores",
+                "key": "constitution",
+                "value": 17
+              },
+              {
+                "section": "abilityScores",
+                "key": "intelligence",
+                "value": 7
+              },
+              {
+                "section": "abilityScores",
+                "key": "wisdom",
+                "value": 12
+              },
+              {
+                "section": "abilityScores",
+                "key": "charisma",
+                "value": 7
+              }
+            ]
+          },
+          {
+            "level": 7,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 7
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.ape",
+                  "faces": 10,
+                  "fixedCount": 7,
+                  "fixedBaseHitPoints": 67
+                }
+              },
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 23
+              },
+              {
+                "section": "abilityScores",
+                "key": "dexterity",
+                "value": 14
+              },
+              {
+                "section": "abilityScores",
+                "key": "constitution",
+                "value": 18
+              },
+              {
+                "section": "abilityScores",
+                "key": "intelligence",
+                "value": 7
+              },
+              {
+                "section": "abilityScores",
+                "key": "wisdom",
+                "value": 12
+              },
+              {
+                "section": "abilityScores",
+                "key": "charisma",
+                "value": 7
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "walk",
+                "value": 40
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "climb",
+                "value": 40
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "fist",
+                "value": {
+                  "id": "fist",
+                  "delivery": "melee",
+                  "governingAbility": "strength",
+                  "functionalAnatomyId": "arms",
+                  "damageProfile": {
+                    "damageDice": [
+                      {
+                        "damageTypeId": "bludgeoning",
+                        "count": 3,
+                        "faces": 10
+                      }
+                    ],
+                    "governingAbilityDamageGroupIndex": 0,
+                    "reachFeet": 10
+                  }
+                }
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.ape-boulder-toss",
+                "value": true
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.ape-leap",
+                "value": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "creature-preset-set.ape",
+      "name": "Ape statblock presets",
+      "kind": "creaturePresetSet",
+      "presets": [
+        {
+          "id": "ape",
+          "name": "Ape",
+          "totalLevel": 1
+        },
+        {
+          "id": "giant-ape",
+          "name": "Giant Ape",
+          "totalLevel": 7,
+          "sizeId": "size.huge"
+        }
+      ]
+    },
+    {
+      "id": "creature-progression.hyena",
+      "name": "Hyena progression",
+      "kind": "creatureProgression",
+      "catalogReferences": [
+        "creature-type.beast",
+        "trait.creature.pack-tactics",
+        "trait.creature.hyena-rampage"
+      ],
+      "progression": {
+        "layer": "Creature",
+        "parentIds": [],
+        "changes": [
+          {
+            "level": 1,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 2
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.hyena",
+                  "faces": 8,
+                  "fixedCount": 1,
+                  "fixedBaseHitPoints": 4
+                }
+              },
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 11
+              },
+              {
+                "section": "abilityScores",
+                "key": "dexterity",
+                "value": 13
+              },
+              {
+                "section": "abilityScores",
+                "key": "constitution",
+                "value": 12
+              },
+              {
+                "section": "abilityScores",
+                "key": "intelligence",
+                "value": 2
+              },
+              {
+                "section": "abilityScores",
+                "key": "wisdom",
+                "value": 12
+              },
+              {
+                "section": "abilityScores",
+                "key": "charisma",
+                "value": 5
+              },
+              {
+                "section": "creatureTypeIds",
+                "key": "creature-type.beast",
+                "value": true
+              },
+              {
+                "section": "sizeId",
+                "value": "size.medium"
+              },
+              {
+                "section": "defenseContributions",
+                "key": "size",
+                "value": 0
+              },
+              {
+                "section": "defenseContributions",
+                "key": "natural-armor",
+                "value": 0
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 2
+              },
+              {
+                "section": "resources",
+                "value": []
+              },
+              {
+                "section": "baseSaves",
+                "key": "fortitude",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "reflex",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "will",
+                "value": 0
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "walk",
+                "value": 50
+              },
+              {
+                "section": "functionalAnatomy",
+                "key": "jaw",
+                "value": true
+              },
+              {
+                "section": "senses",
+                "key": "sense.darkvision",
+                "value": 60
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "bite",
+                "value": {
+                  "id": "bite",
+                  "delivery": "melee",
+                  "governingAbility": "strength",
+                  "functionalAnatomyId": "jaw",
+                  "damageProfile": {
+                    "damageDice": [
+                      {
+                        "damageTypeId": "piercing",
+                        "count": 1,
+                        "faces": 6
+                      }
+                    ],
+                    "governingAbilityDamageGroupIndex": 0,
+                    "reachFeet": 5
+                  }
+                }
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.pack-tactics",
+                "value": true
+              }
+            ]
+          },
+          {
+            "level": 2,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 2
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.hyena",
+                  "faces": 8,
+                  "fixedCount": 2,
+                  "fixedBaseHitPoints": 10
+                }
+              },
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 12
+              },
+              {
+                "section": "abilityScores",
+                "key": "dexterity",
+                "value": 13
+              },
+              {
+                "section": "abilityScores",
+                "key": "constitution",
+                "value": 13
+              },
+              {
+                "section": "abilityScores",
+                "key": "intelligence",
+                "value": 2
+              },
+              {
+                "section": "abilityScores",
+                "key": "wisdom",
+                "value": 12
+              },
+              {
+                "section": "abilityScores",
+                "key": "charisma",
+                "value": 6
+              }
+            ]
+          },
+          {
+            "level": 3,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 3
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.hyena",
+                  "faces": 8,
+                  "fixedCount": 3,
+                  "fixedBaseHitPoints": 16
+                }
+              },
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 14
+              },
+              {
+                "section": "abilityScores",
+                "key": "dexterity",
+                "value": 14
+              },
+              {
+                "section": "abilityScores",
+                "key": "constitution",
+                "value": 13
+              },
+              {
+                "section": "abilityScores",
+                "key": "intelligence",
+                "value": 2
+              },
+              {
+                "section": "abilityScores",
+                "key": "wisdom",
+                "value": 12
+              },
+              {
+                "section": "abilityScores",
+                "key": "charisma",
+                "value": 6
+              }
+            ]
+          },
+          {
+            "level": 4,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 3
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.hyena",
+                  "faces": 8,
+                  "fixedCount": 4,
+                  "fixedBaseHitPoints": 23
+                }
+              },
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 15
+              },
+              {
+                "section": "abilityScores",
+                "key": "dexterity",
+                "value": 14
+              },
+              {
+                "section": "abilityScores",
+                "key": "constitution",
+                "value": 14
+              },
+              {
+                "section": "abilityScores",
+                "key": "intelligence",
+                "value": 2
+              },
+              {
+                "section": "abilityScores",
+                "key": "wisdom",
+                "value": 12
+              },
+              {
+                "section": "abilityScores",
+                "key": "charisma",
+                "value": 7
+              }
+            ]
+          },
+          {
+            "level": 5,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 4
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.hyena",
+                  "faces": 8,
+                  "fixedCount": 5,
+                  "fixedBaseHitPoints": 31
+                }
+              },
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 16
+              },
+              {
+                "section": "abilityScores",
+                "key": "dexterity",
+                "value": 14
+              },
+              {
+                "section": "abilityScores",
+                "key": "constitution",
+                "value": 14
+              },
+              {
+                "section": "abilityScores",
+                "key": "intelligence",
+                "value": 2
+              },
+              {
+                "section": "abilityScores",
+                "key": "wisdom",
+                "value": 12
+              },
+              {
+                "section": "abilityScores",
+                "key": "charisma",
+                "value": 7
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "bite",
+                "value": {
+                  "id": "bite",
+                  "delivery": "melee",
+                  "governingAbility": "strength",
+                  "functionalAnatomyId": "jaw",
+                  "damageProfile": {
+                    "damageDice": [
+                      {
+                        "damageTypeId": "piercing",
+                        "count": 2,
+                        "faces": 6
+                      }
+                    ],
+                    "governingAbilityDamageGroupIndex": 0,
+                    "reachFeet": 5
+                  }
+                }
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.hyena-rampage",
+                "value": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "creature-preset-set.hyena",
+      "name": "Hyena statblock presets",
+      "kind": "creaturePresetSet",
+      "presets": [
+        {
+          "id": "hyena",
+          "name": "Hyena",
+          "totalLevel": 1
+        },
+        {
+          "id": "giant-hyena",
+          "name": "Giant Hyena",
+          "totalLevel": 5,
+          "sizeId": "size.large"
+        }
+      ]
+    },
+    {
+      "id": "creature-progression.rat",
+      "name": "Rat progression",
+      "kind": "creatureProgression",
+      "catalogReferences": [
+        "creature-type.beast",
+        "trait.creature.rat-agile",
+        "trait.creature.rat-keen-smell",
+        "trait.creature.pack-tactics"
+      ],
+      "progression": {
+        "layer": "Creature",
+        "parentIds": [],
+        "changes": [
+          {
+            "level": 1,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 2
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.rat",
+                  "faces": 4,
+                  "fixedCount": 1,
+                  "fixedBaseHitPoints": 2
+                }
+              },
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 2
+              },
+              {
+                "section": "abilityScores",
+                "key": "dexterity",
+                "value": 11
+              },
+              {
+                "section": "abilityScores",
+                "key": "constitution",
+                "value": 9
+              },
+              {
+                "section": "abilityScores",
+                "key": "intelligence",
+                "value": 2
+              },
+              {
+                "section": "abilityScores",
+                "key": "wisdom",
+                "value": 10
+              },
+              {
+                "section": "abilityScores",
+                "key": "charisma",
+                "value": 4
+              },
+              {
+                "section": "creatureTypeIds",
+                "key": "creature-type.beast",
+                "value": true
+              },
+              {
+                "section": "sizeId",
+                "value": "size.tiny"
+              },
+              {
+                "section": "defenseContributions",
+                "key": "size",
+                "value": 2
+              },
+              {
+                "section": "defenseContributions",
+                "key": "natural-armor",
+                "value": 0
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 2
+              },
+              {
+                "section": "resources",
+                "value": []
+              },
+              {
+                "section": "baseSaves",
+                "key": "fortitude",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "reflex",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "will",
+                "value": 0
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "walk",
+                "value": 20
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "climb",
+                "value": 20
+              },
+              {
+                "section": "functionalAnatomy",
+                "key": "jaw",
+                "value": true
+              },
+              {
+                "section": "senses",
+                "key": "sense.darkvision",
+                "value": 30
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "Bite",
+                "value": {
+                  "id": "Bite",
+                  "delivery": "melee",
+                  "governingAbility": "dexterity",
+                  "functionalAnatomyId": "jaw",
+                  "damageProfile": {
+                    "damageDice": [
+                      {
+                        "damageTypeId": "piercing",
+                        "count": 0,
+                        "faces": 0,
+                        "staticModifier": 1
+                      }
+                    ],
+                    "reachFeet": 5
+                  }
+                }
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.rat-agile",
+                "value": true
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.rat-keen-smell",
+                "value": true
+              }
+            ]
+          },
+          {
+            "level": 2,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 2
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.rat",
+                  "faces": 4,
+                  "fixedCount": 2,
+                  "fixedBaseHitPoints": 4
+                }
+              },
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 5
+              },
+              {
+                "section": "abilityScores",
+                "key": "dexterity",
+                "value": 14
+              },
+              {
+                "section": "abilityScores",
+                "key": "constitution",
+                "value": 10
+              },
+              {
+                "section": "abilityScores",
+                "key": "intelligence",
+                "value": 2
+              },
+              {
+                "section": "abilityScores",
+                "key": "wisdom",
+                "value": 10
+              },
+              {
+                "section": "abilityScores",
+                "key": "charisma",
+                "value": 4
+              }
+            ]
+          },
+          {
+            "level": 3,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 3
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.rat",
+                  "faces": 4,
+                  "fixedCount": 3,
+                  "fixedBaseHitPoints": 7
+                }
+              },
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 7
+              },
+              {
+                "section": "abilityScores",
+                "key": "dexterity",
+                "value": 16
+              },
+              {
+                "section": "abilityScores",
+                "key": "constitution",
+                "value": 11
+              },
+              {
+                "section": "abilityScores",
+                "key": "intelligence",
+                "value": 2
+              },
+              {
+                "section": "abilityScores",
+                "key": "wisdom",
+                "value": 10
+              },
+              {
+                "section": "abilityScores",
+                "key": "charisma",
+                "value": 4
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "walk",
+                "value": 30
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "climb",
+                "value": 30
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "Bite",
+                "value": {
+                  "id": "Bite",
+                  "delivery": "melee",
+                  "governingAbility": "dexterity",
+                  "functionalAnatomyId": "jaw",
+                  "damageProfile": {
+                    "damageDice": [
+                      {
+                        "damageTypeId": "piercing",
+                        "count": 1,
+                        "faces": 4
+                      }
+                    ],
+                    "governingAbilityDamageGroupIndex": 0,
+                    "reachFeet": 5
+                  }
+                }
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.pack-tactics",
+                "value": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "creature-preset-set.rat",
+      "name": "Rat statblock presets",
+      "kind": "creaturePresetSet",
+      "presets": [
+        {
+          "id": "rat",
+          "name": "Rat",
+          "totalLevel": 1
+        },
+        {
+          "id": "giant-rat",
+          "name": "Giant Rat",
+          "totalLevel": 3,
+          "sizeId": "size.small"
+        }
+      ]
+    },
+    {
+      "id": "creature-progression.seahorse",
+      "name": "Seahorse progression",
+      "kind": "creatureProgression",
+      "catalogReferences": [
+        "creature-type.beast",
+        "trait.creature.water-breathing",
+        "trait.creature.seahorse-bubble-dash",
+        "trait.creature.seahorse-bubble-dash-quick",
+        "trait.creature.seahorse-ram-run-up"
+      ],
+      "progression": {
+        "layer": "Creature",
+        "parentIds": [],
+        "changes": [
+          {
+            "level": 1,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 0
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.seahorse",
+                  "faces": 8,
+                  "fixedCount": 1,
+                  "fixedBaseHitPoints": 2
+                }
+              },
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 1
+              },
+              {
+                "section": "abilityScores",
+                "key": "dexterity",
+                "value": 12
+              },
+              {
+                "section": "abilityScores",
+                "key": "constitution",
+                "value": 8
+              },
+              {
+                "section": "abilityScores",
+                "key": "intelligence",
+                "value": 1
+              },
+              {
+                "section": "abilityScores",
+                "key": "wisdom",
+                "value": 10
+              },
+              {
+                "section": "abilityScores",
+                "key": "charisma",
+                "value": 2
+              },
+              {
+                "section": "creatureTypeIds",
+                "key": "creature-type.beast",
+                "value": true
+              },
+              {
+                "section": "sizeId",
+                "value": "size.tiny"
+              },
+              {
+                "section": "defenseContributions",
+                "key": "size",
+                "value": 2
+              },
+              {
+                "section": "defenseContributions",
+                "key": "natural-armor",
+                "value": 0
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 2
+              },
+              {
+                "section": "resources",
+                "value": []
+              },
+              {
+                "section": "baseSaves",
+                "key": "fortitude",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "reflex",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "will",
+                "value": 0
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "walk",
+                "value": 5
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "swim",
+                "value": 20
+              },
+              {
+                "section": "functionalAnatomy",
+                "key": "head",
+                "value": true
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.water-breathing",
+                "value": true
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.seahorse-bubble-dash",
+                "value": true
+              }
+            ]
+          },
+          {
+            "level": 2,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 1
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.seahorse",
+                  "faces": 8,
+                  "fixedCount": 2,
+                  "fixedBaseHitPoints": 5
+                }
+              },
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 6
+              },
+              {
+                "section": "abilityScores",
+                "key": "dexterity",
+                "value": 12
+              },
+              {
+                "section": "abilityScores",
+                "key": "constitution",
+                "value": 9
+              },
+              {
+                "section": "abilityScores",
+                "key": "intelligence",
+                "value": 1
+              },
+              {
+                "section": "abilityScores",
+                "key": "wisdom",
+                "value": 11
+              },
+              {
+                "section": "abilityScores",
+                "key": "charisma",
+                "value": 3
+              }
+            ]
+          },
+          {
+            "level": 3,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 2
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.seahorse",
+                  "faces": 8,
+                  "fixedCount": 3,
+                  "fixedBaseHitPoints": 12
+                }
+              },
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 10
+              },
+              {
+                "section": "abilityScores",
+                "key": "dexterity",
+                "value": 12
+              },
+              {
+                "section": "abilityScores",
+                "key": "constitution",
+                "value": 10
+              },
+              {
+                "section": "abilityScores",
+                "key": "intelligence",
+                "value": 2
+              },
+              {
+                "section": "abilityScores",
+                "key": "wisdom",
+                "value": 11
+              },
+              {
+                "section": "abilityScores",
+                "key": "charisma",
+                "value": 4
+              }
+            ]
+          },
+          {
+            "level": 4,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 3
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.seahorse",
+                  "faces": 8,
+                  "fixedCount": 4,
+                  "fixedBaseHitPoints": 20
+                }
+              },
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 15
+              },
+              {
+                "section": "abilityScores",
+                "key": "dexterity",
+                "value": 12
+              },
+              {
+                "section": "abilityScores",
+                "key": "constitution",
+                "value": 11
+              },
+              {
+                "section": "abilityScores",
+                "key": "intelligence",
+                "value": 2
+              },
+              {
+                "section": "abilityScores",
+                "key": "wisdom",
+                "value": 12
+              },
+              {
+                "section": "abilityScores",
+                "key": "charisma",
+                "value": 5
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "swim",
+                "value": 40
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "ram",
+                "value": {
+                  "id": "ram",
+                  "delivery": "melee",
+                  "governingAbility": "strength",
+                  "functionalAnatomyId": "head",
+                  "damageProfile": {
+                    "damageDice": [
+                      {
+                        "damageTypeId": "bludgeoning",
+                        "count": 2,
+                        "faces": 6
+                      }
+                    ],
+                    "governingAbilityDamageGroupIndex": 0,
+                    "reachFeet": 5
+                  }
+                }
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.seahorse-bubble-dash-quick",
+                "value": true
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.seahorse-ram-run-up",
+                "value": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "creature-preset-set.seahorse",
+      "name": "Seahorse statblock presets",
+      "kind": "creaturePresetSet",
+      "presets": [
+        {
+          "id": "seahorse",
+          "name": "Seahorse",
+          "totalLevel": 1
+        },
+        {
+          "id": "giant-seahorse",
+          "name": "Giant Seahorse",
+          "totalLevel": 4,
+          "sizeId": "size.large"
+        }
+      ]
+    }
+  ]
+}

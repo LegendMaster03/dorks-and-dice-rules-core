@@ -44,3 +44,15 @@ The following 21 active source Beast entries are intentionally not called native
 | Rat, Owl | Integration gates, not new creature-design decisions: preserve fixed Rat → Swarm parity and Owl’s established level-free projection in the tests and consumers before a cutover. |
 
 Outside Beast, the two simple awakened plants could be authored without an unresolved Type decision. Do not assume that the remaining imported giant Celestials, catch-all Monstrosities, magical alterations, or Origin candidates are interchangeable with ordinary Beasts. They need scoped decisions, not a bulk retag. These are statblock and preview changes; they do not add live action settlement, encounters, companions, or class content.
+
+## Closing the Beast review
+
+The 21 previously open entries resolve as 12 authored native progressions, seven editable Giant presets replacing duplicate active imports, and two intentionally fixed references. Independent SRD and working evidence are unchanged.
+
+- **Native Grapple:** Constrictor Snake and Crocodile have shared ordinary/Giant progressions. The coils and jaw are different anatomy; bite-contact holds use the existing opposed Grapple check and native escape. Giant Crab and Giant Scorpion occupy their claws independently, so releasing one frees only that claw and the Scorpion can still Sting. Crocodile and Tyrannosaurus Rex cannot Tail a target currently held in their own jaw. That attack restriction is not a general Grapple rule.
+- **Octopus:** An editable Giant preset uses the same progression. Compression overrides squeezing at the current size, with the approved Tiny-to-Gargantuan table and explicit minimums taking precedence. Size does not change Ink Cloud. Level changes its underwater cube from 5 to 10 feet; both tiers share the same Reaction triggers and recovery.
+- **Giant Toad and Giant Spider:** Toad uses the exact jaw hold and a target at least one category smaller. Existing Blinded, Restrained and cover rules describe containment without a new condition. Escape Artist versus the Toad's grapple check lets the target exit alive; acid is Toad-specific. Web is an ordinary destructible object, and its destruction clears only its own Restrained effect.
+- **Ape, Hyena, Rat and Seahorse:** Giant variants are editable presets. Boulder Toss and ordinary Rock use the same recharge, while Leap is separate. Rampage unlocks independently of size without removing Pack Tactics. Rat retains Agile and gains Pack Tactics by level; the default Rat preserves the former Loose/Medium/14 HP Swarm output. Seahorse has no attack at early levels and later gets Ram and the half-speed Bonus Action Bubble Dash alongside the full-speed Action, sharing a once-per-turn limit.
+- **Owl and Giant Insect:** Owl remains a level-free preview. Giant Insect remains a fixed spell-generated reference, not a size or level preset.
+
+Ordinary statblocks, editable presets, and rules text are available through Rules Core previews. Existing Grapple state and Swallow prerequisites are tested separately from authored rules text. This pass does not wire live execution of attack-triggered holds, containment, webs, ink, or recharge.

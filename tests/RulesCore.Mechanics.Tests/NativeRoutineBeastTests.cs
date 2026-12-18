@@ -43,7 +43,10 @@ public sealed class NativeRoutineBeastTests
             Assert.Equal(creatureType, x.CreatureTypeId);
             Assert.Null(x.SourceCombat);
             Assert.Null(x.ChallengeRating);
-            Assert.NotEmpty(x.NaturalAttackProfiles!);
+            if (id == "monster.seahorse" && level < 4)
+                Assert.Empty(x.NaturalAttackProfiles ?? []);
+            else
+                Assert.NotEmpty(x.NaturalAttackProfiles!);
             Assert.True(x.Values["hit-points.maximum"].Value is int hp && hp > lastHp, $"{id} level {level}: invalid HP");
             lastHp = Assert.IsType<int>(x.Values["hit-points.maximum"].Value);
             Assert.NotNull(x.Values["ac.normal"].Value);
@@ -110,8 +113,8 @@ public sealed class NativeRoutineBeastTests
         Assert.Contains(spider.ReferenceTraits!, t => t.Name == "Web Sense");
         Assert.Equal(2, Assert.Single(Assert.Single(spider.NaturalAttackProfiles!).DamageDice, d => d.DamageTypeId == "poison").Count);
         Assert.Equal("sting", Assert.Single(p.ProjectAtLevel("monster.scorpion", 1).NaturalAttackProfiles!).ProfileId);
-        Assert.Null(p.AuthoredLevelRange("monster.giant-spider"));
-        Assert.Null(p.AuthoredLevelRange("monster.giant-scorpion"));
+        Assert.NotNull(p.AuthoredLevelRange("monster.giant-spider"));
+        Assert.NotNull(p.AuthoredLevelRange("monster.giant-scorpion"));
     }
 
     [Fact]

@@ -97,7 +97,15 @@ public sealed class NativeMechanicsApiTests
             Assert.Equal(HttpStatusCode.NotFound, (await Get("monster.giant-" + species)).Code);
         }
         Assert.Equal(HttpStatusCode.BadRequest, (await Get("monster.frog?size=banana")).Code);
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Get("monster.giant-toad?size=size.small")).Code);
+        var resizedToad = await Get("monster.giant-toad?size=size.small");
+        Assert.Equal(HttpStatusCode.OK, resizedToad.Code);
+        Assert.Equal("size.small", resizedToad.Body.GetProperty("sizeId").GetString());
+        var octopus = await Get("monster.octopus?preset=giant-octopus&size=size.small");
+        Assert.Equal(HttpStatusCode.OK, octopus.Code);
+        Assert.Contains(octopus.Body.GetProperty("referenceTraits").EnumerateArray(), trait =>
+            trait.GetProperty("name").GetString() == "Ink Cloud" &&
+            trait.GetProperty("description").GetString()!.Contains("10-foot cube"));
+        Assert.Equal(HttpStatusCode.NotFound, (await Get("monster.giant-octopus")).Code);
     }
 
     [Fact]
@@ -147,7 +155,9 @@ public sealed class NativeMechanicsApiTests
         Assert.Equal("monster.rat", preview.GetProperty("memberDefinitionId").GetString());
         Assert.Equal(14, preview.GetProperty("maximumHitPoints").GetInt32());
         Assert.True(preview.GetProperty("shareOccupiedSpace").GetBoolean());
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Get(rat + "?level=1")).Status);
+        Assert.Equal(HttpStatusCode.OK, (await Get(rat + "?level=1")).Status);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Get(rat + "?level=99")).Status);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Get(prefix + "monster.owl?level=1")).Status);
         Assert.Equal(HttpStatusCode.BadRequest, (await Get(rat + "?advanced=true")).Status);
 
         var wolf = await Get(prefix + "monster.wolf/swarm?level=2");

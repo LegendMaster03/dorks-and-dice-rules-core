@@ -286,8 +286,9 @@ public sealed class NativeSwarmCombatantTests
         var injured = projector.GenerateSwarm("rat-group", rat, options: shape, currentHitPoints: 7);
         Assert.Equal("bloodied", injured.Strength);
         Assert.Equal(1, Assert.Single(injured.Attack!.DamageDice).StaticModifier);
-        Assert.Equal("unresolved", projector.GenerateSwarm("rat-group", rat, memberLevel: 2).Status);
-        Assert.Equal("unresolved", projector.GenerateSwarm("rat-group", rat, memberSize: "size.medium").Status);
+        Assert.Equal(full.Attack!.DamageDice.ToArray(), projector.GenerateSwarm("rat-group", rat, memberLevel: 1, options: shape).Attack!.DamageDice.ToArray());
+        Assert.Equal("unresolved", projector.GenerateSwarm("rat-group", rat, memberLevel: 99).Status);
+        Assert.Equal("size.medium", projector.GenerateSwarm("rat-group", rat, memberSize: "size.medium").MemberSizeId);
 
         var wolf = projector.GenerateSwarm("wolf-group", "monster.wolf", memberLevel: 2);
         Assert.True(wolf.Status == "preview", wolf.Reason);

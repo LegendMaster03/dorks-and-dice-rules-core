@@ -51,7 +51,19 @@
     "monster.crab",
     "monster.elk",
     "monster.goat",
-    "monster.warhorse"
+    "monster.warhorse",
+    "monster.constrictor-snake",
+    "monster.crocodile",
+    "monster.giant-crab",
+    "monster.giant-scorpion",
+    "monster.tyrannosaurus-rex",
+    "monster.octopus",
+    "monster.giant-toad",
+    "monster.giant-spider",
+    "monster.ape",
+    "monster.hyena",
+    "monster.rat",
+    "monster.seahorse"
   ],
   "retired": [
     {
@@ -83,6 +95,41 @@
       "sourceId": "monster.giant-goat",
       "replacementId": "monster.goat",
       "presetId": "giant-goat"
+    },
+    {
+      "sourceId": "monster.giant-constrictor-snake",
+      "replacementId": "monster.constrictor-snake",
+      "presetId": "giant-constrictor-snake"
+    },
+    {
+      "sourceId": "monster.giant-crocodile",
+      "replacementId": "monster.crocodile",
+      "presetId": "giant-crocodile"
+    },
+    {
+      "sourceId": "monster.giant-octopus",
+      "replacementId": "monster.octopus",
+      "presetId": "giant-octopus"
+    },
+    {
+      "sourceId": "monster.giant-ape",
+      "replacementId": "monster.ape",
+      "presetId": "giant-ape"
+    },
+    {
+      "sourceId": "monster.giant-hyena",
+      "replacementId": "monster.hyena",
+      "presetId": "giant-hyena"
+    },
+    {
+      "sourceId": "monster.giant-rat",
+      "replacementId": "monster.rat",
+      "presetId": "giant-rat"
+    },
+    {
+      "sourceId": "monster.giant-seahorse",
+      "replacementId": "monster.seahorse",
+      "presetId": "giant-seahorse"
     }
   ],
   "convertedOtherTypes": {

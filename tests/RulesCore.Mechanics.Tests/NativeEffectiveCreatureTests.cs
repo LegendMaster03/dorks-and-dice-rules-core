@@ -5253,27 +5253,22 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         Assert.Empty(owl.NaturalAttackAccuracy);
         var talons = Assert.Single(owl.SourceCombat!.Attacks);
         Assert.Equal(new NativeContextualDamageDice("slashing", 0, 0, 1), talons.Damage);
-        // A third real catalog creature has no separate effective profile.
-        // It resolves through the same ordinary input and projection path.
-        var bear = p.ProjectEffective(new(native.RulesetId, native.Fingerprint, "monster.brown-bear", "bear-a", []));
+        // The owl uses the fixed preview path; the Brown Bear was
+        // promoted separately and must use an authored creature level.
+        Assert.Null(owl.CreatureLevel);
+        Assert.Null(p.AuthoredLevelRange("monster.owl"));
+        const string bearId = "monster.brown-bear";
+        var bear = p.ProjectAtLevel(bearId, p.DefaultPreviewLevel(bearId)!.Value);
         Assert.Equal("partial", bear.Status);
-        Assert.Equal(22, bear.Values["hit-points.maximum"].Value);
-        Assert.Equal(3, Assert.Single(bear.HitDice).Maximum);
-        Assert.Equal(10, Assert.Single(bear.HitDice).Faces);
+        Assert.NotNull(bear.CreatureLevel);
+        Assert.True(bear.Values["hit-points.maximum"].Value > 0);
         Assert.Equal(30, bear.Values["movement.climb"].Value);
         Assert.Equal("creature-type.beast", bear.CreatureTypeId);
         Assert.Equal("size.large", bear.SizeId);
-        Assert.Equal(2, bear.SourceCombat!.Attacks.Count);
-        Assert.Equal("unsupported", bear.Values["ac.normal"].Status);
-        Assert.Equal("unsupported", bear.Values["combat.base-attack-bonus"].Status);
-        Assert.Equal(2,bear.Values["proficiency.bonus"].Value);
-        Assert.Equal(8,bear.TypeDefaults!.HitDieFaces);
-        Assert.Equal(new[]{"fortitude","reflex"},bear.TypeDefaults.StrongSaves);
-        Assert.Equal(10,Assert.Single(bear.HitDice).Faces); // explicit statblock override
-        Assert.Contains(bear.Issues, issue => issue.Code == "resource-entitlements-unresolved");
-        var improvedBear = p.ProjectEffective(new(native.RulesetId, native.Fingerprint, "monster.brown-bear", "bear-b", [],
-            Permanent: new(AbilityAdditions: new Dictionary<string, int> { ["constitution"] = 2 })));
-        Assert.Equal(25, improvedBear.Values["hit-points.maximum"].Value);
+        Assert.Null(bear.SourceCombat);
+        Assert.Contains(bear.NaturalAttackProfiles!, a => a.ProfileId == "bite");
+        Assert.Equal(8, bear.TypeDefaults!.HitDieFaces);
+        Assert.Equal(new[] { "fortitude", "reflex" }, bear.TypeDefaults.StrongSaves);
     }
 
     [Theory]
