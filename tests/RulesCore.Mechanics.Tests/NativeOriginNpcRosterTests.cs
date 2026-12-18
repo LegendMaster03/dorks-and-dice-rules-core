@@ -178,6 +178,36 @@ public sealed class NativeOriginNpcRosterTests
         }
     }
 
+    [Theory]
+    [InlineData("bandit-captain")]
+    [InlineData("gladiator")]
+    [InlineData("druid")]
+    public void StuddedLeatherUsesSharedArmorMathWithoutChangingBaseOrTouch(string role)
+    {
+        var catalog = Catalog.Value;
+        var engine = new NativeEquipmentQualifications(catalog);
+        var leather = engine.ResolveOrdinaryArmorPhysical("baseitem.leather-armor", "suit", 1);
+        var studded = engine.ResolveOrdinaryArmorPhysical("baseitem.studded-leather-armor", "suit", 1);
+        Assert.Equal("resolved", studded.Status);
+        Assert.Equal(leather.EquipmentTypeId, studded.EquipmentTypeId);
+        Assert.Equal(leather.ArmorCheckPenalty - 1, studded.ArmorCheckPenalty);
+        Assert.Equal(leather.SpeedAdjustmentFeet, studded.SpeedAdjustmentFeet);
+        Assert.Equal(3, studded.DefenseContributions!["armor"]);
+        Assert.Equal(0, studded.DefenseContributions["armor-avoidance"]);
+
+        var owner = new NativeOriginNpcPresets(catalog);
+        var baseline = owner.Preview("npc-preset.bandit", "species.elf", 5);
+        var actual = owner.Preview("npc-preset." + role, "species.elf", 5);
+        Assert.Equal("preview", actual.Status);
+        Assert.Equal(1, Assert.Single(actual.Loadout!, item => item.ItemId == "baseitem.studded-leather-armor").Quantity);
+        var before = baseline.Preview!.Statblock!.Values;
+        var after = actual.Preview!.Statblock!.Values;
+        foreach (var key in new[] { "ac.base", "ac.touch", "ac.touch-flat-footed", "movement.walk" })
+            Assert.Equal(before[key].Value, after[key].Value);
+        foreach (var key in new[] { "ac.normal", "ac.flat-footed" })
+            Assert.Equal(before[key].Value + 1, after[key].Value);
+    }
+
     [Fact]
     public void LifeExperienceRolesAreNotCreaturesAndAssassinAndSpyRemain()
     {

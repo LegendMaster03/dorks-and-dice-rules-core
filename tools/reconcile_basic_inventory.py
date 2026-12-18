@@ -39,9 +39,13 @@ ARMOR_ADDITIONAL_LINKS = {
     "baseitem.brigandine": "equipment.armor.brigandine",
     "baseitem.heavy-lamellar-armor": "equipment.armor.heavy-lamellar"
 }
+# Built-in catalog variants share their base type's training and handling.
+# These adjustments are not an attachable modification or a stacking rule.
+ARMOR_REFERENCE_VARIANTS = {
+    "baseitem.studded-leather-armor": ("equipment.armor.leather", 5, 1, -1),
+}
 ARMOR_UNRESOLVED_VARIANTS = {
     "baseitem.ring-mail": "reinforced textile variant; base construction unresolved",
-    "baseitem.studded-leather-armor": "reinforced Leather Armor variant; modification unresolved"
 }
 
 CATEGORIES = {
@@ -244,6 +248,13 @@ def generate():
         item["status"] = "inventory-facts-only"
         if identity in ARMOR_STANDARD_LINKS:
             apply_ordinary_armor(item, taxonomy[ARMOR_STANDARD_LINKS[identity]])
+        elif identity in ARMOR_REFERENCE_VARIANTS:
+            equipment_id, added_mass, protection, acp = ARMOR_REFERENCE_VARIANTS[identity]
+            name = item["name"]
+            apply_ordinary_armor(item, taxonomy[equipment_id])
+            item.update(name=name, weight=item["weight"] + added_mass, armorVariantAdjustments={
+                "protectionContribution": protection, "armorCheckPenalty": acp,
+            })
         elif identity in ARMOR_UNRESOLVED_VARIANTS:
             item.update(status="armor-variant-unresolved",
                         armorVariantReconciliation=ARMOR_UNRESOLVED_VARIANTS[identity])
@@ -259,7 +270,7 @@ def generate():
                 "reason": "Owner-authorized nonmagical item identity and physical inventory facts; edition references retain differences; preserved staged mechanics are unchanged and not executed.",
                 "changedPaths": sorted(changed_paths(item, historical)),
             }
-            if identity in ARMOR_STANDARD_LINKS or identity in ARMOR_UNRESOLVED_VARIANTS:
+            if identity in ARMOR_STANDARD_LINKS or identity in ARMOR_REFERENCE_VARIANTS or identity in ARMOR_UNRESOLVED_VARIANTS:
                 divergences[identity].update(
                     reconciliationDocument=ARMOR_RECONCILIATION,
                     reason="Owner-approved ordinary armor reconciliation; native reference statistics or explicitly unresolved variant status replace source assumptions; edition references and staged mechanics remain unchanged.")
@@ -282,7 +293,7 @@ def generate():
     if not previous.keys() <= current.keys():
         raise ValueError("Existing native item omitted: " + str(previous.keys() - current.keys()))
     for identity, row in previous.items():
-        if identity in ARMOR_STANDARD_LINKS:
+        if identity in ARMOR_STANDARD_LINKS or identity in ARMOR_REFERENCE_VARIANTS:
             # Only explicit approved armor may replace source mass/link.
             approved = current[identity]
             source_masses = {ref.get("weightPounds") for ref in approved["srdReferences"]}
@@ -305,7 +316,7 @@ def generate():
                    "qualificationLinks": sum("equipmentTypeId" in x for x in definitions),
                    "stagedMirrors": len(divergences), "missingWorking": len(missing)},
         "categories": dict(sorted(Counter(x["inventoryCategory"] for x in definitions).items())),
-        "ordinaryArmorReferences": len(ARMOR_STANDARD_LINKS) + len(ARMOR_ADDITIONAL_LINKS),
+        "ordinaryArmorReferences": len(ARMOR_STANDARD_LINKS) + len(ARMOR_ADDITIONAL_LINKS) + len(ARMOR_REFERENCE_VARIANTS),
         "unresolvedArmorVariants": ARMOR_UNRESOLVED_VARIANTS,
         "renamedSourceIds": ALIASES, "weightConflicts": conflicts, "unresolvedWeightIds": unresolved,
         "categoryConflicts": categories_conflict, "withoutStagedMirror": missing,

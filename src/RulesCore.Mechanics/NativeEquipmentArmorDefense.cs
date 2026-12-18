@@ -79,6 +79,21 @@ public sealed partial class NativeEquipmentQualifications
             acp is < -1_000_000 or > 0 || speed is < -1_000_000 or > 0)
             return Fail("invalid-ordinary-armor-statistics");
 
+        // Factory-built variants are part of the catalog definition. They
+        // inherit type, avoidance, speed and handling; no occurrence-level
+        // modifier is read here or allowed to bypass the verified-fit gate.
+        if (item.Definition.TryGetProperty("armorVariantAdjustments", out _))
+        {
+            if (!TryObject(item.Definition, "armorVariantAdjustments", out var variant) ||
+                Number(variant, "protectionContribution") is not int addedProtection ||
+                Number(variant, "armorCheckPenalty") is not int addedAcp ||
+                addedProtection < 0 || addedProtection > 1_000_000 - protection ||
+                addedAcp > 0 || addedAcp < -1_000_000 - acp)
+                return Fail("invalid-ordinary-armor-variant");
+            protection += addedProtection;
+            acp += addedAcp;
+        }
+
         return new("resolved", holdingId, revision, typeId,
             new Dictionary<string, int>(StringComparer.Ordinal)
             {

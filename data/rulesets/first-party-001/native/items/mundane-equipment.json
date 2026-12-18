@@ -2638,7 +2638,7 @@
     "name": "Studded Leather Armor",
     "kind": "item",
     "inventoryCategory": "armor",
-    "weight": 13,
+    "weight": 20,
     "weightUnit": "lb",
     "requiresAttunement": false,
     "sourceReference": "working/items/equipment/studded-leather-armor.json",
@@ -2662,8 +2662,14 @@
         "valueCopper": 4500
       }
     ],
-    "status": "armor-variant-unresolved",
-    "armorVariantReconciliation": "reinforced Leather Armor variant; modification unresolved"
+    "status": "ordinary-armor-reference",
+    "equipmentTypeId": "equipment.armor.leather",
+    "manufacturedCreatureSize": "medium",
+    "designedAnatomy": "humanoid",
+    "armorVariantAdjustments": {
+      "protectionContribution": 1,
+      "armorCheckPenalty": -1
+    }
   },
   {
     "id": "baseitem.tinker-s-tools",

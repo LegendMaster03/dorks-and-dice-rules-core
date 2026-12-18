@@ -8,7 +8,7 @@
     "massResolved": 200,
     "conflicts": 8,
     "unknown": 54,
-    "qualificationLinks": 62,
+    "qualificationLinks": 63,
     "stagedMirrors": 256,
     "missingWorking": 1
   },
@@ -23,6 +23,10 @@
     "tool": 37,
     "trade-good": 18,
     "weapon": 39
+  },
+  "ordinaryArmorReferences": 16,
+  "unresolvedArmorVariants": {
+    "baseitem.ring-mail": "reinforced textile variant; base construction unresolved"
   },
   "renamedSourceIds": {
     "item.acid-vial": "item.acid",
@@ -180,10 +184,5 @@
   ],
   "withoutStagedMirror": [
     "baseitem.firearm-bullet"
-  ],
-  "ordinaryArmorReferences": 15,
-  "unresolvedArmorVariants": {
-    "baseitem.ring-mail": "reinforced textile variant; base construction unresolved",
-    "baseitem.studded-leather-armor": "reinforced Leather Armor variant; modification unresolved"
-  }
+  ]
 }
