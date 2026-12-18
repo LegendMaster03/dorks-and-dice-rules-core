@@ -4,12 +4,14 @@ namespace RulesCore.Mechanics;
 
 public sealed record NativeCreatureBreathTarget(string TargetId, NativeVerifiedSavingThrowRequest Save,
     NativeCombatDamageGroup? DamageDefenses = null, IReadOnlyList<int>? GeneralReduction = null,
-    decimal? ClearPushFeet = null, bool BlockedBySolidObstruction = false);
+    decimal? ClearPushFeet = null, bool BlockedBySolidObstruction = false,
+    NativeCreatureBreathControlEvidence? ControlEvidence = null);
 
 public sealed record NativeCreatureBreathRequest(string EncounterId, string EventId, string AreaPlacementId,
     string AbilityId, NativeEffectiveCreatureRequest Creature, string ActionReceiptId,
     string UsageOccurrenceId, long UsageRevision, int PreviouslySpent,
-    IReadOnlyList<int> DamageRolls, IReadOnlyList<NativeCreatureBreathTarget> Targets);
+    IReadOnlyList<int> DamageRolls, IReadOnlyList<NativeCreatureBreathTarget> Targets,
+    decimal? ControlActivatedAtSeconds = null);
 
 public interface INativeCreatureBreathAuthority : INativeSavingThrowAuthority
 {
@@ -22,7 +24,8 @@ public interface INativeCreatureBreathAuthority : INativeSavingThrowAuthority
 }
 
 public sealed record NativeCreatureBreathTargetPlan(string TargetId, NativeVerifiedSavingThrowResult Save,
-    NativeGroupedCombatDamageResult? Damage = null, NativeSpatialDisplacementResult? Displacement = null);
+    NativeGroupedCombatDamageResult? Damage = null, NativeSpatialDisplacementResult? Displacement = null,
+    NativeCreatureBreathControlPlan? Control = null);
 
 public sealed record NativeCreatureBreathPlan(string Status,
     IReadOnlyList<NativeCreatureBreathTargetPlan>? Targets = null, string? UsageGroupId = null,
@@ -58,8 +61,14 @@ public static class NativeCreatureBreathResolution
             return Fail("unauthorized", "Current area, capability, action and spend evidence not verified.");
         if (r.PreviouslySpent >= ability.UsesPerEncounter)
             return Fail("usage-exhausted", "The shared breath use is exhausted.");
-        if (ability.Control is not null)
-            return Fail("not-integrated", "This breath has tabletop control rules but no verified effect receiver.");
+        var controlAuthority = authority as INativeCreatureBreathControlAuthority;
+        if (ability.Control is not null && controlAuthority is null)
+            return Fail("not-integrated", "Control breath requires a receiver for the entire effect and its expiry.");
+        if (ability.Control is null ? r.ControlActivatedAtSeconds is not null : r.ControlActivatedAtSeconds is not >= 0)
+            return Fail("invalid-input", "Control breath requires the verified game-world activation clock only for control.");
+        var effectIds = r.Targets.Select(t => t.ControlEvidence?.EffectOccurrenceId).OfType<string>().ToArray();
+        if (effectIds.Distinct(StringComparer.Ordinal).Count() != effectIds.Length)
+            return Fail("invalid-input", "Each affected recipient requires a distinct effect occurrence.");
         if (r.DamageRolls.Count != (ability.DamageDice ?? 0) ||
             r.DamageRolls.Any(roll => roll < 1 || roll > ability.DamageDieFaces))
             return Fail("invalid-input", "One exact shared damage roll for the chosen profile is required.");
@@ -72,17 +81,26 @@ public static class NativeCreatureBreathResolution
                 save.ActorId != target.TargetId || save.SourceId != "creature-ability." + ability.Id ||
                 save.Dc != ability.SaveDc || save.SaveId != ability.SaveId ||
                 (ability.PushFeet is null && (target.ClearPushFeet is not null || target.BlockedBySolidObstruction)) ||
-                (ability.DamageTypeId is null && (target.DamageDefenses is not null || target.GeneralReduction is not null)))
+                (ability.DamageTypeId is null && (target.DamageDefenses is not null || target.GeneralReduction is not null)) ||
+                (ability.Control is null && target.ControlEvidence is not null))
                 return Fail("invalid-input", "Each save and consequence must match the chosen breath and recipient.");
             var outcome = NativeVerifiedSavingThrow.Resolve(catalog, save, authority);
             if (outcome.Status != "resolved" || outcome.Succeeded is null)
                 return Fail(outcome.Status, outcome.Reason ?? "Target save is not settled.");
             if (outcome.Succeeded == true)
             {
+                if (target.ControlEvidence is not null)
+                    return Fail("invalid-input", "Successful saves do not create a control effect.");
                 plans.Add(new(target.TargetId, outcome));
                 continue;
             }
-            if (ability.DamageTypeId is { } element)
+            if (ability.Control is not null)
+            {
+                if (!NativeCreatureBreathControlReceiving.TryPlan(catalog, r, ability, target, controlAuthority!, out var control))
+                    return Fail("control-evidence-required", "Require exact recipient suppression or a verified unused occurrence and expiry.");
+                plans.Add(new(target.TargetId, outcome, Control: control));
+            }
+            else if (ability.DamageTypeId is { } element)
             {
                 if (target.DamageDefenses is not { } defense || defense.DamageTypeId != element ||
                     defense.Contributions is not { Count: 0 })

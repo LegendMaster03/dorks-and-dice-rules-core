@@ -11,8 +11,8 @@ public sealed record NativeCreatureLevelAbility(string Id, string Shape, int Len
     int? PushFeet = null, int? LingeringDamageDieFaces = null, string ExecutionStatus = "not-integrated",
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] NativeCreatureBreathControl? Control = null);
 
-/// <summary>A tabletop failed-save effect. Exact application and expiry
-/// still require the relevant encounter and effect owners.</summary>
+/// <summary>A failed-save control definition for table use and verified receiving.
+/// Exact application and expiry require the relevant encounter and effect owners.</summary>
 public sealed record NativeCreatureBreathControl(string Kind, string Name, string OnFailedSave);
 
 /// <summary>Optional data only. Standard projection never applies component state.</summary>
