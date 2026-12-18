@@ -319,8 +319,7 @@
       "name": "Mustelid",
       "kind": "creatureProgression",
       "catalogReferences": [
-        "creature-type.beast",
-        "trait.creature.keen-smell"
+        "creature-type.beast"
       ],
       "progression": {
         "layer": "Family",
@@ -343,11 +342,6 @@
                 "section": "movementSpeeds",
                 "key": "walk",
                 "value": 20
-              },
-              {
-                "section": "referenceTraits",
-                "key": "trait.creature.keen-smell",
-                "value": true
               }
             ]
           }
@@ -359,7 +353,8 @@
       "name": "Badger progression",
       "kind": "creatureProgression",
       "catalogReferences": [
-        "creature-progression.mustelid"
+        "creature-progression.mustelid",
+        "trait.creature.keen-smell"
       ],
       "progression": {
         "layer": "Creature",
@@ -482,6 +477,11 @@
                 "section": "movementSpeeds",
                 "key": "burrow",
                 "value": 5
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.keen-smell",
+                "value": true
               }
             ]
           },

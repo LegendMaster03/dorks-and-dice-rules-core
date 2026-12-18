@@ -1,0 +1,70 @@
+{
+  "converted": [
+    "monster.bat",
+    "monster.lizard",
+    "monster.weasel",
+    "monster.venomous-snake",
+    "monster.giant-fire-beetle",
+    "monster.giant-centipede",
+    "monster.giant-wasp",
+    "monster.jackal",
+    "monster.mastiff",
+    "monster.eagle",
+    "monster.hawk",
+    "monster.blood-hawk",
+    "monster.baboon",
+    "monster.camel",
+    "monster.cat",
+    "monster.deer",
+    "monster.draft-horse",
+    "monster.mule",
+    "monster.pony",
+    "monster.raven",
+    "monster.riding-horse",
+    "monster.vulture",
+    "monster.piranha",
+    "monster.reef-shark",
+    "monster.hunter-shark",
+    "monster.giant-shark",
+    "monster.killer-whale",
+    "monster.black-bear",
+    "monster.brown-bear",
+    "monster.polar-bear",
+    "monster.panther",
+    "monster.tiger",
+    "monster.saber-toothed-tiger",
+    "monster.lion",
+    "monster.pteranodon",
+    "monster.allosaurus",
+    "monster.ankylosaurus",
+    "monster.archelon",
+    "monster.plesiosaurus",
+    "monster.elephant",
+    "monster.mammoth",
+    "monster.rhinoceros",
+    "monster.hippopotamus",
+    "monster.triceratops"
+  ],
+  "retired": [
+    {
+      "sourceId": "monster.giant-bat",
+      "replacementId": "monster.bat",
+      "presetId": "giant-bat"
+    },
+    {
+      "sourceId": "monster.giant-lizard",
+      "replacementId": "monster.lizard",
+      "presetId": "giant-lizard"
+    },
+    {
+      "sourceId": "monster.giant-weasel",
+      "replacementId": "monster.weasel",
+      "presetId": "giant-weasel"
+    },
+    {
+      "sourceId": "monster.giant-venomous-snake",
+      "replacementId": "monster.venomous-snake",
+      "presetId": "giant-venomous-snake"
+    }
+  ]
+}

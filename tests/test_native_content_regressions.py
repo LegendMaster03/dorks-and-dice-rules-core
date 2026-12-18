@@ -67,6 +67,10 @@ class NativeContentRegressionTests(unittest.TestCase):
                 self.assertEqual("retained-native-definition", source.pop("baselineStatus"))
                 selected_copy = deepcopy(selected)
                 selected_copy.pop("statBlockFoundationId")
+                if name in {"baboon", "brown-bear", "tiger"}:
+                    self.assertEqual("creature-progression." + name, selected["definition"]["progressionId"])
+                    self.assertNotIn("cr", selected["definition"])
+                    continue
                 if name == "wolf":
                     definition = selected["definition"]
                     self.assertEqual("creature-progression.wolf", definition["progressionId"])

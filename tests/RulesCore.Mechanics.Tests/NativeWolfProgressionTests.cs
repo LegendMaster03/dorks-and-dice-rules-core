@@ -49,7 +49,7 @@ public sealed class NativeWolfProgressionTests
             Assert.Equal("bite", knockdown.AttackProfileId);
             Assert.Equal(0, knockdown.MaximumTargetSizeDifference);
             Assert.Equal("condition.prone", knockdown.ConditionId);
-            var pack = Assert.Single(p.ReferenceTraits!);
+            var pack = Assert.Single(p.ReferenceTraits!, t => t.Id == "trait.creature.pack-tactics");
             Assert.Equal("trait.creature.pack-tactics", pack.Id);
             Assert.Contains("separate combatant", pack.Description);
         }

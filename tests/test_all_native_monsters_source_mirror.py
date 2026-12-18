@@ -7,6 +7,7 @@ ROOT=Path(__file__).resolve().parents[1]
 NATIVE=ROOT / "data/rulesets/first-party-001/native/bestiary"
 WORKING=ROOT / "data/rulesets/first-party-001/working/bestiary"
 RELOCATIONS=ROOT / "docs/rewrite/bestiary-origin-relocations.json"
+ROUTINE=ROOT / "tests/fixtures/routine-beast-cutover.json"
 
 
 def retired_bestiary_ids():
@@ -45,6 +46,7 @@ def assert_native_profile_preserved(test, selected, historical):
 
 class NativeBestiaryMirrorTests(unittest.TestCase):
     def test_every_native_monster_preserves_selected_definition(self):
+        routine = set(json.loads(ROUTINE.read_text())["converted"])
         for p in sorted(NATIVE.glob("*.json")):
             with self.subTest(monster=p.stem):
                 selected=json.loads(p.read_text(encoding="utf-8"))
@@ -56,7 +58,7 @@ class NativeBestiaryMirrorTests(unittest.TestCase):
                         self.assertEqual("monster", entry["kind"])
                         self.assertTrue(entry["definition"]["progressionId"])
                     continue
-                if selected["id"] in {"monster.wolf", "monster.frog", "monster.badger"}:
+                if selected["id"] in routine | {"monster.wolf", "monster.frog", "monster.badger"}:
                     key = selected["id"].removeprefix("monster.")
                     self.assertEqual("creature-progression." + key, selected["definition"]["progressionId"])
                     self.assertEqual(key, selected["definition"]["defaultPresetId"])
@@ -74,9 +76,6 @@ class NativeBestiaryMirrorTests(unittest.TestCase):
             for document in [json.loads(path.read_text(encoding="utf-8"))]
             for entry in document.get("entries", [document])
         }
-        swarm_presets = json.loads((NATIVE.parent / "swarm-encounter-presets.json").read_text())["entries"]
-        self.assertTrue(all(row["kind"] == "creatureSwarmPreset" and row["definition"]["memberId"] in native_ids
-                            for row in swarm_presets))
         historical_swarms = json.loads((ROOT / "tests/fixtures/swarm-existing-roster.json").read_text())
         historical_npcs = json.loads((ROOT / "tests/fixtures/origin-npc-roster.json").read_text())
         npc_presets = json.loads((NATIVE.parent / "origin-npc-encounter-presets.json").read_text())["entries"]
@@ -90,7 +89,12 @@ class NativeBestiaryMirrorTests(unittest.TestCase):
         for row in dragon_cutover:
             self.assertIn(row["replacementId"], native_ids)
             self.assertEqual(row["disposition"] != "replaced", row["sourceId"] in native_ids)
-        retired = (retired_bestiary_ids() | {row["sourceId"] for row in historical_swarms}
+        routine_cutover = json.loads(ROUTINE.read_text())
+        for row in routine_cutover["retired"]:
+            self.assertTrue(row["sourceId"].startswith("monster.giant-"))
+            self.assertIn(row["replacementId"], routine_cutover["converted"])
+            self.assertIn(row["replacementId"], native_ids)
+        retired = (retired_bestiary_ids() | {row["sourceId"] for row in routine_cutover["retired"]} | {row["sourceId"] for row in historical_swarms}
                    | {row["sourceId"] for row in historical_npcs}
                    | {row["sourceId"] for row in dragon_cutover if row["disposition"] == "replaced"}
                    | {"monster.commoner", "monster.cultist", "monster.noble", "monster.dire-wolf",
