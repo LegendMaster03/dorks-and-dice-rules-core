@@ -18,7 +18,7 @@ WORKING = PACKAGE / "working"
 MONSTERS = (
     "wolf", "baboon", "goblin-minion", "goblin-warrior", "goblin-boss",
     "hobgoblin-warrior", "hobgoblin-captain", "bugbear-stalker", "bugbear-warrior",
-    "weretiger", "brown-bear", "tiger", "aboleth", "lich", "adult-red-dragon",
+    "weretiger", "brown-bear", "tiger", "aboleth", "lich", "ancient-red-dragon",
 )
 def read(path):
     return json.loads(path.read_text(encoding="utf-8"))

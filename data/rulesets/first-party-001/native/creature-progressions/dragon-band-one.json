@@ -436,6 +436,16 @@
                 "section": "baseSaves",
                 "key": "fortitude",
                 "value": 4
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.dragon-dread-display",
+                "value": true
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.dragon-rending-assault",
+                "value": true
               }
             ]
           },
@@ -1278,6 +1288,16 @@
             ]
           },
           {
+            "level": 10,
+            "set": [
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.dragon-black-maneuver",
+                "value": true
+              }
+            ]
+          },
+          {
             "level": 11,
             "set": [
               {
@@ -1334,6 +1354,16 @@
                 "section": "movementSpeeds",
                 "key": "burrow",
                 "value": 20
+              }
+            ]
+          },
+          {
+            "level": 10,
+            "set": [
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.dragon-blue-maneuver",
+                "value": true
               }
             ]
           },
@@ -1405,6 +1435,16 @@
             ]
           },
           {
+            "level": 10,
+            "set": [
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.dragon-green-maneuver",
+                "value": true
+              }
+            ]
+          },
+          {
             "level": 11,
             "set": [
               {
@@ -1461,6 +1501,16 @@
                 "section": "movementSpeeds",
                 "key": "climb",
                 "value": 30
+              }
+            ]
+          },
+          {
+            "level": 10,
+            "set": [
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.dragon-red-maneuver",
+                "value": true
               }
             ]
           },
@@ -1551,6 +1601,16 @@
             ]
           },
           {
+            "level": 10,
+            "set": [
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.dragon-white-maneuver",
+                "value": true
+              }
+            ]
+          },
+          {
             "level": 11,
             "set": [
               {
@@ -1636,6 +1696,16 @@
             ]
           },
           {
+            "level": 10,
+            "set": [
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.dragon-brass-maneuver",
+                "value": true
+              }
+            ]
+          },
+          {
             "level": 11,
             "set": [
               {
@@ -1703,6 +1773,16 @@
             ]
           },
           {
+            "level": 10,
+            "set": [
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.dragon-bronze-maneuver",
+                "value": true
+              }
+            ]
+          },
+          {
             "level": 11,
             "set": [
               {
@@ -1756,7 +1836,7 @@
                 "value": {
                   "kind": "slow",
                   "name": "Slowing Breath",
-                  "onFailedSave": "On a failed save, halve the target’s speeds until the end of its next turn."
+                  "onFailedSave": "On a failed save, halve the target\u2019s speeds until the end of its next turn."
                 }
               },
               {
@@ -1779,6 +1859,16 @@
                 "section": "movementSpeeds",
                 "key": "climb",
                 "value": 30
+              }
+            ]
+          },
+          {
+            "level": 10,
+            "set": [
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.dragon-copper-maneuver",
+                "value": true
               }
             ]
           },
@@ -1870,6 +1960,16 @@
             ]
           },
           {
+            "level": 10,
+            "set": [
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.dragon-gold-maneuver",
+                "value": true
+              }
+            ]
+          },
+          {
             "level": 11,
             "set": [
               {
@@ -1933,6 +2033,16 @@
                 "id": "pushFeet"
               }
             ]
+          },
+          {
+            "level": 10,
+            "set": [
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.dragon-silver-maneuver",
+                "value": true
+              }
+            ]
           }
         ]
       }
@@ -1980,6 +2090,87 @@
       "name": "Ice Walk",
       "kind": "trait",
       "description": "The creature can traverse icy surfaces without an ability check for the ice itself, and ice or snow does not slow its movement as difficult terrain."
+    },
+    {
+      "id": "trait.creature.dragon-dread-display",
+      "name": "Dread Display",
+      "kind": "trait",
+      "description": "Action, once per encounter. Choose up to two enemies within 30 feet that the dragon can see and that can see it. Each makes a Will save against the dragon's primary breath DC. On a failure, the enemy is Frightened of the dragon until the end of that enemy's next turn. On a success, nothing happens.",
+      "catalogReferences": [
+        "condition.frightened"
+      ]
+    },
+    {
+      "id": "trait.creature.dragon-rending-assault",
+      "name": "Rending Assault",
+      "kind": "trait",
+      "description": "Action. Make two individual Claw attacks. If the dragon has a Tail attack, it may replace one Claw with one Tail attack. Choose a legal target for each attack. This is not an Attack Action and does not inherit extra attacks."
+    },
+    {
+      "id": "trait.creature.dragon-black-maneuver",
+      "name": "Caustic Pool",
+      "kind": "trait",
+      "description": "Bonus Action, once per encounter. Choose a 10-foot square of ground you can see within 30 feet. Until the start of the dragon's next turn, the first time each creature other than the dragon enters that square or starts its turn there, it takes 1d6 acid damage. A creature can take this damage only once per use."
+    },
+    {
+      "id": "trait.creature.dragon-blue-maneuver",
+      "name": "Sand Veil",
+      "kind": "trait",
+      "description": "Bonus Action, once per encounter. Choose a 10-foot square of loose sand or soil you can see within 30 feet. Until the start of the dragon's next turn, the space above that square is heavily obscured up to 10 feet above the ground. This does not grant the dragon special sight through the veil."
+    },
+    {
+      "id": "trait.creature.dragon-green-maneuver",
+      "name": "Choking Fog",
+      "kind": "trait",
+      "description": "Bonus Action, once per encounter. Choose one creature you can see within 30 feet. It makes a Fortitude save against the dragon's primary breath DC. On a failure, it is Poisoned until the end of its next turn. On a success, nothing happens.",
+      "catalogReferences": [
+        "condition.poisoned"
+      ]
+    },
+    {
+      "id": "trait.creature.dragon-red-maneuver",
+      "name": "Scorching Challenge",
+      "kind": "trait",
+      "description": "Bonus Action, once per encounter. Choose one enemy within 30 feet that can hear the dragon. The enemy makes a Will save against the dragon's primary breath DC. On a failure, it has Disadvantage on the first attack roll it makes against a creature other than the dragon before the end of its next turn. On a success, nothing happens."
+    },
+    {
+      "id": "trait.creature.dragon-white-maneuver",
+      "name": "Ice Shelf",
+      "kind": "trait",
+      "description": "Bonus Action, once per encounter. Choose a 10-foot square of ground you can see within 30 feet. It becomes icy difficult terrain until the start of the dragon's next turn. Creatures with Ice Walk ignore this difficult terrain.",
+      "catalogReferences": [
+        "trait.creature.ice-walk"
+      ]
+    },
+    {
+      "id": "trait.creature.dragon-brass-maneuver",
+      "name": "Heat Shimmer",
+      "kind": "trait",
+      "description": "Bonus Action, once per encounter. Until the start of the dragon's next turn, the first ranged attack roll made against the dragon from more than 15 feet away has Disadvantage. An attacker that does not rely on sight ignores this effect."
+    },
+    {
+      "id": "trait.creature.dragon-bronze-maneuver",
+      "name": "Warning Thunder",
+      "kind": "trait",
+      "description": "Bonus Action, once per encounter. Choose one enemy within 10 feet that can hear the dragon. It makes a Fortitude save against the dragon's primary breath DC. On a failure, it can not take Reactions until the start of its next turn. On a success, nothing happens."
+    },
+    {
+      "id": "trait.creature.dragon-copper-maneuver",
+      "name": "Mocking Feint",
+      "kind": "trait",
+      "description": "Bonus Action, once per encounter. Choose one enemy within 30 feet that can hear the dragon. It makes a Will save against the dragon's primary breath DC. On a failure, the next attack roll by a creature other than the dragon against that enemy has Advantage, if made before the start of the dragon's next turn. On a success, nothing happens."
+    },
+    {
+      "id": "trait.creature.dragon-gold-maneuver",
+      "name": "Golden Ward",
+      "kind": "trait",
+      "description": "Bonus Action, once per encounter. Choose one other creature you can see within 30 feet. The first time that creature takes damage before the start of the dragon's next turn, reduce that damage by 1d8, to a minimum of zero."
+    },
+    {
+      "id": "trait.creature.dragon-silver-maneuver",
+      "name": "Cold Gale",
+      "kind": "trait",
+      "description": "Bonus Action, once per encounter. Choose one creature you can see within 30 feet. It makes a Fortitude save against the dragon's primary breath DC. A willing creature can choose to fail. On a failure, it moves up to 5 feet directly away from the dragon, stopping short of occupied spaces or obstacles. On a success, nothing happens."
     }
   ]
 }

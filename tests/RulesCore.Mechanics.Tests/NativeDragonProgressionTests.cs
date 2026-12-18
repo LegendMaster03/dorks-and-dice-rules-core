@@ -46,6 +46,9 @@ public sealed class NativeDragonProgressionTests
             Assert.Null(p.ChallengeRating);
             Assert.Null(p.AdvancedComponents);
             Assert.Null(p.SourceCombat);
+            var mature = (p.ReferenceTraits ?? []).Where(t => t.Id.StartsWith("trait.creature.dragon-")).ToArray();
+            Assert.Equal(level >= 10 ? 3 : 0, mature.Length);
+            Assert.Equal(level >= 11, p.NaturalAttackProfiles!.Any(a => a.ProfileId == "tail"));
             var hp = Assert.IsType<int>(p.Values["hit-points.maximum"].Value);
             Assert.True(hp >= previousHp);
             previousHp = hp;
@@ -119,8 +122,9 @@ public sealed class NativeDragonProgressionTests
         foreach (var metric in new[] { "ac.base", "ac.normal", "hit-points.maximum" })
             Assert.Equal(standard.Values[metric].Value, impaired.Values[metric].Value);
         Assert.Equal("unsupported", projector.ProjectAtLevel(id, 11, impairedComponent: "wings").Status);
-        Assert.Equal("unsupported", projector.ProjectAtLevel("monster.adult-red-dragon", 11).Status);
-        Assert.NotNull(projector.Project("monster.adult-red-dragon").ChallengeRating);
+        Assert.Equal("unavailable", projector.ProjectAtLevel("monster.adult-red-dragon", 11).Status);
+        Assert.Equal("unsupported", projector.ProjectAtLevel("monster.ancient-red-dragon", 11).Status);
+        Assert.NotNull(projector.Project("monster.ancient-red-dragon").ChallengeRating);
     }
 
     [Fact]

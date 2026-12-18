@@ -50,12 +50,18 @@ public sealed class NativeMechanicsApiTests
         Assert.Equal("weaken", control.GetProperty("control").GetProperty("kind").GetString());
         var adult = await Get("monster.dragon-gold?preset=adult");
         Assert.Equal(10, adult.Body.GetProperty("creatureLevel").GetInt32());
+        Assert.Equal(HttpStatusCode.OK, adult.Code);
+        Assert.Contains(adult.Body.GetProperty("referenceTraits").EnumerateArray(),
+            trait => trait.GetProperty("name").GetString() == "Golden Ward");
         var customized = await Get("monster.dragon-gold?preset=adult&level=7");
         Assert.Equal(7, customized.Body.GetProperty("creatureLevel").GetInt32());
+        Assert.DoesNotContain(customized.Body.GetProperty("referenceTraits").EnumerateArray(),
+            trait => trait.GetProperty("id").GetString()!.StartsWith("trait.creature.dragon-"));
         var advanced = await Get("monster.dragon-red?level=11&advanced=true&impairedComponent=wings");
         Assert.True(advanced.Code == HttpStatusCode.OK, advanced.Body.GetRawText());
         Assert.Equal(25, advanced.Body.GetProperty("values").GetProperty("movement.fly").GetProperty("value").GetInt32());
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Get("monster.adult-red-dragon?level=11")).Code);
+        Assert.Equal(HttpStatusCode.NotFound, (await Get("monster.adult-red-dragon?level=11")).Code);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Get("monster.ancient-red-dragon?level=11")).Code);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Get("monster.dragon-red?level=0")).Code);
     }
 

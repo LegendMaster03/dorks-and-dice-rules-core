@@ -85,7 +85,7 @@ class NativeBestiaryMirrorTests(unittest.TestCase):
         self.assertTrue(all(row["kind"] == "originNpcPreset" for row in npc_presets))
         dragon_cutover = json.loads((ROOT / "tests/fixtures/dragon-in-band-cutover.json").read_text())
         self.assertEqual(30, len({row["sourceId"] for row in dragon_cutover}))
-        self.assertEqual(20, len([row for row in dragon_cutover if row["disposition"] == "replaced"]))
+        self.assertEqual(30, len([row for row in dragon_cutover if row["disposition"] == "replaced"]))
         for row in dragon_cutover:
             self.assertIn(row["replacementId"], native_ids)
             self.assertEqual(row["disposition"] != "replaced", row["sourceId"] in native_ids)

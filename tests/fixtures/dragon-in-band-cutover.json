@@ -15,7 +15,8 @@
     "sourceId": "monster.adult-black-dragon",
     "replacementId": "monster.dragon-black",
     "presetId": "adult",
-    "disposition": "retain-adult-encounter"
+    "disposition": "replaced",
+    "nativeManeuver": "Caustic Pool"
   },
   {
     "sourceId": "monster.blue-dragon-wyrmling",
@@ -33,7 +34,8 @@
     "sourceId": "monster.adult-blue-dragon",
     "replacementId": "monster.dragon-blue",
     "presetId": "adult",
-    "disposition": "retain-adult-encounter"
+    "disposition": "replaced",
+    "nativeManeuver": "Sand Veil"
   },
   {
     "sourceId": "monster.green-dragon-wyrmling",
@@ -51,7 +53,8 @@
     "sourceId": "monster.adult-green-dragon",
     "replacementId": "monster.dragon-green",
     "presetId": "adult",
-    "disposition": "retain-adult-encounter"
+    "disposition": "replaced",
+    "nativeManeuver": "Choking Fog"
   },
   {
     "sourceId": "monster.red-dragon-wyrmling",
@@ -69,7 +72,8 @@
     "sourceId": "monster.adult-red-dragon",
     "replacementId": "monster.dragon-red",
     "presetId": "adult",
-    "disposition": "retain-adult-encounter"
+    "disposition": "replaced",
+    "nativeManeuver": "Scorching Challenge"
   },
   {
     "sourceId": "monster.white-dragon-wyrmling",
@@ -87,7 +91,8 @@
     "sourceId": "monster.adult-white-dragon",
     "replacementId": "monster.dragon-white",
     "presetId": "adult",
-    "disposition": "retain-adult-encounter"
+    "disposition": "replaced",
+    "nativeManeuver": "Ice Shelf"
   },
   {
     "sourceId": "monster.brass-dragon-wyrmling",
@@ -105,7 +110,8 @@
     "sourceId": "monster.adult-brass-dragon",
     "replacementId": "monster.dragon-brass",
     "presetId": "adult",
-    "disposition": "retain-adult-encounter"
+    "disposition": "replaced",
+    "nativeManeuver": "Heat Shimmer"
   },
   {
     "sourceId": "monster.bronze-dragon-wyrmling",
@@ -123,7 +129,8 @@
     "sourceId": "monster.adult-bronze-dragon",
     "replacementId": "monster.dragon-bronze",
     "presetId": "adult",
-    "disposition": "retain-adult-encounter"
+    "disposition": "replaced",
+    "nativeManeuver": "Warning Thunder"
   },
   {
     "sourceId": "monster.copper-dragon-wyrmling",
@@ -141,7 +148,8 @@
     "sourceId": "monster.adult-copper-dragon",
     "replacementId": "monster.dragon-copper",
     "presetId": "adult",
-    "disposition": "retain-adult-encounter"
+    "disposition": "replaced",
+    "nativeManeuver": "Mocking Feint"
   },
   {
     "sourceId": "monster.gold-dragon-wyrmling",
@@ -159,7 +167,8 @@
     "sourceId": "monster.adult-gold-dragon",
     "replacementId": "monster.dragon-gold",
     "presetId": "adult",
-    "disposition": "retain-adult-encounter"
+    "disposition": "replaced",
+    "nativeManeuver": "Golden Ward"
   },
   {
     "sourceId": "monster.silver-dragon-wyrmling",
@@ -177,6 +186,7 @@
     "sourceId": "monster.adult-silver-dragon",
     "replacementId": "monster.dragon-silver",
     "presetId": "adult",
-    "disposition": "retain-adult-encounter"
+    "disposition": "replaced",
+    "nativeManeuver": "Cold Gale"
   }
 ]
