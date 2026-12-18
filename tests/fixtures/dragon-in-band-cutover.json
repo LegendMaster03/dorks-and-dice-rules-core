@@ -1,0 +1,182 @@
+[
+  {
+    "sourceId": "monster.black-dragon-wyrmling",
+    "replacementId": "monster.dragon-black",
+    "presetId": "wyrmling",
+    "disposition": "replaced"
+  },
+  {
+    "sourceId": "monster.young-black-dragon",
+    "replacementId": "monster.dragon-black",
+    "presetId": "young",
+    "disposition": "replaced"
+  },
+  {
+    "sourceId": "monster.adult-black-dragon",
+    "replacementId": "monster.dragon-black",
+    "presetId": "adult",
+    "disposition": "retain-adult-encounter"
+  },
+  {
+    "sourceId": "monster.blue-dragon-wyrmling",
+    "replacementId": "monster.dragon-blue",
+    "presetId": "wyrmling",
+    "disposition": "replaced"
+  },
+  {
+    "sourceId": "monster.young-blue-dragon",
+    "replacementId": "monster.dragon-blue",
+    "presetId": "young",
+    "disposition": "replaced"
+  },
+  {
+    "sourceId": "monster.adult-blue-dragon",
+    "replacementId": "monster.dragon-blue",
+    "presetId": "adult",
+    "disposition": "retain-adult-encounter"
+  },
+  {
+    "sourceId": "monster.green-dragon-wyrmling",
+    "replacementId": "monster.dragon-green",
+    "presetId": "wyrmling",
+    "disposition": "replaced"
+  },
+  {
+    "sourceId": "monster.young-green-dragon",
+    "replacementId": "monster.dragon-green",
+    "presetId": "young",
+    "disposition": "replaced"
+  },
+  {
+    "sourceId": "monster.adult-green-dragon",
+    "replacementId": "monster.dragon-green",
+    "presetId": "adult",
+    "disposition": "retain-adult-encounter"
+  },
+  {
+    "sourceId": "monster.red-dragon-wyrmling",
+    "replacementId": "monster.dragon-red",
+    "presetId": "wyrmling",
+    "disposition": "replaced"
+  },
+  {
+    "sourceId": "monster.young-red-dragon",
+    "replacementId": "monster.dragon-red",
+    "presetId": "young",
+    "disposition": "replaced"
+  },
+  {
+    "sourceId": "monster.adult-red-dragon",
+    "replacementId": "monster.dragon-red",
+    "presetId": "adult",
+    "disposition": "retain-adult-encounter"
+  },
+  {
+    "sourceId": "monster.white-dragon-wyrmling",
+    "replacementId": "monster.dragon-white",
+    "presetId": "wyrmling",
+    "disposition": "replaced"
+  },
+  {
+    "sourceId": "monster.young-white-dragon",
+    "replacementId": "monster.dragon-white",
+    "presetId": "young",
+    "disposition": "replaced"
+  },
+  {
+    "sourceId": "monster.adult-white-dragon",
+    "replacementId": "monster.dragon-white",
+    "presetId": "adult",
+    "disposition": "retain-adult-encounter"
+  },
+  {
+    "sourceId": "monster.brass-dragon-wyrmling",
+    "replacementId": "monster.dragon-brass",
+    "presetId": "wyrmling",
+    "disposition": "retain-distinct-metallic-breath"
+  },
+  {
+    "sourceId": "monster.young-brass-dragon",
+    "replacementId": "monster.dragon-brass",
+    "presetId": "young",
+    "disposition": "retain-distinct-metallic-breath"
+  },
+  {
+    "sourceId": "monster.adult-brass-dragon",
+    "replacementId": "monster.dragon-brass",
+    "presetId": "adult",
+    "disposition": "retain-adult-encounter"
+  },
+  {
+    "sourceId": "monster.bronze-dragon-wyrmling",
+    "replacementId": "monster.dragon-bronze",
+    "presetId": "wyrmling",
+    "disposition": "retain-distinct-metallic-breath"
+  },
+  {
+    "sourceId": "monster.young-bronze-dragon",
+    "replacementId": "monster.dragon-bronze",
+    "presetId": "young",
+    "disposition": "retain-distinct-metallic-breath"
+  },
+  {
+    "sourceId": "monster.adult-bronze-dragon",
+    "replacementId": "monster.dragon-bronze",
+    "presetId": "adult",
+    "disposition": "retain-adult-encounter"
+  },
+  {
+    "sourceId": "monster.copper-dragon-wyrmling",
+    "replacementId": "monster.dragon-copper",
+    "presetId": "wyrmling",
+    "disposition": "retain-distinct-metallic-breath"
+  },
+  {
+    "sourceId": "monster.young-copper-dragon",
+    "replacementId": "monster.dragon-copper",
+    "presetId": "young",
+    "disposition": "retain-distinct-metallic-breath"
+  },
+  {
+    "sourceId": "monster.adult-copper-dragon",
+    "replacementId": "monster.dragon-copper",
+    "presetId": "adult",
+    "disposition": "retain-adult-encounter"
+  },
+  {
+    "sourceId": "monster.gold-dragon-wyrmling",
+    "replacementId": "monster.dragon-gold",
+    "presetId": "wyrmling",
+    "disposition": "retain-distinct-metallic-breath"
+  },
+  {
+    "sourceId": "monster.young-gold-dragon",
+    "replacementId": "monster.dragon-gold",
+    "presetId": "young",
+    "disposition": "retain-distinct-metallic-breath"
+  },
+  {
+    "sourceId": "monster.adult-gold-dragon",
+    "replacementId": "monster.dragon-gold",
+    "presetId": "adult",
+    "disposition": "retain-adult-encounter"
+  },
+  {
+    "sourceId": "monster.silver-dragon-wyrmling",
+    "replacementId": "monster.dragon-silver",
+    "presetId": "wyrmling",
+    "disposition": "retain-distinct-metallic-breath"
+  },
+  {
+    "sourceId": "monster.young-silver-dragon",
+    "replacementId": "monster.dragon-silver",
+    "presetId": "young",
+    "disposition": "retain-distinct-metallic-breath"
+  },
+  {
+    "sourceId": "monster.adult-silver-dragon",
+    "replacementId": "monster.dragon-silver",
+    "presetId": "adult",
+    "disposition": "retain-adult-encounter"
+  }
+]

@@ -1182,7 +1182,8 @@
       "name": "Black Dragon progression",
       "kind": "creatureProgression",
       "catalogReferences": [
-        "creature-progression.dragon-chromatic"
+        "creature-progression.dragon-chromatic",
+        "trait.creature.amphibious"
       ],
       "progression": {
         "layer": "Creature",
@@ -1192,7 +1193,13 @@
         "changes": [
           {
             "level": 1,
-            "set": []
+            "set": [
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.amphibious",
+                "value": true
+              }
+            ]
           },
           {
             "level": 2,
@@ -1201,6 +1208,36 @@
                 "section": "ability.primary-breath",
                 "key": "damageTypeId",
                 "value": "acid"
+              }
+            ]
+          },
+          {
+            "level": 3,
+            "set": [
+              {
+                "section": "movementSpeeds",
+                "key": "swim",
+                "value": 25
+              }
+            ]
+          },
+          {
+            "level": 6,
+            "set": [
+              {
+                "section": "movementSpeeds",
+                "key": "swim",
+                "value": 35
+              }
+            ]
+          },
+          {
+            "level": 11,
+            "set": [
+              {
+                "section": "movementSpeeds",
+                "key": "swim",
+                "value": 40
               }
             ]
           }
@@ -1233,6 +1270,36 @@
                 "value": "lightning"
               }
             ]
+          },
+          {
+            "level": 3,
+            "set": [
+              {
+                "section": "movementSpeeds",
+                "key": "burrow",
+                "value": 15
+              }
+            ]
+          },
+          {
+            "level": 6,
+            "set": [
+              {
+                "section": "movementSpeeds",
+                "key": "burrow",
+                "value": 20
+              }
+            ]
+          },
+          {
+            "level": 11,
+            "set": [
+              {
+                "section": "movementSpeeds",
+                "key": "burrow",
+                "value": 30
+              }
+            ]
           }
         ]
       }
@@ -1242,7 +1309,8 @@
       "name": "Green Dragon progression",
       "kind": "creatureProgression",
       "catalogReferences": [
-        "creature-progression.dragon-chromatic"
+        "creature-progression.dragon-chromatic",
+        "trait.creature.amphibious"
       ],
       "progression": {
         "layer": "Creature",
@@ -1252,7 +1320,13 @@
         "changes": [
           {
             "level": 1,
-            "set": []
+            "set": [
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.amphibious",
+                "value": true
+              }
+            ]
           },
           {
             "level": 2,
@@ -1261,6 +1335,36 @@
                 "section": "ability.primary-breath",
                 "key": "damageTypeId",
                 "value": "poison"
+              }
+            ]
+          },
+          {
+            "level": 3,
+            "set": [
+              {
+                "section": "movementSpeeds",
+                "key": "swim",
+                "value": 25
+              }
+            ]
+          },
+          {
+            "level": 6,
+            "set": [
+              {
+                "section": "movementSpeeds",
+                "key": "swim",
+                "value": 35
+              }
+            ]
+          },
+          {
+            "level": 11,
+            "set": [
+              {
+                "section": "movementSpeeds",
+                "key": "swim",
+                "value": 40
               }
             ]
           }
@@ -1295,6 +1399,26 @@
             ]
           },
           {
+            "level": 3,
+            "set": [
+              {
+                "section": "movementSpeeds",
+                "key": "climb",
+                "value": 25
+              }
+            ]
+          },
+          {
+            "level": 6,
+            "set": [
+              {
+                "section": "movementSpeeds",
+                "key": "climb",
+                "value": 30
+              }
+            ]
+          },
+          {
             "level": 11,
             "set": [
               {
@@ -1305,6 +1429,11 @@
                   "movementMode": "fly",
                   "impairedSpeedPercent": 50
                 }
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "climb",
+                "value": 40
               }
             ]
           }
@@ -1316,7 +1445,8 @@
       "name": "White Dragon progression",
       "kind": "creatureProgression",
       "catalogReferences": [
-        "creature-progression.dragon-chromatic"
+        "creature-progression.dragon-chromatic",
+        "trait.creature.ice-walk"
       ],
       "progression": {
         "layer": "Creature",
@@ -1326,7 +1456,13 @@
         "changes": [
           {
             "level": 1,
-            "set": []
+            "set": [
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.ice-walk",
+                "value": true
+              }
+            ]
           },
           {
             "level": 2,
@@ -1335,6 +1471,51 @@
                 "section": "ability.primary-breath",
                 "key": "damageTypeId",
                 "value": "cold"
+              }
+            ]
+          },
+          {
+            "level": 3,
+            "set": [
+              {
+                "section": "movementSpeeds",
+                "key": "burrow",
+                "value": 15
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "swim",
+                "value": 25
+              }
+            ]
+          },
+          {
+            "level": 6,
+            "set": [
+              {
+                "section": "movementSpeeds",
+                "key": "burrow",
+                "value": 20
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "swim",
+                "value": 35
+              }
+            ]
+          },
+          {
+            "level": 11,
+            "set": [
+              {
+                "section": "movementSpeeds",
+                "key": "burrow",
+                "value": 30
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "swim",
+                "value": 40
               }
             ]
           }
@@ -1502,6 +1683,11 @@
           "totalLevel": 1
         },
         {
+          "id": "wyrmling",
+          "name": "Wyrmling",
+          "totalLevel": 3
+        },
+        {
           "id": "young",
           "name": "Young",
           "totalLevel": 5
@@ -1517,6 +1703,18 @@
           "totalLevel": 18
         }
       ]
+    },
+    {
+      "id": "trait.creature.amphibious",
+      "name": "Amphibious",
+      "kind": "trait",
+      "description": "This creature can breathe in air and underwater."
+    },
+    {
+      "id": "trait.creature.ice-walk",
+      "name": "Ice Walk",
+      "kind": "trait",
+      "description": "The creature can traverse icy surfaces without an ability check for the ice itself, and ice or snow does not slow its movement as difficult terrain."
     }
   ]
 }

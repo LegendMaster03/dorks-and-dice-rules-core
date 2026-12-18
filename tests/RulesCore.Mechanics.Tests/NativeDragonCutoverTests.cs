@@ -1,0 +1,76 @@
+using System.Text.Json;
+using RulesCore.Content;
+using RulesCore.Mechanics;
+using Xunit;
+
+namespace RulesCore.Mechanics.Tests;
+
+public sealed class NativeDragonCutoverTests
+{
+    private static readonly DirectoryInfo Root = FindRoot();
+    private static readonly Lazy<NativeCatalogSnapshot> Catalog = new(() =>
+        NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(
+            Path.Combine(Root.FullName, "data", "rulesets"), "first-party-001")));
+
+    private static DirectoryInfo FindRoot()
+    {
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+            if (File.Exists(Path.Combine(dir.FullName, "RulesCore.slnx"))) return dir;
+        throw new DirectoryNotFoundException("Rules Core checkout not found.");
+    }
+
+    public static IEnumerable<object[]> Candidates()
+    {
+        using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(Root.FullName, "tests", "fixtures",
+            "dragon-in-band-cutover.json")));
+        foreach (var row in doc.RootElement.EnumerateArray())
+            yield return new object[] { row.GetProperty("sourceId").GetString()!, row.GetProperty("replacementId").GetString()!,
+                row.GetProperty("presetId").GetString()!, row.GetProperty("disposition").GetString()! };
+    }
+
+    [Theory]
+    [MemberData(nameof(Candidates))]
+    public void EachImportedBlockHasAValidatedNativeComparisonAndAnExplicitDisposition(
+        string sourceId, string replacementId, string presetId, string disposition)
+    {
+        var catalog = Catalog.Value;
+        using var historical = JsonDocument.Parse(File.ReadAllText(Path.Combine(Root.FullName, "data", "rulesets",
+            "first-party-001", "working", "bestiary", sourceId["monster.".Length..] + ".json")));
+        var source = historical.RootElement.GetProperty("definition");
+        bool retired = disposition == "replaced";
+        Assert.Equal(!retired, catalog.TryGetById(sourceId, out _));
+        var projector = new NativeCreatureProjector(catalog);
+        var selected = Assert.Single(projector.ListLevelPresets(replacementId), p => p.Id == presetId);
+        var preview = projector.ProjectAtLevel(replacementId, selected.TotalLevel);
+        Assert.True(preview.Status == "partial", string.Join("; ", preview.Issues.Select(i => i.Detail)));
+        Assert.Null(preview.SourceCombat);
+        Assert.Null(preview.ChallengeRating);
+        Assert.Contains(preview.NaturalAttackProfiles!, p => p.ProfileId == "claw");
+        Assert.True(preview.Values["movement.fly"].Value > 0);
+        var breath = Assert.Single(preview.LevelAbilities!, a => a.Id == "primary-breath");
+        var actions = source.GetProperty("action").EnumerateArray()
+            .Select(a => a.GetProperty("name").GetString()!).ToArray();
+        Assert.Contains(actions, a => a.StartsWith(breath.DamageTypeId + " Breath", StringComparison.OrdinalIgnoreCase));
+
+        if (retired)
+        {
+            foreach (var mode in source.GetProperty("speed").EnumerateObject())
+                Assert.True(preview.Values["movement." + mode.Name].Value > 0, "Missing movement mode: " + mode.Name);
+            if (source.TryGetProperty("trait", out var traits))
+                foreach (var trait in traits.EnumerateArray())
+                    Assert.Contains(preview.ReferenceTraits!, t => t.Name == trait.GetProperty("name").GetString());
+        }
+        else if (disposition == "retain-adult-encounter")
+        {
+            Assert.Equal("adult", presetId);
+            Assert.NotEmpty(source.GetProperty("legendary").EnumerateArray());
+        }
+        else
+        {
+            Assert.Equal("retain-distinct-metallic-breath", disposition);
+            Assert.NotEqual("adult", presetId);
+            Assert.Contains(actions, a => a.EndsWith(" Breath", StringComparison.Ordinal));
+            Assert.DoesNotContain(preview.LevelAbilities!, a => a.Id == "secondary-breath");
+        }
+    }
+}

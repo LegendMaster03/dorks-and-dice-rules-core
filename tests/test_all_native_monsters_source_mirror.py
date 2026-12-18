@@ -83,8 +83,15 @@ class NativeBestiaryMirrorTests(unittest.TestCase):
         self.assertEqual(23, len(migrated_presets))
         self.assertEqual(migrated_presets, {row["id"] for row in npc_presets})
         self.assertTrue(all(row["kind"] == "originNpcPreset" for row in npc_presets))
+        dragon_cutover = json.loads((ROOT / "tests/fixtures/dragon-in-band-cutover.json").read_text())
+        self.assertEqual(30, len({row["sourceId"] for row in dragon_cutover}))
+        self.assertEqual(10, len([row for row in dragon_cutover if row["disposition"] == "replaced"]))
+        for row in dragon_cutover:
+            self.assertIn(row["replacementId"], native_ids)
+            self.assertEqual(row["disposition"] != "replaced", row["sourceId"] in native_ids)
         retired = (retired_bestiary_ids() | {row["sourceId"] for row in historical_swarms}
                    | {row["sourceId"] for row in historical_npcs}
+                   | {row["sourceId"] for row in dragon_cutover if row["disposition"] == "replaced"}
                    | {"monster.commoner", "monster.cultist", "monster.noble", "monster.dire-wolf"})
         self.assertFalse(native_ids & retired, "Relocated IDs must not appear in the active Bestiary")
         for source_path in sorted(WORKING.glob("*.json")):

@@ -334,7 +334,7 @@ public sealed class NativePrivateReferenceApiTests
         Assert.Equal(HttpStatusCode.OK, valid.StatusCode);
         Assert.True(valid.Headers.CacheControl?.NoStore);
         var data = await valid.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Equal(4, data.GetProperty("presets").GetArrayLength());
+        Assert.Equal(5, data.GetProperty("presets").GetArrayLength());
         Assert.Equal(7, data.GetProperty("preview").GetProperty("creatureLevel").GetInt32());
         Assert.Equal(HttpStatusCode.Unauthorized, (await host.Client.GetAsync(uri)).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await host.Client.SendAsync(host.TicketRequest(

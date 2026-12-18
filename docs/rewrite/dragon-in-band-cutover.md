@@ -1,0 +1,13 @@
+# Band 1 Dragon consolidation
+
+The active Bestiary has ten native Dragon progressions. The 30 imported wyrmling, young, and adult records were compared to those progressions for encounter behavior rather than numeric parity with SRD CR. The ten Ancient imports and unrelated Dragon entries are out of scope. Source records remain in the working archive and independent SRD catalogs.
+
+| Comparison | Disposition | Reason |
+| --- | --- | --- |
+| Five chromatic wyrmlings and five young chromatics | Replace with the Wyrmling (level 3) and Young (level 5) presets of each native Dragon | All have native claw, flight, and their species' damaging breath by these levels. Preserve swimming for Black and Green, burrowing for Blue, climbing for Red, and swimming plus burrowing for White. Amphibious (Black/Green) and Ice Walk (White) are visible reference traits. |
+| Five metallic wyrmlings and five young metallics | Retain for now | Sleep, Repulsion, Slowing, Weakening, and Paralyzing breaths are meaningful distinct options. The current native Metallic preview has a shared push option at level 7, not those five behaviors at the younger presets. |
+| Ten adults | Retain for now | Spellcasting or special feared/area effects and distinct action patterns are not carried by the current standard preview. The red wing impairment fixture tests one Advanced component, not a replacement encounter for every adult. |
+
+Hatchling remains level 1 with a claw, not a renamed Wyrmling. Flight and breath are both present by the new Wyrmling preset; Young, Adult and Veteran retain their earlier defaults. The native sizes, speeds and forms of breath follow the native progression; the preset names do not recreate SRD categories or CR. Swimming, climbing, and burrowing scale at authored breakpoints; reference traits do not imply automated movement or breathing effects.
+
+This is a catalog cutover for ten redundant covers of the same encounter roles, not proof of durable live combat. The checks run both native and source-side assertions on all 30 comparisons, and HTTP tests prove the new presets and removal of the retired first-party IDs. There are no compatibility redirects. Metallic signature breaths and adult encounter handling are coverage gaps to address before retiring those entries.
