@@ -1,0 +1,61 @@
+{
+  "description": "Standalone first-party Bestiary entries retired because their identity belongs in the Origin-built path. This is a non-runtime handoff, not a replacement catalog. Working source records and imported compatibility rulesets remain intact. No new Origins, transformations, classes, or presets are implemented by this change. Assassin and Spy remain available while their class design is evaluated.",
+  "entries": [
+    {
+      "retiredBestiaryId": "monster.orc",
+      "name": "Orc",
+      "formerNativePath": "data/rulesets/first-party-001/native/bestiary/orc.json",
+      "preservedSourcePath": "data/rulesets/first-party-001/working/bestiary/orc.json",
+      "destination": "Existing Origin",
+      "plan": "Use species.orc as the Origin. Publish role presets separately when needed."
+    },
+    {
+      "retiredBestiaryId": "monster.drow",
+      "name": "Drow",
+      "formerNativePath": "data/rulesets/first-party-001/native/bestiary/drow.json",
+      "preservedSourcePath": "data/rulesets/first-party-001/working/bestiary/drow.json",
+      "destination": "Existing Origin",
+      "plan": "Use Elf with the existing Drow ancestry. Review the archived magic-equipment variant only if a future preset needs it."
+    },
+    {
+      "retiredBestiaryId": "monster.deep-gnome-svirfneblin",
+      "name": "Deep Gnome (Svirfneblin)",
+      "formerNativePath": "data/rulesets/first-party-001/native/bestiary/deep-gnome-svirfneblin.json",
+      "preservedSourcePath": "data/rulesets/first-party-001/working/bestiary/deep-gnome-svirfneblin.json",
+      "destination": "Deferred Ancestry",
+      "plan": "Author Deep Gnome (Svirfneblin) as a Gnome ancestry. Innate magic belongs to the ancestry."
+    },
+    {
+      "retiredBestiaryId": "monster.duergar",
+      "name": "Duergar",
+      "formerNativePath": "data/rulesets/first-party-001/native/bestiary/duergar.json",
+      "preservedSourcePath": "data/rulesets/first-party-001/working/bestiary/duergar.json",
+      "destination": "Deferred Ancestry",
+      "plan": "Author Duergar as a Dwarf ancestry. Keep inherited abilities separate from Magic-User progression."
+    },
+    {
+      "retiredBestiaryId": "monster.lizardfolk",
+      "name": "Lizardfolk",
+      "formerNativePath": "data/rulesets/first-party-001/native/bestiary/lizardfolk.json",
+      "preservedSourcePath": "data/rulesets/first-party-001/working/bestiary/lizardfolk.json",
+      "destination": "Deferred Species",
+      "plan": "Author a Lizardfolk species through the Biological Origination system."
+    },
+    {
+      "retiredBestiaryId": "monster.vampire-familiar",
+      "name": "Vampire Familiar",
+      "formerNativePath": "data/rulesets/first-party-001/native/bestiary/vampire-familiar.json",
+      "preservedSourcePath": "data/rulesets/first-party-001/working/bestiary/vampire-familiar.json",
+      "destination": "Deferred Origin Transformation",
+      "plan": "Model the Vampire Familiar through Origin transformation. Determine which abilities depend on the vampire relationship before authoring."
+    },
+    {
+      "retiredBestiaryId": "monster.half-red-dragon-veteran",
+      "name": "Half-Red Dragon Veteran",
+      "formerNativePath": "data/rulesets/first-party-001/native/bestiary/half-red-dragon-veteran.json",
+      "preservedSourcePath": "data/rulesets/first-party-001/working/bestiary/half-red-dragon-veteran.json",
+      "destination": "Deferred Origin-built Warrior preset",
+      "plan": "Use a mixed Origin that includes Red Dragonborn, plus Warrior progression. Do not map the historical stat block to the Dragonborn Origin or auto-convert its numbers."
+    }
+  ]
+}

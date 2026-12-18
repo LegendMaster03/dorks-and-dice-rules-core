@@ -6,6 +6,11 @@ import unittest
 ROOT=Path(__file__).resolve().parents[1]
 NATIVE=ROOT / "data/rulesets/first-party-001/native/bestiary"
 WORKING=ROOT / "data/rulesets/first-party-001/working/bestiary"
+RELOCATIONS=ROOT / "docs/rewrite/bestiary-origin-relocations.json"
+
+
+def retired_bestiary_ids():
+    return {row["retiredBestiaryId"] for row in json.loads(RELOCATIONS.read_text())["entries"]}
 
 # Only these explicitly promoted native facts may differ from the reviewed source.
 # Compare every remaining field exactly; additions or changes to source evidence fail.
@@ -44,6 +49,14 @@ class NativeBestiaryMirrorTests(unittest.TestCase):
         for p in sorted(NATIVE.glob("*.json")):
             with self.subTest(monster=p.stem):
                 selected=json.loads(p.read_text(encoding="utf-8"))
+                if "entries" in selected:
+                    # Authored progression records are not imported source mirrors.
+                    self.assertFalse((WORKING / p.name).exists())
+                    self.assertTrue(selected["entries"])
+                    for entry in selected["entries"]:
+                        self.assertEqual("monster", entry["kind"])
+                        self.assertTrue(entry["definition"]["progressionId"])
+                    continue
                 historical=json.loads((WORKING/p.name).read_text(encoding="utf-8"))
                 self.assertEqual("retained-native-definition",historical.pop("baselineStatus"))
                 historical["statBlockFoundationId"]="rule.monster-statblock-foundation"
@@ -51,14 +64,21 @@ class NativeBestiaryMirrorTests(unittest.TestCase):
 
     def test_every_selected_working_monster_was_promoted_and_aliases_not_duplicated(self):
         native_ids = {
-            json.loads(path.read_text(encoding="utf-8"))["id"]
+            entry["id"]
             for path in NATIVE.glob("*.json")
+            for document in [json.loads(path.read_text(encoding="utf-8"))]
+            for entry in document.get("entries", [document])
         }
+        retired = retired_bestiary_ids()
+        self.assertFalse(native_ids & retired, "Relocated IDs must not appear in the active Bestiary")
         for source_path in sorted(WORKING.glob("*.json")):
             source = json.loads(source_path.read_text(encoding="utf-8"))
             status = source.get("baselineStatus")
             with self.subTest(monster=source_path.stem):
-                if status == "retained-native-definition":
+                if source["id"] in retired:
+                    self.assertEqual("retained-native-definition", status)
+                    self.assertFalse((NATIVE/source_path.name).exists())
+                elif status == "retained-native-definition":
                     self.assertTrue((NATIVE/source_path.name).is_file(),
                                     "Selected creature is missing from native")
                     self.assertIn(source["id"], native_ids)
@@ -69,6 +89,32 @@ class NativeBestiaryMirrorTests(unittest.TestCase):
                 else:
                     self.assertFalse((NATIVE/source_path.name).exists(),
                                      "Unreconciled source candidate became authoritative")
+
+    def test_relocations_preserve_source_and_record_future_destinations(self):
+        rows = json.loads(RELOCATIONS.read_text(encoding="utf-8"))["entries"]
+        self.assertTrue(rows)
+        self.assertEqual(len(rows), len(retired_bestiary_ids()))
+        manifest = json.loads((ROOT / "data/reference/srd/native-coverage-manifest.json").read_text())
+        manifest_by_id = {row["nativeId"]: row for row in manifest["coverage"]}
+        for row in rows:
+            identity = row["retiredBestiaryId"]
+            with self.subTest(monster=identity):
+                self.assertEqual(manifest_by_id[identity]["path"], row["preservedSourcePath"])
+                source = ROOT / row["preservedSourcePath"]
+                self.assertEqual(WORKING, source.parent)
+                self.assertEqual(NATIVE / source.name, ROOT / row["formerNativePath"])
+                evidence = json.loads(source.read_text(encoding="utf-8"))
+                self.assertEqual(identity, evidence["id"])
+                self.assertEqual(row["name"], evidence["name"])
+                self.assertTrue(row["destination"].strip())
+                self.assertTrue(row["plan"].strip())
+        origins = NATIVE.parent / "origination/biological/species"
+        for path, identity in (
+            (origins / "base/orc.json", "species.orc"),
+            (origins / "ancestry/elf/drow.json", "ancestry.elf.drow"),
+        ):
+            self.assertEqual(identity, json.loads(path.read_text(encoding="utf-8"))["id"])
+
 
 if __name__=="__main__":
     unittest.main()
