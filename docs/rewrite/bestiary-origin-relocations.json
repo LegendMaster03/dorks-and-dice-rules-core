@@ -57,5 +57,18 @@
       "destination": "Deferred Origin-built Warrior preset",
       "plan": "Use a mixed Origin that includes Red Dragonborn, plus Warrior progression. Do not map the historical stat block to the Dragonborn Origin or auto-convert its numbers."
     }
+  ],
+  "reviewCandidates": [
+    {
+      "name": "Goblin",
+      "status": "Candidate only; keep current Bestiary entries",
+      "sourceIds": [
+        "monster.goblin-minion",
+        "monster.goblin-warrior",
+        "monster.goblin-boss"
+      ],
+      "destination": "Possible Goblin species",
+      "plan": "Review the three variants to distinguish shared Goblin traits from class training, gear, and encounter role. Rebuild Minion, Warrior, and Boss as appropriate Origin-built presets only after the species and class or Talent mechanics can reproduce their distinct play. Do not remove the source blocks in this pass. Assess Hobgoblin and Bugbear separately rather than assuming a shared monster family dictates Origin taxonomy."
+    }
   ]
 }
