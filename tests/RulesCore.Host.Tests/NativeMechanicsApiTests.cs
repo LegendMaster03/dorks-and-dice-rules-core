@@ -68,6 +68,27 @@ public sealed class NativeMechanicsApiTests
         Assert.Equal(HttpStatusCode.Unauthorized, unauthenticated.StatusCode);
     }
 
+    [Fact]
+    public async Task OriginNpcPresetProducesAnEditableStatBlockWithoutKeepingTheOldMonsterId()
+    {
+        await using var fixture = new Fixture();
+        await fixture.StartAsync("PublicOnly", "character-sheet", ordinary: true, realNativeContent: true);
+        const string path = "/api/mechanics/v1/npc-presets/npc-preset.guard";
+        using var request = fixture.Authenticated(HttpMethod.Get, path + "?origin=ancestry.dragonborn.gold&level=10");
+        using var valid = await fixture.Client.SendAsync(request);
+        var preview = await valid.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.True(valid.StatusCode == HttpStatusCode.OK, preview.GetRawText());
+        Assert.Equal("ancestry.dragonborn.gold", preview.GetProperty("originId").GetString());
+        Assert.Equal(10, preview.GetProperty("level").GetInt32());
+        Assert.False(preview.GetProperty("liveCombatReady").GetBoolean());
+        using var unknown = await fixture.Client.SendAsync(fixture.Authenticated(HttpMethod.Get, path + "?classLevel=3"));
+        Assert.Equal(HttpStatusCode.BadRequest, unknown.StatusCode);
+        using var old = await fixture.Client.SendAsync(fixture.Authenticated(HttpMethod.Get, "/api/mechanics/v1/creatures/monster.guard"));
+        Assert.Equal(HttpStatusCode.NotFound, old.StatusCode);
+        using var unauthenticated = await fixture.Client.GetAsync(path);
+        Assert.Equal(HttpStatusCode.Unauthorized, unauthenticated.StatusCode);
+    }
+
     private sealed class SiteHandler(string source, bool ordinary = false,
         bool dm = false, bool validActor = false) : HttpMessageHandler
     {

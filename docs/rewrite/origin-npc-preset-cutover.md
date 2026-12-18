@@ -1,0 +1,15 @@
+# Origin-built NPC preset cutover
+
+Twenty-one agreed first-party source blocks are replaced by native Origin-built encounter recipes: 15 Warrior and six Magic-User. They use new `npc-preset.*` IDs, not aliases of the old creature identities. The authenticated read-only mechanics route is `GET /api/mechanics/v1/npc-presets/{presetId}`, with optional `origin` (a direct Species or Ancestry) and `level` (1–20). Test fixtures and working evidence still describe the old content; independent SRD catalogs are unchanged.
+
+Each preset supplies an editable Origin and level, one class, a catalog-resolved loadout, and an encounter tactic. Levels are draft encounter choices, not derived from Challenge Rating. Origins with unresolved mandatory selections fail through the existing Origin evaluator rather than being silently completed. The class owns all levels. For ordinary armor, the preview projects the native physical AC contributions and walking-speed adjustment using the existing equipment reference owner. It assumes a properly sized suit for preview only. The rest of the loadout is declared, not granted, equipped, or paid for. Studded leather is not yet resolved natively, so the relevant example loadouts explicitly use ordinary leather.
+
+The presets are **catalog conversions and statblock previews**, not evidence of a complete encounter runtime. Active Talents and reactions, shield and weapon qualification, weapon action and ammo settlement, casting payment, and per-role special actions still need their owners. Spell tiers are checked but do not create slots. The Priest's legacy Divine Eminence slot pool remains in historical evidence and is not automatically awarded by its new preset. Authored tactics are guidance, not hidden mechanics.
+
+## Roles that do not need standalone creature definitions
+
+- **Noble:** use the existing `background.noble`; `upbringing.aristocratic` is available independently when it describes the upbringing.
+- **Cultist:** use an appropriate Life Experience. `background.acolyte` can fit some cultists; it is not a blanket Cultist Background. No dedicated native Cultist Background or Upbringing was found. Cultist Fanatic is a separate, classed Magic-User preset.
+- **Commoner:** ordinary NPCs can use an Origin and a suitable existing Background or Upbringing, or no specialized Life Experience where none is warranted. No mandatory Commoner Background was found or added.
+
+The three standalone entries above are removed. Assassin and Spy remain unchanged while the Rogue-like NPC progression question is open. This cutover adds no classes, changes no Origins, and does not migrate other Bestiary creatures.

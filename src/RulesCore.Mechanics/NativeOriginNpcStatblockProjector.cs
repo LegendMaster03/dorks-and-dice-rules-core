@@ -48,8 +48,14 @@ public sealed class NativeOriginNpcStatblockProjector(NativeCatalogSnapshot cata
         return PreviewDirectOrigin(npcClass.ClassId, level, proposal, npcClass);
     }
 
+    // Physical armor reference only. The preset declares a size-appropriate
+    // suit for preview; this never verifies a worn holding or its training.
+    internal NativeOriginNpcStatblockPreview PreviewDeclaredLoadout(int level, NativeOriginProposal proposal,
+        NativeOriginNpcClassSelection npcClass, NativeOrdinaryArmorEffectProfile? armor) =>
+        PreviewDirectOrigin(npcClass.ClassId, level, proposal, npcClass, armor);
+
     private NativeOriginNpcStatblockPreview PreviewDirectOrigin(string progressionId, int level, NativeOriginProposal proposal,
-        NativeOriginNpcClassSelection? npcClass)
+        NativeOriginNpcClassSelection? npcClass, NativeOrdinaryArmorEffectProfile? armor = null)
     {
         ArgumentNullException.ThrowIfNull(proposal);
         if (proposal.Intent != NativeOriginIntent.Direct ||
@@ -57,7 +63,7 @@ public sealed class NativeOriginNpcStatblockProjector(NativeCatalogSnapshot cata
             proposal.Contributors is not { Count: 0 } || proposal.Candidates is not { Count: 0 })
             return Fail(progressionId, level, "initial-native-direct-origin-required");
         var result = new NativeOriginFirstPartyChoiceEvaluator(catalog).Evaluate(proposal);
-        return ProjectBiological(progressionId, level, result, false, npcClass);
+        return ProjectBiological(progressionId, level, result, false, npcClass, armor);
     }
 
     public NativeOriginNpcStatblockPreview PreviewVerifiedMixed(string foundationId, int level,
@@ -110,7 +116,8 @@ public sealed class NativeOriginNpcStatblockProjector(NativeCatalogSnapshot cata
     }
 
     private NativeOriginNpcStatblockPreview ProjectBiological(string id, int level,
-        NativeOriginConstructionResult result, bool mixed, NativeOriginNpcClassSelection? npcClass = null)
+        NativeOriginConstructionResult result, bool mixed, NativeOriginNpcClassSelection? npcClass = null,
+        NativeOrdinaryArmorEffectProfile? armor = null)
     {
         if (!result.IsMechanicallyAuthorized || result.Profile is not { } profile)
             return Fail(id, level, "complete-native-biological-origin-required", result.Issues.Select(i => i.Code));
@@ -143,7 +150,7 @@ public sealed class NativeOriginNpcStatblockProjector(NativeCatalogSnapshot cata
         // owner; a fresh preview must not substitute the direct receiver.
         return Project(id, level, intrinsics, movement, coverage,
             NativeOriginTraitPresentation.Project(profile), Bindings(profile.Current.InherentGrants),
-            vision, darkvision, skills, passive, defenses, hp.MaximumHitPointBonus, spells, npcClass);
+            vision, darkvision, skills, passive, defenses, hp.MaximumHitPointBonus, spells, npcClass, armor);
     }
 
     private NativeOriginNpcStatblockPreview Project(string id, int level,
@@ -153,7 +160,7 @@ public sealed class NativeOriginNpcStatblockProjector(NativeCatalogSnapshot cata
         NativeOriginSkillProficiencyProjector.View? skills, NativeOriginPassiveEntitlementProjector.View? passive,
         IReadOnlyList<NativeCreatureDamageDefense>? defenses,
         int? hp, NativeOriginInnateSpellProgressionProjector.View? spells,
-        NativeOriginNpcClassSelection? npcClass = null)
+        NativeOriginNpcClassSelection? npcClass = null, NativeOrdinaryArmorEffectProfile? armor = null)
     {
         if (level is < 1 or > 20 || string.IsNullOrWhiteSpace(id) || id.Length > 160 ||
             catalog.RulesetId != "first-party-001")
@@ -232,9 +239,17 @@ public sealed class NativeOriginNpcStatblockProjector(NativeCatalogSnapshot cata
         ac["size"] = sizeAc;
         fields["defenseContributions"] = coverage.Defenses ? ac : null;
 
+        NativeCreatureStatisticInputs? equipped = null;
+        if (armor is { Status: "resolved" })
+        {
+            var walking = speeds.TryGetValue("walk", out int feet) && armor.SpeedAdjustmentFeet is int adjustment
+                ? new Dictionary<string, int>(StringComparer.Ordinal) { ["walk"] = Math.Max(0, feet + adjustment) } : null;
+            equipped = new(DefenseContributions: armor.DefenseContributions, MovementSpeeds: walking);
+            reasons.Add("declared-armor-physical-only-training-and-shield-unresolved");
+        }
         var request = new NativeEffectiveCreatureRequest(catalog.RulesetId, catalog.Fingerprint, id, id, [],
             CreatureLevel: level, Permanent: hp is > 0 ? new(AdditionalHitPoints: hp.Value) : null,
-            ApplicableRecipientOccurrenceId: id, SkillProficiencyGrants: proficiencies, SkillModifierGrants: bonuses);
+            Equipment: equipped, ApplicableRecipientOccurrenceId: id, SkillProficiencyGrants: proficiencies, SkillModifierGrants: bonuses);
         var result = NativeEffectiveCreature.Resolve(catalog, request, definitionPreview: true,
             originPreview: basis with { Profile = JsonSerializer.SerializeToElement(fields, Json) });
         if (result.Status is "unsupported" or "invalid" or "unavailable")

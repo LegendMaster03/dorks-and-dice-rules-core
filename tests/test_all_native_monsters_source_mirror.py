@@ -73,7 +73,15 @@ class NativeBestiaryMirrorTests(unittest.TestCase):
         self.assertTrue(all(row["kind"] == "creatureSwarmPreset" and row["definition"]["memberId"] in native_ids
                             for row in swarm_presets))
         historical_swarms = json.loads((ROOT / "tests/fixtures/swarm-existing-roster.json").read_text())
-        retired = retired_bestiary_ids() | {row["sourceId"] for row in historical_swarms}
+        historical_npcs = json.loads((ROOT / "tests/fixtures/origin-npc-roster.json").read_text())
+        npc_presets = json.loads((NATIVE.parent / "origin-npc-encounter-presets.json").read_text())["entries"]
+        self.assertEqual({"npc-preset." + row["sourceId"].removeprefix("monster.") for row in historical_npcs},
+                         {row["id"] for row in npc_presets})
+        self.assertTrue(all(row["kind"] == "originNpcPreset" for row in npc_presets))
+        retired = (retired_bestiary_ids() | {row["sourceId"] for row in historical_swarms}
+                   | {row["sourceId"] for row in historical_npcs}
+                   | {"monster.commoner", "monster.cultist", "monster.noble"})
+        self.assertTrue({"monster.assassin", "monster.spy"} <= native_ids)
         self.assertFalse(native_ids & retired, "Relocated IDs must not appear in the active Bestiary")
         for source_path in sorted(WORKING.glob("*.json")):
             source = json.loads(source_path.read_text(encoding="utf-8"))

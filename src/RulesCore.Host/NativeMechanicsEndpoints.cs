@@ -475,6 +475,24 @@ public static class NativeMechanicsEndpoints
             };
         });
 
+        group.MapGet("/npc-presets/{presetId}", (string presetId, string? origin, int? level,
+            NativeCatalogStore store, HttpContext context) =>
+        {
+            var catalog = store.Snapshot;
+            if (catalog is null) return Error(503, "native_catalog_unavailable");
+            if (context.Request.Query.Keys.Any(key => key is not ("origin" or "level")) ||
+                context.Request.Query.Any(item => item.Value.Count != 1))
+                return Error(400, "invalid_npc_preset_query");
+            var result = new NativeOriginNpcPresets(catalog).Preview(presetId, origin, level);
+            return result.Status switch
+            {
+                "preview" => Results.Ok(result),
+                "unavailable" => Results.NotFound(result),
+                "invalid" => Results.Json(result, statusCode: 400),
+                _ => Results.Json(result, statusCode: 422)
+            };
+        });
+
         group.MapGet("/swarm-presets/{presetId}", (string presetId, NativeCatalogStore store, HttpContext context) =>
         {
             var catalog = store.Snapshot;

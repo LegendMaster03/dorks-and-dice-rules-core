@@ -58,9 +58,10 @@ public sealed class NativeOriginNpcRosterTests
     {
         var f = Roster().Single(r => r.SourceId == sourceId);
         var catalog = Catalog.Value;
-        Assert.True(catalog.TryGetById(f.SourceId, out var source));
-        Assert.Equal("monster", source!.Category);
-        var sourceBody = source.Definition.GetProperty("definition");
+        Assert.False(catalog.TryGetById(f.SourceId, out _));
+        using var historical = JsonDocument.Parse(File.ReadAllText(Path.Combine(Root, "data", "rulesets",
+            "first-party-001", "working", "bestiary", f.SourceId["monster.".Length..] + ".json")));
+        var sourceBody = historical.RootElement.GetProperty("definition");
         var features = new[] { "trait", "action", "bonus", "reaction", "spellcasting" }
             .Where(k => sourceBody.TryGetProperty(k, out _)).SelectMany(k => sourceBody.GetProperty(k).EnumerateArray())
             .Select(entry => entry.TryGetProperty("name", out var value) ? value.GetString() : null);
@@ -122,6 +123,53 @@ public sealed class NativeOriginNpcRosterTests
                 return stats;
             }
         }
+    }
+
+    [Theory]
+    [MemberData(nameof(Candidates))]
+    public void CatalogPresetsResolveFromAuthoredDefaultsAndAllowOriginAndLevelEdits(string sourceId)
+    {
+        var fixture = Roster().Single(f => f.SourceId == sourceId);
+        var catalog = Catalog.Value;
+        string id = "npc-preset." + sourceId["monster.".Length..];
+        var owner = new NativeOriginNpcPresets(catalog);
+        var baseline = owner.Preview(id);
+        Assert.True(baseline.Status == "preview", $"{id}: {baseline.Reason}");
+        var edited = owner.Preview(id, "ancestry.dragonborn.gold", 10);
+        Assert.True(edited.Status == "preview", $"{id}: {edited.Reason}");
+        Assert.Equal("ancestry.dragonborn.gold", edited.OriginId);
+        Assert.Equal(10, edited.Level);
+        Assert.Equal(fixture.ClassId, edited.Preview!.ClassSelection!.ClassId);
+        Assert.Equal(10, Assert.Single(edited.Preview.Statblock!.HitDice).Maximum);
+        Assert.Contains(edited.Preview.OriginTraitBindings!, x => x.TraitId == "trait.breath-weapon");
+        Assert.All(edited.Loadout!, item => Assert.False(string.IsNullOrWhiteSpace(item.Name)));
+        Assert.False(edited.LiveCombatReady);
+        Assert.NotEmpty(edited.Unmodeled!);
+        if (fixture.ClassId == MagicUser)
+        {
+            Assert.Contains(baseline.Preview!.ClassSpells!.Spells, spell => spell.Status == "eligible");
+            Assert.All(edited.Preview.ClassSpells!.Spells, spell => Assert.False(spell.Executable));
+        }
+        if (edited.Loadout!.Any(item => item.ItemId is "baseitem.chain-shirt" or "baseitem.chain-mail"))
+        {
+            Assert.True(edited.Preview.Statblock.DefenseContributions!["armor"] > 0);
+            Assert.Contains("declared-armor-physical-only-training-and-shield-unresolved", edited.Preview.Reasons);
+        }
+    }
+
+    [Fact]
+    public void LifeExperienceRolesAreNotCreaturesAndAssassinAndSpyRemain()
+    {
+        var catalog = Catalog.Value;
+        foreach (var id in new[] { "monster.commoner", "monster.cultist", "monster.noble" })
+            Assert.False(catalog.TryGetById(id, out _));
+        foreach (var id in new[] { "background.noble", "upbringing.aristocratic", "background.acolyte",
+                                   "monster.assassin", "monster.spy" })
+            Assert.True(catalog.TryGetById(id, out _), id);
+        var owner = new NativeOriginNpcPresets(catalog);
+        Assert.Equal("invalid", owner.Preview("npc-preset.guard", level: 0).Status);
+        Assert.Equal("invalid", owner.Preview("npc-preset.guard", originId: "monster.assassin").Status);
+        Assert.Equal("unavailable", owner.Preview("monster.guard").Status);
     }
 
     [Fact]

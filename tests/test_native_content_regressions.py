@@ -18,7 +18,7 @@ WORKING = PACKAGE / "working"
 MONSTERS = (
     "wolf", "baboon", "goblin-minion", "goblin-warrior", "goblin-boss",
     "hobgoblin-warrior", "hobgoblin-captain", "bugbear-stalker", "bugbear-warrior",
-    "weretiger", "brown-bear", "tiger", "priest", "aboleth", "lich", "adult-red-dragon",
+    "weretiger", "brown-bear", "tiger", "aboleth", "lich", "adult-red-dragon",
 )
 def read(path):
     return json.loads(path.read_text(encoding="utf-8"))
@@ -49,6 +49,12 @@ class NativeContentRegressionTests(unittest.TestCase):
         for name in MONSTERS:
             self.assertIn("monster." + name, self.catalog)
         self.assertIn("class.warlock", self.catalog)
+        self.assertNotIn("monster.priest", self.catalog)
+        priest = self.catalog["npc-preset.priest"]
+        self.assertEqual("originNpcPreset", priest["kind"])
+        self.assertEqual("creature-advancement.origin-npc-magic-user", priest["definition"]["classId"])
+        self.assertIn("spell.spirit-guardians", priest["definition"]["spells"]["spellIds"])
+        self.assertNotIn("spellcastingResources", priest["definition"])
 
     def test_selected_monsters_preserve_stats_and_roles(self):
         for name in MONSTERS:
