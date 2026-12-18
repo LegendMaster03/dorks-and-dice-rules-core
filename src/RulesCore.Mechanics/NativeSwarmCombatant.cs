@@ -35,6 +35,25 @@ public static class NativeSwarmCombatant
     private static bool FootprintValid(NativeSpatialFootprint? footprint) =>
         footprint is { WidthFeet: > 0 and <= 1000000, LengthFeet: > 0 and <= 1000000 };
 
+    internal sealed record MemberDamage(string Id, string Delivery, int Accuracy,
+        IReadOnlyList<NativeContextualDamageDice> Dice, decimal? Reach, decimal? Near, decimal? Far);
+
+    // Authored native attacks and exact simple static attacks share presentation,
+    // not acquisition or action authority. A static result never gets a level,
+    // invented ability modifier, inferred attack bonus, or unparsed rider.
+    internal static IReadOnlyList<MemberDamage> MemberDamageProfiles(NativeEffectiveCreatureProjection member)
+    {
+        if (member.CreatureLevel is null && member.SourceCombat is { AttackCoverageComplete: true } source)
+            return source.Attacks.Where(a => !a.HasUnconvertedConsequences)
+                .Select(a => new MemberDamage(a.Name, a.Delivery, a.Accuracy, [a.Damage],
+                    a.ReachFeet, a.NormalRangeFeet, a.MaximumRangeFeet)).ToArray();
+        return (member.NaturalAttackProfiles ?? []).Select(a => (Attack: a, Accuracy:
+            member.NaturalAttackAccuracy.FirstOrDefault(b => b.ProfileId == a.ProfileId)))
+            .Where(a => a.Accuracy is not null).Select(a => new MemberDamage(a.Attack.ProfileId,
+                a.Attack.Delivery, a.Accuracy!.Modifier, a.Attack.DamageDice, a.Attack.ReachFeet,
+                a.Attack.NormalRangeFeet, a.Attack.MaximumRangeFeet)).ToArray();
+    }
+
     internal static NativeSwarmCombatantPreview Project(string groupId, NativeEffectiveCreatureProjection member,
         NativeSwarmDefinition definition, int currentHitPoints)
     {
@@ -60,27 +79,27 @@ public static class NativeSwarmCombatant
                 return Fail("The selected member does not have that movement mode.");
             speeds.Add(mode, speed);
         }
-        var memberAttack = member.NaturalAttackProfiles?.SingleOrDefault(a => a.ProfileId == definition.MemberAttackId);
-        var accuracy = member.NaturalAttackAccuracy.SingleOrDefault(a => a.ProfileId == definition.MemberAttackId);
+        var matching = MemberDamageProfiles(member).Where(a => a.Id == definition.MemberAttackId).ToArray();
+        var memberAttack = matching.Length == 1 ? matching[0] : null;
         var full = definition.FullStrengthDamage;
         var bloodied = definition.BloodiedDamage;
-        if (memberAttack is null || accuracy is null ||
+        if (memberAttack is null ||
             full is not { Count: > 0 } || bloodied is not { Count: > 0 } ||
             !NativeContextualAttackProfiles.ValidDamageDice(full) ||
             !NativeContextualAttackProfiles.ValidDamageDice(bloodied) ||
             !Weakens(full, bloodied))
             return Fail("A native member attack and an authored weaker Bloodied damage profile are required.");
 
-        var reach = definition.GroupReachFeet ?? memberAttack.ReachFeet;
+        var reach = definition.GroupReachFeet ?? memberAttack.Reach;
         if (reach > 1000 || !NativeContextualAttackProfiles.ValidDeliveryRanges(memberAttack.Delivery, reach,
-                memberAttack.NormalRangeFeet, memberAttack.MaximumRangeFeet))
+                memberAttack.Near, memberAttack.Far))
             return Fail("The group's authored reach is incompatible with the attack.");
         string strength = currentHitPoints == 0 ? "defeated" :
             currentHitPoints <= definition.BloodiedAtHitPoints ? "bloodied" : "full";
-        var attack = currentHitPoints == 0 ? null : new NativeSwarmGroupAttack(memberAttack.ProfileId,
-            memberAttack.Delivery, accuracy.Modifier, Array.AsReadOnly(
+        var attack = currentHitPoints == 0 ? null : new NativeSwarmGroupAttack(memberAttack.Id,
+            memberAttack.Delivery, memberAttack.Accuracy, Array.AsReadOnly(
                 (strength == "bloodied" ? bloodied : full).ToArray()),
-            reach, memberAttack.NormalRangeFeet, memberAttack.MaximumRangeFeet);
+            reach, memberAttack.Near, memberAttack.Far);
         return new("preview", groupId, member.DefinitionId, memberSize, definition.FootprintSizeId,
             definition.MaximumHitPoints, currentHitPoints, strength, member.Values.GetValueOrDefault("initiative")?.Value,
             speeds.ToFrozenDictionary(StringComparer.Ordinal), definition.FlowThroughMemberClearance,

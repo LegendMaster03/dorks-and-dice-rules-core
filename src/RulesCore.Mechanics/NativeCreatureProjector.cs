@@ -49,6 +49,38 @@ public sealed class NativeCreatureProjector(NativeCatalogSnapshot catalog)
         NativeSwarmGeneration.Project(catalog, groupId, ProjectAtLevel(memberId, memberLevel),
             options ?? new(), currentHitPoints);
 
+    private sealed record SwarmPreset(string MemberId, string FootprintSizeId, int MaximumHitPoints);
+
+    /// <summary>Named encounter preset, not a new monster definition. This
+    /// bridge may use a fixed member's exact static attack; it never invents
+    /// native levels or upgrades the source attack to executing authority.</summary>
+    public NativeSwarmCombatantPreview ProjectSwarmPreset(string presetId, int? currentHitPoints = null)
+    {
+        NativeSwarmCombatantPreview Fail(string reason) => new("unresolved", presetId, "", Reason: reason);
+        if (!catalog.TryGetById(presetId, out var item) || item?.Category != "creatureSwarmPreset" ||
+            !item.Definition.TryGetProperty("definition", out var body) || body.ValueKind != JsonValueKind.Object)
+            return Fail("Swarm encounter preset unavailable.");
+        SwarmPreset? preset;
+        try
+        {
+            preset = body.Deserialize<SwarmPreset>(new JsonSerializerOptions(JsonSerializerDefaults.Web)
+            {
+                UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow
+            });
+        }
+        catch (JsonException) { return Fail("Invalid Swarm encounter preset."); }
+        if (preset?.MemberId is not { Length: > 0 and <= 160 } memberId ||
+            NativeCombatSize.Index(preset.FootprintSizeId) is null ||
+            !catalog.TryGetById(memberId, out var record) || record?.Category != "monster" ||
+            !TryObject(record.Definition, "definition", out var memberBody) ||
+            NativeCreatureLevelProgression.HasProgression(memberBody) ||
+            TryObject(memberBody, "type", out var type) && type.TryGetProperty("swarmSize", out _))
+            return Fail("A standalone fixed member is required.");
+        var member = ProjectEffective(new(catalog.RulesetId, catalog.Fingerprint, memberId, memberId, []));
+        return NativeSwarmGeneration.Project(catalog, presetId, member, new(NativeSwarmFormation.Loose,
+            FootprintSizeId: preset.FootprintSizeId, MaximumHitPoints: preset.MaximumHitPoints), currentHitPoints);
+    }
+
     public IReadOnlyList<NativeCreatureLevelPreset> ListLevelPresets(string entityId)
     {
         if (!catalog.TryGetById(entityId, out var entity) || entity?.Category != "monster" ||

@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "swarm-preset.rats",
+      "kind": "creatureSwarmPreset",
+      "name": "Swarm of Rats",
+      "catalogReferences": ["monster.rat", "rule.swarm-generation-preview"],
+      "definition": {
+        "memberId": "monster.rat",
+        "footprintSizeId": "size.medium",
+        "maximumHitPoints": 14
+      }
+    }
+  ]
+}

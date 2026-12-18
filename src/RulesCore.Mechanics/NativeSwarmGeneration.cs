@@ -24,7 +24,7 @@ internal static class NativeSwarmGeneration
         if (member.Status != "partial" || member.SizeId is not { } memberSize ||
             member.Values.GetValueOrDefault("hit-points.maximum") is not { Status: "resolved", Value: int hp } ||
             hp < 1 || !Enum.IsDefined(options.Formation))
-            return Fail("A resolved native member definition and a valid formation are required.");
+            return Fail("A resolved member definition and a valid formation are required.");
         if (!catalog.TryGetById(RuleId, out var rule) || rule?.Category != "rule" ||
             !rule.Definition.TryGetProperty("previewDefaults", out var defaults) || defaults.ValueKind != JsonValueKind.Object ||
             !Read(defaults, "hitPointMultiplier", 2, 10, out int hpMultiplier) ||
@@ -33,9 +33,9 @@ internal static class NativeSwarmGeneration
             !Read(defaults, "bloodiedDenominator", 2, 100, out int denominator) || numerator >= denominator)
             return Fail("Shared Swarm generation defaults are unavailable.");
 
-        var candidates = member.NaturalAttackProfiles?.Where(a => options.MemberAttackId is null ||
-            a.ProfileId == options.MemberAttackId).ToArray() ?? [];
-        if (candidates.Length != 1 || candidates[0].DamageDice is not { Count: > 0 } damage ||
+        var candidates = NativeSwarmCombatant.MemberDamageProfiles(member).Where(a => options.MemberAttackId is null ||
+            a.Id == options.MemberAttackId).ToArray();
+        if (candidates.Length != 1 || candidates[0].Dice is not { Count: > 0 } damage ||
             !NativeContextualAttackProfiles.ValidDamageDice(damage))
             return Fail(candidates.Length > 1 ? "Select one native member attack for the group." :
                 "A resolved native member attack with ordinary damage is required.");
@@ -64,7 +64,7 @@ internal static class NativeSwarmGeneration
         }
         bool loose = options.Formation == NativeSwarmFormation.Loose;
         var definition = new NativeSwarmDefinition(footprint, loose, loose, speeds, (int)maximum, threshold,
-            candidates[0].ProfileId, full, damage);
+            candidates[0].Id, full, damage);
         return NativeSwarmCombatant.Project(groupId, member, definition, currentHitPoints ?? (int)maximum);
     }
 

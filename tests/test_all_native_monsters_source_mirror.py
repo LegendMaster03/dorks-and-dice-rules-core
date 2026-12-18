@@ -69,7 +69,11 @@ class NativeBestiaryMirrorTests(unittest.TestCase):
             for document in [json.loads(path.read_text(encoding="utf-8"))]
             for entry in document.get("entries", [document])
         }
-        retired = retired_bestiary_ids()
+        swarm_presets = json.loads((NATIVE.parent / "swarm-encounter-presets.json").read_text())["entries"]
+        self.assertTrue(all(row["kind"] == "creatureSwarmPreset" and row["definition"]["memberId"] in native_ids
+                            for row in swarm_presets))
+        historical_swarms = json.loads((ROOT / "tests/fixtures/swarm-existing-roster.json").read_text())
+        retired = retired_bestiary_ids() | {row["sourceId"] for row in historical_swarms}
         self.assertFalse(native_ids & retired, "Relocated IDs must not appear in the active Bestiary")
         for source_path in sorted(WORKING.glob("*.json")):
             source = json.loads(source_path.read_text(encoding="utf-8"))
@@ -85,7 +89,8 @@ class NativeBestiaryMirrorTests(unittest.TestCase):
                 elif status == "native-identity-alias":
                     self.assertFalse((NATIVE/source_path.name).exists(),
                                      "Source identity alias must not create a duplicate monster")
-                    self.assertIn(source["aliasOf"], native_ids)
+                    # Working aliases are archival evidence, not runtime redirects.
+                    self.assertIn(source["aliasOf"], native_ids | retired)
                 else:
                     self.assertFalse((NATIVE/source_path.name).exists(),
                                      "Unreconciled source candidate became authoritative")

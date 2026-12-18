@@ -46,6 +46,28 @@ public sealed class NativeMechanicsApiTests
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Get("monster.dragon-red?level=0")).Code);
     }
 
+    [Fact]
+    public async Task GeneratedRatSwarmIsAnEncounterPresetNotACreature()
+    {
+        await using var fixture = new Fixture();
+        await fixture.StartAsync("PublicOnly", "character-sheet", ordinary: true, realNativeContent: true);
+        const string path = "/api/mechanics/v1/swarm-presets/swarm-preset.rats";
+        using var call = fixture.Authenticated(HttpMethod.Get, path);
+        using var valid = await fixture.Client.SendAsync(call);
+        var preview = await valid.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.True(valid.StatusCode == HttpStatusCode.OK, preview.GetRawText());
+        Assert.Equal("swarm", preview.GetProperty("combatantType").GetString());
+        Assert.Equal("monster.rat", preview.GetProperty("memberDefinitionId").GetString());
+        Assert.Equal(14, preview.GetProperty("maximumHitPoints").GetInt32());
+        using var advanced = await fixture.Client.SendAsync(fixture.Authenticated(HttpMethod.Get, path + "?advanced=true"));
+        Assert.Equal(HttpStatusCode.BadRequest, advanced.StatusCode);
+        using var removed = await fixture.Client.SendAsync(fixture.Authenticated(HttpMethod.Get,
+            "/api/mechanics/v1/creatures/monster.swarm-of-rats"));
+        Assert.Equal(HttpStatusCode.NotFound, removed.StatusCode);
+        using var unauthenticated = await fixture.Client.GetAsync(path);
+        Assert.Equal(HttpStatusCode.Unauthorized, unauthenticated.StatusCode);
+    }
+
     private sealed class SiteHandler(string source, bool ordinary = false,
         bool dm = false, bool validActor = false) : HttpMessageHandler
     {

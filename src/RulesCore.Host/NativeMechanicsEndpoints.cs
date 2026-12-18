@@ -475,6 +475,19 @@ public static class NativeMechanicsEndpoints
             };
         });
 
+        group.MapGet("/swarm-presets/{presetId}", (string presetId, NativeCatalogStore store, HttpContext context) =>
+        {
+            var catalog = store.Snapshot;
+            if (catalog is null) return Error(503, "native_catalog_unavailable");
+            if (presetId.Length is < 2 or > 160 || presetId.Any(c =>
+                !(char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c is '-' or '.')) ||
+                context.Request.Query.Count != 0) return Error(400, "invalid_swarm_preset_preview");
+            if (!catalog.TryGetById(presetId, out var entry) || entry?.Category != "creatureSwarmPreset")
+                return Error(404, "swarm_preset_unavailable");
+            var swarm = new NativeCreatureProjector(catalog).ProjectSwarmPreset(presetId);
+            return swarm.Status == "preview" ? Results.Ok(swarm) : Results.Json(swarm, statusCode: 422);
+        });
+
         group.MapGet("/creatures/{entityId}/presets", (string entityId, NativeCatalogStore store) =>
         {
             var catalog = store.Snapshot;

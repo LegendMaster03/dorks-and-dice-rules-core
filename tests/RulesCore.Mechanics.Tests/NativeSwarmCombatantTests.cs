@@ -115,15 +115,16 @@ public sealed class NativeSwarmCombatantTests
     }
 
     [Fact]
-    public void BaselineCoversEveryExistingSwarmEntry()
+    public void BaselineCoversEveryHistoricallySelectedSwarmEntry()
     {
         var rows = Roster();
-        string bestiary = Path.Combine(FindRepository(), "data", "rulesets", "first-party-001", "native", "bestiary");
+        string bestiary = Path.Combine(FindRepository(), "data", "rulesets", "first-party-001", "working", "bestiary");
         var present = Directory.GetFiles(bestiary, "swarm-of-*.json").Select(path =>
         {
             using var document = JsonDocument.Parse(File.ReadAllText(path));
-            return document.RootElement.GetProperty("id").GetString();
-        }).Order(StringComparer.Ordinal).ToArray();
+            return document.RootElement.GetProperty("baselineStatus").GetString() == "retained-native-definition"
+                ? document.RootElement.GetProperty("id").GetString() : null;
+        }).OfType<string>().Order(StringComparer.Ordinal).ToArray();
         Assert.Equal(present, rows.Select(r => r.SourceId).Order(StringComparer.Ordinal).ToArray());
         Assert.Equal(11, rows.Length);
     }
@@ -134,7 +135,7 @@ public sealed class NativeSwarmCombatantTests
     {
         var sample = Roster().Single(r => r.SourceId == sourceId);
         Assert.False(string.IsNullOrWhiteSpace(sample.Pending));
-        string bestiary = Path.Combine(FindRepository(), "data", "rulesets", "first-party-001", "native", "bestiary");
+        string bestiary = Path.Combine(FindRepository(), "data", "rulesets", "first-party-001", "working", "bestiary");
         using var source = JsonDocument.Parse(File.ReadAllText(Path.Combine(bestiary, sourceId["monster.".Length..] + ".json")));
         var body = source.RootElement.GetProperty("definition");
         var type = body.GetProperty("type");
@@ -244,6 +245,34 @@ public sealed class NativeSwarmCombatantTests
             Assert.Equal("unresolved", projector.GenerateSwarm("owl-group", owl, 1,
                 new(MemberAttackId: "not-authored")).Status);
         }, addSecondOwlAttack: true);
+    }
+
+    [Fact]
+    public void RealRatGeneratesAnEncounterPresetAndTheStandaloneSwarmCreaturesAreRetired()
+    {
+        var rulesets = Path.Combine(FindRepository(), "data", "rulesets");
+        var native = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(rulesets, "first-party-001"));
+        const string presetId = "swarm-preset.rats";
+        Assert.True(native.TryGetById(presetId, out var preset));
+        Assert.Equal("creatureSwarmPreset", preset!.Category);
+        foreach (var former in Roster())
+            Assert.False(native.TryGetById(former.SourceId, out _), former.SourceId);
+
+        var projector = new NativeCreatureProjector(native);
+        var full = projector.ProjectSwarmPreset(presetId);
+        Assert.True(full.Status == "preview", full.Reason);
+        Assert.Equal("monster.rat", full.MemberDefinitionId);
+        Assert.Equal(14, full.MaximumHitPoints);
+        Assert.Equal("size.medium", full.FootprintSizeId);
+        Assert.Equal(20, full.MovementSpeeds!["walk"]);
+        var bite = Assert.IsType<NativeSwarmGroupAttack>(full.Attack);
+        Assert.Equal(2, bite.AttackBonus);
+        Assert.Equal(2, Assert.Single(bite.DamageDice).StaticModifier);
+        var injured = projector.ProjectSwarmPreset(presetId, currentHitPoints: 7);
+        Assert.Equal("bloodied", injured.Strength);
+        Assert.Equal(1, Assert.Single(injured.Attack!.DamageDice).StaticModifier);
+        Assert.Equal("unresolved", projector.ProjectSwarmPreset("monster.swarm-of-rats").Status);
+        Assert.Equal("unsupported", projector.ProjectAtLevel("monster.rat", 2).Status);
     }
 
     private static NativeSwarmCombatantPreview Preview(NativeCreatureProjector projector, string source,
