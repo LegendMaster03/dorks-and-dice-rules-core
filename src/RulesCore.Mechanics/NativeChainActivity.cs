@@ -43,7 +43,8 @@ public static class NativeChainActivity
         if (!NativeCombatActivityResolution.Valid(warlock) || !NativeCombatActivityResolution.Valid(familiar) ||
             !Id(request.RelationshipId) || !Id(request.SharedTurnId) || request.SharedTurnId != warlock.TurnId ||
             request.WarlockLevel is < 1 or > 1000 || warlock.ActorId == familiar.ActorId ||
-            warlock.EncounterId != familiar.EncounterId || warlock.Budget.PolicyId != familiar.Budget.PolicyId ||
+            warlock.EncounterId != familiar.EncounterId || warlock.Budget.PolicyId != NativeActionBudgetExperiment.Independent ||
+            warlock.Budget.PolicyId != familiar.Budget.PolicyId ||
             !warlock.Budget.OnTurn || !familiar.Budget.OnTurn ||
             request.WarlockPayment.EventId == request.FamiliarPayment.EventId)
             return new("invalid-input", Reason: "Distinct bonded participants and the same active Warlock turn are required.");

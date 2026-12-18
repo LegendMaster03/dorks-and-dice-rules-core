@@ -14,10 +14,10 @@ public sealed class NativeChainActivityTests
             NativeChainActivityRequest request) => request.SharedTurnId == warlock.TurnId && familiar.TurnId == "familiar-turn";
     }
 
-    private static NativeCombatActivityState Start(string actorId, string turnId)
+    private static NativeCombatActivityState Start(string actorId, string turnId, string policy = NativeActionBudgetExperiment.Independent)
     {
         var s = NativeCombatActivityResolution.Initialize("encounter", actorId,
-            NativeActionBudgetExperiment.Independent).State!;
+            policy).State!;
         return NativeCombatActivityResolution.Plan(s,
             Cost(s, NativeCombatActivityKind.StartTurn, NativeCombatPayment.None) with { TurnId = turnId }, new Authority()).State!;
     }
@@ -67,6 +67,16 @@ public sealed class NativeChainActivityTests
             combo with { TargetId = null }, authority).Status);
         Assert.Equal("invalid-input", NativeChainActivity.Plan(warlock, familiar,
             combo with { SharedTurnId = "another-turn" }, authority).Status);
+    }
+
+    [Fact]
+    public void CombinedEndTurnBudgetIsNotTheChainReactionPolicy()
+    {
+        var authority = new Authority();
+        var warlock = Start("warlock", "warlock-turn", NativeActionBudgetExperiment.SharedEndTurn);
+        var familiar = Start("familiar", "familiar-turn", NativeActionBudgetExperiment.SharedEndTurn);
+        Assert.Equal("invalid-input", NativeChainActivity.Plan(warlock, familiar,
+            Request(warlock, familiar, false), authority).Status);
     }
 
     [Fact]
