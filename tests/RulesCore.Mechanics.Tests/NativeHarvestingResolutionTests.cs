@@ -7,6 +7,39 @@ namespace RulesCore.Mechanics.Tests;
 public sealed class NativeHarvestingResolutionTests
 {
     [Fact]
+    public void ProgressionBackedHarvestingUsesCanonicalTypeAndSelectedAgeOrSize()
+    {
+        DirectoryInfo? checkout = new(AppContext.BaseDirectory);
+        while (checkout is not null && !File.Exists(Path.Combine(checkout.FullName, "RulesCore.slnx")))
+            checkout = checkout.Parent;
+        Assert.NotNull(checkout);
+        var catalog = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(
+            Path.Combine(checkout.FullName, "data", "rulesets"), "first-party-001"));
+        var resolver = new NativeHarvestingResolver(catalog);
+        var request = new NativeHarvestingTableRequest(catalog.RulesetId, catalog.Fingerprint,
+            CreatureConceptKey: "monster.dragon-red");
+        var hatchling = resolver.Resolve(request);
+        Assert.Equal("dragon", hatchling.CreatureType);
+        Assert.Equal("Small", hatchling.CreatureSize);
+        var adult = resolver.Resolve(request with { CreaturePresetId = "adult" });
+        Assert.Equal("monster.dragon-red", adult.CreatureConceptKey);
+        Assert.Equal("Medium", adult.CreatureSize);
+        var older = resolver.Resolve(request with { CreaturePresetId = "adult", CreatureLevel = 16 });
+        Assert.Equal("Huge", older.CreatureSize);
+        var ordinaryFrog = resolver.Resolve(request with { CreatureConceptKey = "monster.frog" });
+        Assert.Equal("Tiny", ordinaryFrog.CreatureSize);
+        var resizedFrog = resolver.Resolve(request with
+        {
+            CreatureConceptKey = "monster.frog", CreaturePresetId = "giant-frog", CreatureLevel = 2
+        });
+        Assert.Equal("beast", resizedFrog.CreatureType);
+        Assert.Equal("Medium", resizedFrog.CreatureSize);
+        Assert.Throws<ArgumentException>(() => resolver.Resolve(request with { CreatureLevel = 21 }));
+        Assert.Throws<ArgumentException>(() => resolver.Resolve(request with { CreaturePresetId = "unknown" }));
+        Assert.Throws<KeyNotFoundException>(() => resolver.Resolve(request with { CreatureConceptKey = "monster.adult-red-dragon" }));
+    }
+
+    [Fact]
     public void NativeCatalogProvidesSourceAttributionAndAuthoredTypeComponents()
     {
         using var fixture = new Fixture();

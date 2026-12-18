@@ -4111,6 +4111,26 @@ public sealed class NativeMechanicsApiTests
     }
 
     [Fact]
+    public async Task AuthorizedNativeHarvestingResolvesCanonicalProgressionPreset()
+    {
+        await using var fixture = new Fixture();
+        await fixture.StartAsync("PublicOnly", "character-sheet", ordinary: true, realNativeContent: true);
+        var fingerprint = fixture.App.Services.GetRequiredService<NativeCatalogStore>().Snapshot!.Fingerprint;
+        const string path = "/api/mechanics/v1/harvesting/resolve";
+        using var request = fixture.Authenticated(HttpMethod.Post, path, JsonContent.Create(new
+        {
+            rulesetId = "first-party-001", fingerprint, creatureConceptKey = "monster.dragon-red",
+            creaturePresetId = "adult", creatureLevel = 16
+        }));
+        using var response = await fixture.Client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var data = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("monster.dragon-red", data.GetProperty("creatureConceptKey").GetString());
+        Assert.Equal("dragon", data.GetProperty("creatureType").GetString());
+        Assert.Equal("Huge", data.GetProperty("creatureSize").GetString());
+    }
+
+    [Fact]
     public async Task AuthorizedHarvestingUsesNativeSnapshotAndRejectsUnsignedRequests()
     {
         await using var fixture = new Fixture();
