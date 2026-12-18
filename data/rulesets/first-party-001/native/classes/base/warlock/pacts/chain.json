@@ -5,29 +5,11 @@
   "parentClass": "class.warlock",
   "availableAtWarlockLevel": 1,
   "invocationCost": 0,
-  "referenceSummary": "Learn Find Familiar without spending an ordinary spell selection, choose special familiar forms, and command the familiar to attack.",
-  "description": "Learn Find Familiar without spending an ordinary spell selection. This test uses its 5.5e Chain mode: cast it as a Magic action without a slot, while retaining the spell's required components. Its ritual route remains available. Choose a special form: Imp, Pseudodragon, Quasit, Skeleton, Sphinx of Wonder, Sprite, or Venomous Snake. The normal animal forms from Find Familiar are also available. Use the relevant host-game references and tell us which statblock version you used.\n\nThe familiar shares your initiative but tracks its own turn, movement, action, and Reaction. Order the two turns together. Without an attack command, it can perform permitted non-Attack tasks normally. When you take the Attack action, forgo one of your attacks to command one familiar Attack action on its turn in that shared initiative round. At Warlock 5, that action contains two attacks. It does not gain a second Attack action or use its Reaction for this class command route.\n\nInvestment of the Chain Master can alternatively command that same action with your Bonus Action. Using both routes does not create another familiar Attack action. There is at most one commanded familiar Attack action per shared initiative round. The Warlock's ordinary Action stays available when the Bonus Action route is used. For this test, give the command before the familiar's attack resolution. Special non-Attack actions follow their statblocks; no blanket spell or summon action grant is created.",
-  "deepenedAtLevel5": "At Warlock 5, the familiar makes two attacks in its one commanded Attack action. It does not gain a second Attack action. The base Attack-action command and Investment of the Chain Master Bonus Action command share the same single commanded Attack action per shared initiative round.",
+  "referenceSummary": "Bond with a familiar that advances with your Warlock level, act together on your turn, and coordinate attacks through Deepened Pact.",
+  "description": "When you choose this Pact, you gain a familiar. Choose a creature with a native level-1 statblock that is your size or smaller. The DM can allow other choices. You begin play with that individual familiar. This Pact does not require or grant Find Familiar.\n\nYour familiar’s level equals your Warlock level. It keeps its size, movement, senses, attacks, and traits, including traits it gains at their normal levels. If it reaches the end of its creature progression, it gains no further native traits, but its familiar statistics continue to advance.\n\nYour familiar has one d8 Hit Die per Warlock level. Its maximum HP is 8 plus 4 for each Warlock level after the first. Do not add Constitution to this total. Use your Warlock’s native base attack bonus and base saves, then apply the familiar’s own ability modifiers and other applicable adjustments.\n\nYour familiar shares your turn and can move on it. As a Bonus Action, you may direct it to take one Action during that turn. An attack command permits one ordinary attack and its usual riders. Multiattack and recharge abilities require a feature that explicitly allows them. If your familiar spends its Action on Combo Attack, it can not also take a commanded Action that turn. You and your familiar share one Reaction, which refreshes at the start of your turn. Either of you may use it when eligible.\n\nWhen a feature allows your familiar to use one of your powers, it spends uses from your existing pool. It does not gain a separate pool for that power.\n\nIf your familiar dies, your Patron restores it to life at full HP when you finish a Long Rest, provided its soul is available. It returns as the same individual and retains its progression. If its soul is unavailable, the DM determines what happens. This Pact does not grant a way to replace it.",
+  "deepenedAtLevel5": "You and your familiar can use Combo Attack. Choose one target both of you can attack. Each of you spends an Action and makes one attack, in the order you choose. Resolve the attacks separately. This costs no Bonus Action and does not grant additional attacks.\n\nIf either attack reduces a hostile creature to 0 HP, gain a single grant of temporary HP equal to your Warlock level plus your Charisma modifier (minimum 1). You decide how to split it between yourself and your familiar, and you may give all of it to either creature. Each share follows the normal temporary HP rules. If the same defeat would also trigger Dark One’s Blessing, use this grant instead of receiving both.",
   "rulesStatus": "selected-for-playtest",
-  "referenceMechanics": {
-    "title": "Familiar attacks in one commanded Attack action",
-    "columns": [
-      "Warlock level",
-      "Attacks"
-    ],
-    "progression": [
-      {
-        "level": 1,
-        "values": [
-          1
-        ]
-      },
-      {
-        "level": 5,
-        "values": [
-          2
-        ]
-      }
-    ]
-  }
+  "creatureAdvancementIds": [
+    "creature-advancement.warlock-familiar"
+  ]
 }
