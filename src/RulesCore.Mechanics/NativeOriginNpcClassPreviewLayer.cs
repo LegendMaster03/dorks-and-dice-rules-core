@@ -6,9 +6,10 @@ namespace RulesCore.Mechanics;
 // Catalog-backed definition preview only. This does not mint the owner
 // evidence needed to acquire an NPC class or use any action in an encounter.
 internal sealed record NativeOriginNpcClassPreviewLayer(NativeCreatureLevelInputs Foundation,
-    IReadOnlyDictionary<string, int>? SkillModifiers)
+    IReadOnlyDictionary<string, int>? SkillModifiers, NativeOriginNpcClassSpellPreview? Casting)
 {
     internal const string Warrior = "creature-advancement.origin-npc-warrior";
+    internal const string MagicUser = "creature-advancement.origin-npc-magic-user";
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -16,7 +17,7 @@ internal sealed record NativeOriginNpcClassPreviewLayer(NativeCreatureLevelInput
         out NativeOriginNpcClassPreviewLayer? layer)
     {
         layer = null;
-        if (choice.ClassId != Warrior || level < 1 ||
+        if (choice.ClassId is not (Warrior or MagicUser) || level < 1 ||
             NativeCreatureAdvancement.Read(catalog, choice.ClassId, originNpcPreview: true) is not
                 { Authority: NativeCreatureAdvancementAuthorityKind.IndependentCreature } native ||
             native.Eligibility is { Count: > 0 })
@@ -52,7 +53,44 @@ internal sealed record NativeOriginNpcClassPreviewLayer(NativeCreatureLevelInput
                 return false;
             modifiers = authored;
         }
-        layer = new(new(profile, [], [], []), modifiers);
+        NativeOriginNpcClassSpellPreview? casting = null;
+        if (choice.ClassId == MagicUser)
+        {
+            if (!TryReadCasting(catalog, choice, level, out casting))
+                return false;
+        }
+        else if (choice.Spells is not null)
+            return false;
+        layer = new(new(profile, [], [], []), modifiers, casting);
+        return true;
+    }
+
+    private static bool TryReadCasting(NativeCatalogSnapshot catalog, NativeOriginNpcClassSelection choice, int level,
+        out NativeOriginNpcClassSpellPreview? casting)
+    {
+        casting = null;
+        if (!catalog.TryGetById(choice.ClassId, out var definition) || definition is null ||
+            !definition.Definition.TryGetProperty("previewMaximumSpellTierByLevel", out var tiers) ||
+            tiers.ValueKind != JsonValueKind.Array || tiers.GetArrayLength() != 20 ||
+            level is < 1 or > 20 || tiers[level - 1].ValueKind != JsonValueKind.Number ||
+            !tiers[level - 1].TryGetInt32(out int maximum) || maximum is < 0 or > 9)
+            return false;
+        if (choice.Spells is not { } picked)
+            return true;
+        if (picked.CastingAbility is not ("intelligence" or "wisdom" or "charisma") ||
+            picked.SpellIds is not { Count: > 0 and <= 12 } ||
+            picked.SpellIds.Any(id => !NativeCreatureAdvancement.Id(id)) ||
+            picked.SpellIds.Distinct(StringComparer.Ordinal).Count() != picked.SpellIds.Count)
+            return false;
+        // This scope is used for fact checking only. No executable class grant
+        // is produced or merged into the creature's InnateSpell capabilities.
+        var scope = new NativeSpellGrantScope(catalog.RulesetId, catalog.Fingerprint,
+            "preview-origin-npc-repertoire", choice.ClassId, choice.ClassId, maximum, picked.CastingAbility,
+            picked.SpellIds, [NativeCastingMethod.Component]);
+        var options = picked.SpellIds.Select(id => NativeSpellAccess.Evaluate(catalog, scope, id)).ToArray();
+        if (options.Any(a => a.Status != "eligible" && a.Reason != "spell-access-level"))
+            return false;
+        casting = new(picked.CastingAbility, maximum, Array.AsReadOnly(options));
         return true;
     }
 }

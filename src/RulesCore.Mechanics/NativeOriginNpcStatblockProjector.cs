@@ -17,9 +17,18 @@ public sealed record NativeOriginNpcStatblockPreview(
     NativeOriginInnateSpellProgressionProjector.View? OriginSpells,
     IReadOnlyList<string> Reasons,
     IReadOnlyList<NativeOriginNpcTraitBinding>? OriginTraitBindings = null,
-    NativeOriginNpcClassSelection? ClassSelection = null);
+    NativeOriginNpcClassSelection? ClassSelection = null,
+    NativeOriginNpcClassSpellPreview? ClassSpells = null);
 
-public sealed record NativeOriginNpcClassSelection(string ClassId, string? TalentTraitId = null);
+public sealed record NativeOriginNpcClassSelection(string ClassId, string? TalentTraitId = null,
+    NativeOriginNpcSpellSelection? Spells = null);
+
+public sealed record NativeOriginNpcSpellSelection(string CastingAbility, IReadOnlyList<string> SpellIds);
+
+/// <summary>Class spell access preview only; does not grant a resource pool,
+/// prepare a spell, or authorize casting.</summary>
+public sealed record NativeOriginNpcClassSpellPreview(string CastingAbility, int MaximumSpellTier,
+    IReadOnlyList<NativeSpellAccessResult> Spells);
 
 /// <summary>Combines fresh, already evaluated Origin facts with an explicitly
 /// selected numerical creature foundation, then runs the ordinary creature
@@ -260,7 +269,7 @@ public sealed class NativeOriginNpcStatblockProjector(NativeCatalogSnapshot cata
             DefenseContributions = coverage.AbilityScores && coverage.Defenses ? result.DefenseContributions : null
         };
         return new("preview", id, level, result, traits, vision?.LowLightVision, spells,
-            reasons.Distinct(StringComparer.Ordinal).ToArray(), bindings, npcClass);
+            reasons.Distinct(StringComparer.Ordinal).ToArray(), bindings, npcClass, classPreview?.Casting);
     }
 
     // Retain the existing verified binding and its occurrence, not a new

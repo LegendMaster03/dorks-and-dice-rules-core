@@ -1,0 +1,147 @@
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using RulesCore.Content;
+using RulesCore.Mechanics;
+using Xunit;
+
+namespace RulesCore.Mechanics.Tests;
+
+public sealed class NativeOriginNpcRosterTests
+{
+    private const string Warrior = "creature-advancement.origin-npc-warrior";
+    private const string MagicUser = "creature-advancement.origin-npc-magic-user";
+    private static readonly string Root = FindRoot();
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    private static readonly Lazy<NativeCatalogSnapshot> Catalog = new(() => NativeCatalogLoader.Load(
+        NativeRulesetLayout.Resolve(Path.Combine(Root, "data", "rulesets"), "first-party-001")));
+    private sealed record Fixture(string SourceId, string ClassId, string SourceFeature, string Pending,
+        string? TalentTraitId = null, NativeOriginNpcSpellSelection? Spells = null)
+    {
+        public NativeOriginNpcClassSelection Selection => new(ClassId, TalentTraitId, Spells);
+    }
+
+    private static string FindRoot()
+    {
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+            if (File.Exists(Path.Combine(dir.FullName, "RulesCore.slnx"))) return dir.FullName;
+        throw new InvalidOperationException("Rules Core checkout not found.");
+    }
+
+    private static Fixture[] Roster() => JsonSerializer.Deserialize<Fixture[]>(
+        File.ReadAllText(Path.Combine(Root, "tests", "fixtures", "origin-npc-roster.json")), Json)!;
+
+    public static IEnumerable<object[]> Candidates() =>
+        Roster().Select(f => new object[] { f.SourceId });
+
+    private static NativeOriginProposal Direct(string id) =>
+        new("origin-npc-roster", NativeOriginIntent.Direct, new("rule.creature-origination", "biological"),
+            [], [], [], SelectedSpeciesId: id.StartsWith("species.", StringComparison.Ordinal) ? id : null,
+            SelectedAncestryId: id.StartsWith("ancestry.", StringComparison.Ordinal) ? id : null);
+
+    [Fact]
+    public void FixtureSetHasAllReviewedDistinctRolesAndDoesNotTurnClassesIntoCreatureAdvancement()
+    {
+        var rows = Roster();
+        Assert.Equal(21, rows.Length);
+        Assert.Equal(21, rows.Select(r => r.SourceId).Distinct().Count());
+        Assert.Equal(15, rows.Count(r => r.ClassId == Warrior && r.Spells is null));
+        var magic = rows.Where(r => r.ClassId == MagicUser).ToArray();
+        Assert.Equal(6, magic.Length);
+        Assert.Equal(6, magic.Select(r => string.Join(",", r.Spells!.SpellIds.Order())).Distinct().Count());
+        Assert.Null(NativeCreatureAdvancement.Read(Catalog.Value, Warrior));
+        Assert.Null(NativeCreatureAdvancement.Read(Catalog.Value, MagicUser));
+    }
+
+    [Theory]
+    [MemberData(nameof(Candidates))]
+    public void RoleUsesItsNpcClassAndAnIndependentOrigin(string sourceId)
+    {
+        var f = Roster().Single(r => r.SourceId == sourceId);
+        var catalog = Catalog.Value;
+        Assert.True(catalog.TryGetById(f.SourceId, out var source));
+        Assert.Equal("monster", source!.Category);
+        var sourceBody = source.Definition.GetProperty("definition");
+        var features = new[] { "trait", "action", "bonus", "reaction", "spellcasting" }
+            .Where(k => sourceBody.TryGetProperty(k, out _)).SelectMany(k => sourceBody.GetProperty(k).EnumerateArray())
+            .Select(entry => entry.TryGetProperty("name", out var value) ? value.GetString() : null);
+        Assert.Contains(f.SourceFeature, features);
+        Assert.False(string.IsNullOrWhiteSpace(f.Pending));
+        if (f.Spells is not null)
+        {
+            var sourceSpells = Regex.Matches(sourceBody.GetProperty("spellcasting").GetRawText(),
+                @"\{@spell ([^|}]+)").Select(m => "spell." + Regex.Replace(m.Groups[1].Value.ToLowerInvariant(),
+                "[^a-z0-9]+", "-").Trim('-')).ToHashSet(StringComparer.Ordinal);
+            Assert.All(f.Spells.SpellIds, id => Assert.Contains(id, sourceSpells));
+        }
+        var owner = new NativeOriginNpcStatblockProjector(catalog);
+        foreach (int level in new[] { 1, 5, 10, 20 })
+        {
+            var dr = owner.PreviewClassedDirect(level, Direct("ancestry.dragonborn.gold"), f.Selection);
+            var dw = owner.PreviewClassedDirect(level, Direct("species.dwarf"), f.Selection);
+            var dragonborn = Check(dr);
+            var dwarf = Check(dw);
+            Assert.Equal(level, dr.CreatureLevel);
+            Assert.Equal(level, dw.CreatureLevel);
+            Assert.Equal(Assert.Single(dragonborn.HitDice), Assert.Single(dwarf.HitDice));
+            Assert.Equal(dragonborn.Values["hit-points.maximum"].Value + level, dwarf.Values["hit-points.maximum"].Value);
+            Assert.Equal("fire", Assert.Single(dragonborn.DamageDefenses!).DamageTypeId);
+            Assert.Contains(dr.OriginTraitBindings!, t => t.TraitId == "trait.breath-weapon");
+            Assert.DoesNotContain(dw.OriginTraitBindings!, t => t.TraitId == "trait.breath-weapon");
+            Assert.Null(dragonborn.ChallengeRating);
+            Assert.Null(dragonborn.SourceCombat); // The SRD stat block was not copied into the preview.
+            Assert.Empty(dragonborn.Resources); // No spell slots inferred from source or CR.
+            Assert.Empty(dragonborn.RecipientSpellAccess ?? []); // No executable grant.
+            if (f.TalentTraitId is not null)
+                Assert.Equal(2, dragonborn.Values["skill.spot.total"].Value);
+            if (f.Spells is null) Assert.Null(dr.ClassSpells);
+            else
+            {
+                var casting = Assert.IsType<NativeOriginNpcClassSpellPreview>(dr.ClassSpells);
+                Assert.Equal(f.Spells.CastingAbility, casting.CastingAbility);
+                Assert.Equal(f.Spells.SpellIds.ToArray(), casting.Spells.Select(s => s.SpellId).ToArray());
+                Assert.Equal(casting.Spells.Select(s => (s.SpellId, s.Status)),
+                    dw.ClassSpells!.Spells.Select(s => (s.SpellId, s.Status)));
+                Assert.Contains(casting.Spells, s => s.Status == "eligible");
+                Assert.All(casting.Spells, s =>
+                {
+                    Assert.False(s.Executable);
+                    Assert.Equal(s.Facts!.Level <= casting.MaximumSpellTier ? "eligible" : "ineligible", s.Status);
+                });
+                if (level == 20) Assert.All(casting.Spells, s => Assert.Equal("eligible", s.Status));
+            }
+
+            NativeEffectiveCreatureProjection Check(NativeOriginNpcStatblockPreview preview)
+            {
+                Assert.True(preview.Status == "preview", $"{f.SourceId}: {string.Join("; ", preview.Reasons)}");
+                var stats = Assert.IsType<NativeEffectiveCreatureProjection>(preview.Statblock);
+                var pool = Assert.Single(stats.HitDice);
+                Assert.Equal(f.ClassId, pool.SourceId);
+                Assert.Equal(level, pool.Maximum);
+                Assert.Equal(f.ClassId == Warrior ? 10 : 6, pool.Faces);
+                Assert.Equal(level, stats.CreatureLevel);
+                return stats;
+            }
+        }
+    }
+
+    [Fact]
+    public void ClassSpellChoicesRejectWrongClassUnknownSpellsAndDuplicateSelections()
+    {
+        var projector = new NativeOriginNpcStatblockProjector(Catalog.Value);
+        var origin = Direct("species.dwarf");
+        Assert.Null(projector.PreviewClassedDirect(10, origin,
+            new(Warrior, Spells: new("wisdom", ["spell.bless"]))).Statblock);
+        Assert.Null(projector.PreviewClassedDirect(10, origin,
+            new(MagicUser, Spells: new("wisdom", ["spell.nonexistent"]))).Statblock);
+        Assert.Null(projector.PreviewClassedDirect(10, origin,
+            new(MagicUser, Spells: new("wisdom", ["spell.bless", "spell.bless"]))).Statblock);
+        Assert.Null(projector.PreviewClassedDirect(10, origin,
+            new(MagicUser, Spells: new("strength", ["spell.bless"]))).Statblock);
+        var acolyte = Roster().Single(r => r.SourceId == "monster.priest-acolyte");
+        var priest = Roster().Single(r => r.SourceId == "monster.priest");
+        var former = projector.PreviewClassedDirect(1, origin, acolyte.Selection);
+        var latter = projector.PreviewClassedDirect(1, origin, priest.Selection);
+        Assert.Contains(former.ClassSpells!.Spells, s => s.SpellId == "spell.healing-word" && s.Status == "eligible");
+        Assert.Contains(latter.ClassSpells!.Spells, s => s.SpellId == "spell.spirit-guardians" && s.Reason == "spell-access-level");
+    }
+}
