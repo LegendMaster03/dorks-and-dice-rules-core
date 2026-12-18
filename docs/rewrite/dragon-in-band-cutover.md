@@ -5,9 +5,16 @@ The active Bestiary has ten native Dragon progressions. The 30 imported wyrmling
 | Comparison | Disposition | Reason |
 | --- | --- | --- |
 | Five chromatic wyrmlings and five young chromatics | Replace with the Wyrmling (level 3) and Young (level 5) presets of each native Dragon | All have native claw, flight, and their species' damaging breath by these levels. Preserve swimming for Black and Green, burrowing for Blue, climbing for Red, and swimming plus burrowing for White. Amphibious (Black/Green) and Ice Walk (White) are visible reference traits. |
-| Five metallic wyrmlings and five young metallics | Retain for now | Sleep, Repulsion, Slowing, Weakening, and Paralyzing breaths are meaningful distinct options. The current native Metallic preview has a shared push option at level 7, not those five behaviors at the younger presets. |
+| Five metallic wyrmlings and five young metallics | Retain for now | Sleep, Repulsion, Slowing, Weakening, and Paralyzing breaths are meaningful distinct options. The native Metallic progression now differentiates these five effects at level 7. The younger presets do not gain them earlier, and four effects are currently adjudicated at the table rather than automated. |
 | Ten adults | Retain for now | Spellcasting or special feared/area effects and distinct action patterns are not carried by the current standard preview. The red wing impairment fixture tests one Advanced component, not a replacement encounter for every adult. |
 
 Hatchling remains level 1 with a claw, not a renamed Wyrmling. Flight and breath are both present by the new Wyrmling preset; Young, Adult and Veteran retain their earlier defaults. The native sizes, speeds and forms of breath follow the native progression; the preset names do not recreate SRD categories or CR. Swimming, climbing, and burrowing scale at authored breakpoints; reference traits do not imply automated movement or breathing effects.
 
 This is a catalog cutover for ten redundant covers of the same encounter roles, not proof of durable live combat. The checks run both native and source-side assertions on all 30 comparisons, and HTTP tests prove the new presets and removal of the retired first-party IDs. There are no compatibility redirects. Metallic signature breaths and adult encounter handling are coverage gaps to address before retiring those entries.
+
+
+## Native Metallic refinements
+
+The preserved source blocks informed five native secondary breath identities, not a copy of their charges, timing, or D&D progression. At level 7, Brass gains Sleep, Bronze keeps Repulsion, Copper gains Slowing, Gold gains Weakening, and Silver gains Paralyzing Breath. The choices continue to use the same encounter allowance as primary breath. The four new effects include a save and explicit tabletop text, while verified online effect receiving remains unavailable and does not commit the breath use. Bronze uses the existing verified push candidate.
+
+Brass also gains burrowing, Copper climbing, and Bronze and Gold swimming with the Amphibious reference trait. These belong to the species, not the Metallic family as a whole. Adult spellcasting and legendary actions remain separate authoring decisions; this pass does not translate them automatically.

@@ -58,6 +58,8 @@ public static class NativeCreatureBreathResolution
             return Fail("unauthorized", "Current area, capability, action and spend evidence not verified.");
         if (r.PreviouslySpent >= ability.UsesPerEncounter)
             return Fail("usage-exhausted", "The shared breath use is exhausted.");
+        if (ability.Control is not null)
+            return Fail("not-integrated", "This breath has tabletop control rules but no verified effect receiver.");
         if (r.DamageRolls.Count != (ability.DamageDice ?? 0) ||
             r.DamageRolls.Any(roll => roll < 1 || roll > ability.DamageDieFaces))
             return Fail("invalid-input", "One exact shared damage roll for the chosen profile is required.");

@@ -78,7 +78,23 @@ public sealed class NativeDragonProgressionTests
                 var secondary = p.LevelAbilities!.Single(a => a.Id == "secondary-breath");
                 Assert.Equal(primary.UsageGroupId, secondary.UsageGroupId);
                 Assert.Null(secondary.DamageTypeId);
-                Assert.Equal(10, secondary.PushFeet);
+                if (species == "bronze")
+                {
+                    Assert.Equal(10, secondary.PushFeet);
+                    Assert.Null(secondary.Control);
+                }
+                else
+                {
+                    Assert.Null(secondary.PushFeet);
+                    var control = Assert.IsType<NativeCreatureBreathControl>(secondary.Control);
+                    var expected = species switch
+                    {
+                        "brass" => "sleep", "copper" => "slow", "gold" => "weaken", "silver" => "paralyze",
+                        _ => throw new InvalidOperationException("Unexpected Metallic Dragon species.")
+                    };
+                    Assert.Equal(expected, control.Kind);
+                    Assert.Equal(species == "brass" ? "will" : "fortitude", secondary.SaveId);
+                }
             }
             else Assert.Single(p.LevelAbilities);
         }
@@ -153,15 +169,21 @@ public sealed class NativeDragonProgressionTests
         Assert.Equal(4, plan.LingeringDamageDieFaces);
         Assert.Equal(1, plan.NextSpent);
         Assert.Equal("unauthorized", NativeCreatureBreathResolution.Plan(catalog,red,new BreathAuthority(false)).Status);
-        var gold = Request("gold", "secondary-breath", "fortitude");
-        gold = gold with { Targets = [new("a", Save("a", gold, "fortitude", 3),
+        var bronze = Request("bronze", "secondary-breath", "fortitude");
+        bronze = bronze with { Targets = [new("a", Save("a", bronze, "fortitude", 3),
             ClearPushFeet: 5, BlockedBySolidObstruction: true)] };
-        var push = NativeCreatureBreathResolution.Plan(catalog, gold, new BreathAuthority(true));
+        var push = NativeCreatureBreathResolution.Plan(catalog, bronze, new BreathAuthority(true));
         Assert.True(push.Status == "planned", push.Reason);
         Assert.Equal(plan.UsageGroupId, push.UsageGroupId);
         Assert.NotNull(Assert.Single(push.Targets!).Displacement);
         Assert.Equal("usage-exhausted", NativeCreatureBreathResolution.Plan(catalog,
-            gold with { PreviouslySpent = 1 }, new BreathAuthority(true)).Status);
+            bronze with { PreviouslySpent = 1 }, new BreathAuthority(true)).Status);
+        // Reference-only control may not spend the shared use, even without targets.
+        var referenceOnly = Request("gold", "secondary-breath", "fortitude");
+        var withheld = NativeCreatureBreathResolution.Plan(catalog, referenceOnly, new BreathAuthority(true));
+        Assert.Equal("not-integrated", withheld.Status);
+        Assert.Null(withheld.NextSpent);
+        Assert.Null(withheld.Targets);
     }
 
 }

@@ -52,7 +52,7 @@ public sealed class NativeDragonCutoverTests
             .Select(a => a.GetProperty("name").GetString()!).ToArray();
         Assert.Contains(actions, a => a.StartsWith(breath.DamageTypeId + " Breath", StringComparison.OrdinalIgnoreCase));
 
-        if (retired)
+        if (presetId is "wyrmling" or "young")
         {
             foreach (var mode in source.GetProperty("speed").EnumerateObject())
                 Assert.True(preview.Values["movement." + mode.Name].Value > 0, "Missing movement mode: " + mode.Name);
@@ -60,7 +60,8 @@ public sealed class NativeDragonCutoverTests
                 foreach (var trait in traits.EnumerateArray())
                     Assert.Contains(preview.ReferenceTraits!, t => t.Name == trait.GetProperty("name").GetString());
         }
-        else if (disposition == "retain-adult-encounter")
+        if (retired) return;
+        if (disposition == "retain-adult-encounter")
         {
             Assert.Equal("adult", presetId);
             Assert.NotEmpty(source.GetProperty("legendary").EnumerateArray());

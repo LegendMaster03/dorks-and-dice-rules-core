@@ -8,7 +8,12 @@ namespace RulesCore.Mechanics;
 public sealed record NativeCreatureLevelAbility(string Id, string Shape, int LengthFeet, int? WidthFeet,
     string SaveId, int SaveDc, string UsageGroupId, int UsesPerEncounter,
     string? DamageTypeId = null, int? DamageDice = null, int? DamageDieFaces = null,
-    int? PushFeet = null, int? LingeringDamageDieFaces = null, string ExecutionStatus = "not-integrated");
+    int? PushFeet = null, int? LingeringDamageDieFaces = null, string ExecutionStatus = "not-integrated",
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] NativeCreatureBreathControl? Control = null);
+
+/// <summary>A tabletop failed-save effect. Exact application and expiry
+/// still require the relevant encounter and effect owners.</summary>
+public sealed record NativeCreatureBreathControl(string Kind, string Name, string OnFailedSave);
 
 /// <summary>Optional data only. Standard projection never applies component state.</summary>
 public sealed record NativeCreatureAdvancedComponent(string Id, string FunctionId,
@@ -34,7 +39,8 @@ internal static class NativeCreatureLevelProgression
     private sealed record Key(string Section, string? Id);
     private sealed record AbilityInput(string Shape, int LengthFeet, string SaveId, string UsageGroupId,
         int UsesPerEncounter, int? WidthFeet = null, string? DamageTypeId = null, int? DamageDice = null,
-        int? DamageDieFaces = null, int? PushFeet = null, int? LingeringDamageDieFaces = null);
+        int? DamageDieFaces = null, int? PushFeet = null, int? LingeringDamageDieFaces = null,
+        NativeCreatureBreathControl? Control = null);
     private sealed record ComponentInput(string FunctionId, string MovementMode, int ImpairedSpeedPercent);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow };
@@ -203,7 +209,8 @@ internal static class NativeCreatureLevelProgression
                         !TryAbilityDc(composed, out var dc)) return false;
                     abilities.Add(new(group.Key[8..], input.Shape, input.LengthFeet, input.WidthFeet,
                         input.SaveId, dc, input.UsageGroupId, input.UsesPerEncounter, input.DamageTypeId,
-                        input.DamageDice, input.DamageDieFaces, input.PushFeet, input.LingeringDamageDieFaces));
+                        input.DamageDice, input.DamageDieFaces, input.PushFeet, input.LingeringDamageDieFaces,
+                        Control: input.Control));
                 }
                 else
                 {
@@ -302,8 +309,12 @@ internal static class NativeCreatureLevelProgression
         x.LengthFeet is >= 1 and <= 1000 && x.SaveId is "fortitude" or "reflex" or "will" &&
         !string.IsNullOrWhiteSpace(x.UsageGroupId) && x.UsesPerEncounter is >= 1 and <= 10 &&
         (x.DamageTypeId is "acid" or "cold" or "fire" or "lightning" or "poison" &&
-            x.DamageDice is >= 1 and <= 100 && x.DamageDieFaces is >= 2 and <= 100 && x.PushFeet is null ||
-            x.DamageTypeId is null && x.DamageDice is null && x.DamageDieFaces is null && x.PushFeet is >= 1 and <= 100) &&
+            x.DamageDice is >= 1 and <= 100 && x.DamageDieFaces is >= 2 and <= 100 &&
+            x.PushFeet is null && x.Control is null ||
+            x.DamageTypeId is null && x.DamageDice is null && x.DamageDieFaces is null &&
+            (x.PushFeet is >= 1 and <= 100 && x.Control is null ||
+             x.PushFeet is null && x.Control is { Kind: "sleep" or "slow" or "weaken" or "paralyze",
+                 Name.Length: > 0 and <= 80, OnFailedSave.Length: > 0 and <= 700 })) &&
         (x.LingeringDamageDieFaces is null || x.DamageTypeId is not null && x.LingeringDamageDieFaces is >= 2 and <= 100);
 
     private static bool TryAbilityDc(NativeCreatureCompositionResult result, out int dc)

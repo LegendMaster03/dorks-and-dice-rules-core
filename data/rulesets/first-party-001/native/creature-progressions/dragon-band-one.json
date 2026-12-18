@@ -1548,6 +1548,61 @@
                 "value": "fire"
               }
             ]
+          },
+          {
+            "level": 3,
+            "set": [
+              {
+                "section": "movementSpeeds",
+                "key": "burrow",
+                "value": 15
+              }
+            ]
+          },
+          {
+            "level": 6,
+            "set": [
+              {
+                "section": "movementSpeeds",
+                "key": "burrow",
+                "value": 20
+              }
+            ]
+          },
+          {
+            "level": 7,
+            "set": [
+              {
+                "section": "ability.secondary-breath",
+                "key": "control",
+                "value": {
+                  "kind": "sleep",
+                  "name": "Sleep Breath",
+                  "onFailedSave": "On a failed save, the target falls asleep and is Unconscious until the end of its next turn. Damage or an adjacent creature using an Action to wake it ends the effect early."
+                }
+              },
+              {
+                "section": "ability.secondary-breath",
+                "key": "saveId",
+                "value": "will"
+              }
+            ],
+            "remove": [
+              {
+                "section": "ability.secondary-breath",
+                "id": "pushFeet"
+              }
+            ]
+          },
+          {
+            "level": 11,
+            "set": [
+              {
+                "section": "movementSpeeds",
+                "key": "burrow",
+                "value": 30
+              }
+            ]
           }
         ]
       }
@@ -1557,7 +1612,8 @@
       "name": "Bronze Dragon progression",
       "kind": "creatureProgression",
       "catalogReferences": [
-        "creature-progression.dragon-metallic"
+        "creature-progression.dragon-metallic",
+        "trait.creature.amphibious"
       ],
       "progression": {
         "layer": "Creature",
@@ -1567,7 +1623,13 @@
         "changes": [
           {
             "level": 1,
-            "set": []
+            "set": [
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.amphibious",
+                "value": true
+              }
+            ]
           },
           {
             "level": 2,
@@ -1576,6 +1638,36 @@
                 "section": "ability.primary-breath",
                 "key": "damageTypeId",
                 "value": "lightning"
+              }
+            ]
+          },
+          {
+            "level": 3,
+            "set": [
+              {
+                "section": "movementSpeeds",
+                "key": "swim",
+                "value": 25
+              }
+            ]
+          },
+          {
+            "level": 6,
+            "set": [
+              {
+                "section": "movementSpeeds",
+                "key": "swim",
+                "value": 35
+              }
+            ]
+          },
+          {
+            "level": 11,
+            "set": [
+              {
+                "section": "movementSpeeds",
+                "key": "swim",
+                "value": 40
               }
             ]
           }
@@ -1608,6 +1700,61 @@
                 "value": "acid"
               }
             ]
+          },
+          {
+            "level": 3,
+            "set": [
+              {
+                "section": "movementSpeeds",
+                "key": "climb",
+                "value": 25
+              }
+            ]
+          },
+          {
+            "level": 6,
+            "set": [
+              {
+                "section": "movementSpeeds",
+                "key": "climb",
+                "value": 30
+              }
+            ]
+          },
+          {
+            "level": 7,
+            "set": [
+              {
+                "section": "ability.secondary-breath",
+                "key": "control",
+                "value": {
+                  "kind": "slow",
+                  "name": "Slowing Breath",
+                  "onFailedSave": "On a failed save, halve the target’s speeds until the end of its next turn."
+                }
+              },
+              {
+                "section": "ability.secondary-breath",
+                "key": "saveId",
+                "value": "fortitude"
+              }
+            ],
+            "remove": [
+              {
+                "section": "ability.secondary-breath",
+                "id": "pushFeet"
+              }
+            ]
+          },
+          {
+            "level": 11,
+            "set": [
+              {
+                "section": "movementSpeeds",
+                "key": "climb",
+                "value": 40
+              }
+            ]
           }
         ]
       }
@@ -1617,7 +1764,8 @@
       "name": "Gold Dragon progression",
       "kind": "creatureProgression",
       "catalogReferences": [
-        "creature-progression.dragon-metallic"
+        "creature-progression.dragon-metallic",
+        "trait.creature.amphibious"
       ],
       "progression": {
         "layer": "Creature",
@@ -1627,7 +1775,13 @@
         "changes": [
           {
             "level": 1,
-            "set": []
+            "set": [
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.amphibious",
+                "value": true
+              }
+            ]
           },
           {
             "level": 2,
@@ -1636,6 +1790,61 @@
                 "section": "ability.primary-breath",
                 "key": "damageTypeId",
                 "value": "fire"
+              }
+            ]
+          },
+          {
+            "level": 3,
+            "set": [
+              {
+                "section": "movementSpeeds",
+                "key": "swim",
+                "value": 25
+              }
+            ]
+          },
+          {
+            "level": 6,
+            "set": [
+              {
+                "section": "movementSpeeds",
+                "key": "swim",
+                "value": 35
+              }
+            ]
+          },
+          {
+            "level": 7,
+            "set": [
+              {
+                "section": "ability.secondary-breath",
+                "key": "control",
+                "value": {
+                  "kind": "weaken",
+                  "name": "Weakening Breath",
+                  "onFailedSave": "On a failed save, the target has Disadvantage on weapon attack rolls that use Strength until the end of its next turn."
+                }
+              },
+              {
+                "section": "ability.secondary-breath",
+                "key": "saveId",
+                "value": "fortitude"
+              }
+            ],
+            "remove": [
+              {
+                "section": "ability.secondary-breath",
+                "id": "pushFeet"
+              }
+            ]
+          },
+          {
+            "level": 11,
+            "set": [
+              {
+                "section": "movementSpeeds",
+                "key": "swim",
+                "value": 40
               }
             ]
           }
@@ -1666,6 +1875,31 @@
                 "section": "ability.primary-breath",
                 "key": "damageTypeId",
                 "value": "cold"
+              }
+            ]
+          },
+          {
+            "level": 7,
+            "set": [
+              {
+                "section": "ability.secondary-breath",
+                "key": "control",
+                "value": {
+                  "kind": "paralyze",
+                  "name": "Paralyzing Breath",
+                  "onFailedSave": "On a failed save, the target is Paralyzed until the end of its next turn."
+                }
+              },
+              {
+                "section": "ability.secondary-breath",
+                "key": "saveId",
+                "value": "fortitude"
+              }
+            ],
+            "remove": [
+              {
+                "section": "ability.secondary-breath",
+                "id": "pushFeet"
               }
             ]
           }
