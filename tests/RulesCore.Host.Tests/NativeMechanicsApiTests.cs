@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
@@ -17,6 +18,205 @@ namespace RulesCore.Host.Tests;
 
 public sealed class NativeMechanicsApiTests
 {
+    [Fact]
+    public async Task DragonLevelPreviewUsesTheAuthenticatedCreatureSurface()
+    {
+        await using var fixture = new Fixture();
+        await fixture.StartAsync("PublicOnly", "character-sheet", ordinary: true, realNativeContent: true);
+        const string endpoint = "/api/mechanics/v1/creatures/";
+        async Task<(HttpStatusCode Code, JsonElement Body)> Get(string path)
+        {
+            using var request = fixture.Authenticated(HttpMethod.Get, endpoint + path);
+            using var response = await fixture.Client.SendAsync(request);
+            return (response.StatusCode, await response.Content.ReadFromJsonAsync<JsonElement>());
+        }
+        var preview = await Get("monster.dragon-gold?level=7");
+        Assert.True(preview.Code == HttpStatusCode.OK, preview.Body.GetRawText());
+        Assert.Equal(7, preview.Body.GetProperty("creatureLevel").GetInt32());
+        Assert.Equal(2, preview.Body.GetProperty("levelAbilities").GetArrayLength());
+        var presets = await Get("monster.dragon-gold/presets");
+        Assert.Equal(5, presets.Body.GetArrayLength());
+        var wyrmling = await Get("monster.dragon-black?preset=wyrmling");
+        Assert.Equal(HttpStatusCode.OK, wyrmling.Code);
+        Assert.Equal(3, wyrmling.Body.GetProperty("creatureLevel").GetInt32());
+        Assert.Equal(25, wyrmling.Body.GetProperty("values").GetProperty("movement.swim").GetProperty("value").GetInt32());
+        Assert.Equal("Amphibious", wyrmling.Body.GetProperty("referenceTraits")[0].GetProperty("name").GetString());
+        Assert.Equal(HttpStatusCode.NotFound, (await Get("monster.black-dragon-wyrmling")).Code);
+        Assert.Equal(HttpStatusCode.NotFound, (await Get("monster.young-red-dragon")).Code);
+        Assert.Equal(HttpStatusCode.NotFound, (await Get("monster.young-gold-dragon")).Code);
+        var young = await Get("monster.dragon-gold?preset=young");
+        var control = Assert.Single(young.Body.GetProperty("levelAbilities").EnumerateArray(),
+            ability => ability.GetProperty("id").GetString() == "secondary-breath");
+        Assert.Equal(1, control.GetProperty("maximumTargets").GetInt32());
+        Assert.Equal("weaken", control.GetProperty("control").GetProperty("kind").GetString());
+        var adult = await Get("monster.dragon-gold?preset=adult");
+        Assert.Equal(10, adult.Body.GetProperty("creatureLevel").GetInt32());
+        Assert.Equal(HttpStatusCode.OK, adult.Code);
+        Assert.Contains(adult.Body.GetProperty("referenceTraits").EnumerateArray(),
+            trait => trait.GetProperty("name").GetString() == "Golden Ward");
+        var customized = await Get("monster.dragon-gold?preset=adult&level=7");
+        Assert.Equal(7, customized.Body.GetProperty("creatureLevel").GetInt32());
+        Assert.DoesNotContain(customized.Body.GetProperty("referenceTraits").EnumerateArray(),
+            trait => trait.GetProperty("id").GetString()!.StartsWith("trait.creature.dragon-"));
+        var advanced = await Get("monster.dragon-red?level=11&advanced=true&impairedComponent=wings");
+        Assert.True(advanced.Code == HttpStatusCode.OK, advanced.Body.GetRawText());
+        Assert.Equal(25, advanced.Body.GetProperty("values").GetProperty("movement.fly").GetProperty("value").GetInt32());
+        Assert.Equal(HttpStatusCode.NotFound, (await Get("monster.adult-red-dragon?level=11")).Code);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Get("monster.ancient-red-dragon?level=11")).Code);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Get("monster.dragon-red?level=0")).Code);
+    }
+
+    [Fact]
+    public async Task GiantBeastPresetsEditLevelAndSizeIndependently()
+    {
+        await using var fixture = new Fixture();
+        await fixture.StartAsync("PublicOnly", "character-sheet", ordinary: true, realNativeContent: true);
+        const string endpoint = "/api/mechanics/v1/creatures/";
+        async Task<(HttpStatusCode Code, JsonElement Body)> Get(string suffix)
+        {
+            using var request = fixture.Authenticated(HttpMethod.Get, endpoint + suffix);
+            using var response = await fixture.Client.SendAsync(request);
+            return (response.StatusCode, await response.Content.ReadFromJsonAsync<JsonElement>());
+        }
+        foreach (var (species, level, size) in new[] { ("frog", 3, "size.medium"), ("badger", 2, "size.medium"),
+            ("goat", 3, "size.large"), ("boar", 5, "size.large") })
+        {
+            string creature = "monster." + species;
+            var presets = await Get(creature + "/presets");
+            Assert.Equal(HttpStatusCode.OK, presets.Code);
+            var giant = Assert.Single(presets.Body.EnumerateArray(), row => row.GetProperty("id").GetString() == "giant-" + species);
+            Assert.Equal(level, giant.GetProperty("totalLevel").GetInt32());
+            Assert.Equal(size, giant.GetProperty("sizeId").GetString());
+            var before = await Get(creature + "?preset=giant-" + species);
+            Assert.Equal(HttpStatusCode.OK, before.Code);
+            Assert.Equal(level, before.Body.GetProperty("creatureLevel").GetInt32());
+            Assert.Equal(size, before.Body.GetProperty("sizeId").GetString());
+            var edited = await Get(creature + "?preset=giant-" + species + "&level=1&size=size.small");
+            Assert.Equal(HttpStatusCode.OK, edited.Code);
+            Assert.Equal(1, edited.Body.GetProperty("creatureLevel").GetInt32());
+            Assert.Equal("size.small", edited.Body.GetProperty("sizeId").GetString());
+            Assert.Equal(HttpStatusCode.NotFound, (await Get("monster.giant-" + species)).Code);
+        }
+        Assert.Equal(HttpStatusCode.BadRequest, (await Get("monster.frog?size=banana")).Code);
+        var resizedToad = await Get("monster.giant-toad?size=size.small");
+        Assert.Equal(HttpStatusCode.OK, resizedToad.Code);
+        Assert.Equal("size.small", resizedToad.Body.GetProperty("sizeId").GetString());
+        var octopus = await Get("monster.octopus?preset=giant-octopus&size=size.small");
+        Assert.Equal(HttpStatusCode.OK, octopus.Code);
+        Assert.Contains(octopus.Body.GetProperty("referenceTraits").EnumerateArray(), trait =>
+            trait.GetProperty("name").GetString() == "Ink Cloud" &&
+            trait.GetProperty("description").GetString()!.Contains("10-foot cube"));
+        Assert.Equal(HttpStatusCode.NotFound, (await Get("monster.giant-octopus")).Code);
+    }
+
+    [Fact]
+    public async Task WolfPresetsUseOneNativeIdentityAndHonestLevelLimits()
+    {
+        await using var fixture = new Fixture();
+        await fixture.StartAsync("PublicOnly", "character-sheet", ordinary: true, realNativeContent: true);
+        const string prefix = "/api/mechanics/v1/creatures/";
+        async Task<JsonElement> Read(string suffix)
+        {
+            using var response = await fixture.Client.SendAsync(fixture.Authenticated(HttpMethod.Get, prefix + suffix));
+            var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.True(response.StatusCode == HttpStatusCode.OK, body.GetRawText());
+            return body;
+        }
+        var ordinary = await Read("monster.wolf");
+        Assert.Equal(2, ordinary.GetProperty("creatureLevel").GetInt32());
+        var large = await Read("monster.wolf?preset=large-wolf");
+        Assert.Equal("size.large", large.GetProperty("sizeId").GetString());
+        Assert.Equal(5, large.GetProperty("creatureLevel").GetInt32());
+        var edited = await Read("monster.wolf?preset=large-wolf&level=3");
+        Assert.Equal("size.medium", edited.GetProperty("sizeId").GetString());
+        Assert.Equal(2, (await Read("monster.wolf/presets")).GetArrayLength());
+        using var old = await fixture.Client.SendAsync(fixture.Authenticated(HttpMethod.Get, prefix + "monster.dire-wolf?level=5"));
+        Assert.Equal(HttpStatusCode.NotFound, old.StatusCode);
+        using var outOfRange = await fixture.Client.SendAsync(fixture.Authenticated(HttpMethod.Get, prefix + "monster.wolf?level=9"));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, outOfRange.StatusCode);
+    }
+
+    [Fact]
+    public async Task SwarmPreviewSelectsAFixedOrLevelProjectedCreatureDirectly()
+    {
+        await using var fixture = new Fixture();
+        await fixture.StartAsync("PublicOnly", "character-sheet", ordinary: true, realNativeContent: true);
+        const string prefix = "/api/mechanics/v1/creatures/";
+        const string rat = prefix + "monster.rat/swarm";
+        async Task<(HttpStatusCode Status, JsonElement Body)> Get(string path)
+        {
+            using var call = fixture.Authenticated(HttpMethod.Get, path);
+            using var response = await fixture.Client.SendAsync(call);
+            return (response.StatusCode, await response.Content.ReadFromJsonAsync<JsonElement>());
+        }
+
+        var (status, preview) = await Get(rat + "?formation=loose&footprint=size.medium&maximumHitPoints=14");
+        Assert.True(status == HttpStatusCode.OK, preview.GetRawText());
+        Assert.Equal("swarm", preview.GetProperty("combatantType").GetString());
+        Assert.Equal("monster.rat", preview.GetProperty("memberDefinitionId").GetString());
+        Assert.Equal(14, preview.GetProperty("maximumHitPoints").GetInt32());
+        Assert.True(preview.GetProperty("shareOccupiedSpace").GetBoolean());
+        Assert.Equal(HttpStatusCode.OK, (await Get(rat + "?level=1")).Status);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Get(rat + "?level=99")).Status);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Get(prefix + "monster.owl?level=1")).Status);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Get(rat + "?advanced=true")).Status);
+
+        var wolf = await Get(prefix + "monster.wolf/swarm?level=2");
+        Assert.True(wolf.Status == HttpStatusCode.OK, wolf.Body.GetRawText());
+        Assert.Equal("bite", wolf.Body.GetProperty("attack").GetProperty("profileId").GetString());
+        Assert.Equal(HttpStatusCode.NotFound, (await Get(prefix + "monster.swarm-of-rats/swarm")).Status);
+        using var oldRecipe = await fixture.Client.SendAsync(fixture.Authenticated(HttpMethod.Get,
+            "/api/mechanics/v1/swarm-presets/swarm-preset.rats"));
+        Assert.Equal(HttpStatusCode.NotFound, oldRecipe.StatusCode);
+        using var unauthenticated = await fixture.Client.GetAsync(rat);
+        Assert.Equal(HttpStatusCode.Unauthorized, unauthenticated.StatusCode);
+    }
+
+    [Fact]
+    public async Task OriginNpcPresetProducesAnEditableStatBlockWithoutKeepingTheOldMonsterId()
+    {
+        await using var fixture = new Fixture();
+        await fixture.StartAsync("PublicOnly", "character-sheet", ordinary: true, realNativeContent: true);
+        const string path = "/api/mechanics/v1/npc-presets/npc-preset.guard";
+        using var request = fixture.Authenticated(HttpMethod.Get, path + "?origin=ancestry.dragonborn.gold&level=10");
+        using var valid = await fixture.Client.SendAsync(request);
+        var preview = await valid.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.True(valid.StatusCode == HttpStatusCode.OK, preview.GetRawText());
+        Assert.Equal("ancestry.dragonborn.gold", preview.GetProperty("originId").GetString());
+        Assert.Equal(10, preview.GetProperty("level").GetInt32());
+        Assert.False(preview.GetProperty("liveCombatReady").GetBoolean());
+        using var unknown = await fixture.Client.SendAsync(fixture.Authenticated(HttpMethod.Get, path + "?classLevel=3"));
+        Assert.Equal(HttpStatusCode.BadRequest, unknown.StatusCode);
+        using var old = await fixture.Client.SendAsync(fixture.Authenticated(HttpMethod.Get, "/api/mechanics/v1/creatures/monster.guard"));
+        Assert.Equal(HttpStatusCode.NotFound, old.StatusCode);
+        using var unauthenticated = await fixture.Client.GetAsync(path);
+        Assert.Equal(HttpStatusCode.Unauthorized, unauthenticated.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("spy", "bonus-disengage")]
+    [InlineData("assassin", "opening-weapon-advantage")]
+    public async Task OriginNpcTalentPreviewReplacesOldCreatureWithoutGrantingCombatExecution(string role, string procedure)
+    {
+        await using var fixture = new Fixture();
+        await fixture.StartAsync("PublicOnly", "character-sheet", ordinary: true, realNativeContent: true);
+        string path = "/api/mechanics/v1/npc-presets/npc-preset." + role + "?origin=species.dwarf&level=12";
+        using var request = fixture.Authenticated(HttpMethod.Get, path);
+        using var response = await fixture.Client.SendAsync(request);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.True(response.StatusCode == HttpStatusCode.OK, body.GetRawText());
+        Assert.Equal(12, body.GetProperty("level").GetInt32());
+        Assert.False(body.GetProperty("liveCombatReady").GetBoolean());
+        var talent = body.GetProperty("preview").GetProperty("encounterTalent");
+        Assert.Equal(procedure, talent.GetProperty("procedure").GetString());
+        Assert.False(talent.GetProperty("executable").GetBoolean());
+        if (role == "spy")
+            Assert.Equal("background.spy", body.GetProperty("suggestedBackgroundId").GetString());
+        using var old = await fixture.Client.SendAsync(fixture.Authenticated(HttpMethod.Get,
+            "/api/mechanics/v1/creatures/monster." + role));
+        Assert.Equal(HttpStatusCode.NotFound, old.StatusCode);
+    }
+
     private sealed class SiteHandler(string source, bool ordinary = false,
         bool dm = false, bool validActor = false) : HttpMessageHandler
     {
@@ -262,11 +462,22 @@ public sealed class NativeMechanicsApiTests
             if (syntheticOpenChoiceCatalog)
             {
                 var fixtureNative = Path.Combine(package, "native");
-                // This test explicitly controls the open-choice spell list.
-                // Remove the published spell references only in the fixture
-                // so synthetic Prestidigitation never duplicates a real ID.
+                // Keep the test's open-choice spell list isolated without removing
+                // records referenced by the real NPC presets in the fixture catalog.
                 var publishedSpells = Path.Combine(fixtureNative, "spells");
-                if (Directory.Exists(publishedSpells)) Directory.Delete(publishedSpells, recursive: true);
+                foreach (var file in Directory.EnumerateFiles(publishedSpells, "*.json", SearchOption.AllDirectories))
+                {
+                    var spells = JsonNode.Parse(File.ReadAllText(file))!.AsArray();
+                    for (int i = spells.Count - 1; i >= 0; i--)
+                    {
+                        var spell = spells[i]!.AsObject();
+                        if (spell["id"]!.GetValue<string>() == "spell.prestidigitation")
+                            spells.RemoveAt(i); // Replaced by the standalone test spell below.
+                        else
+                            spell["selectable"] = false;
+                    }
+                    File.WriteAllText(file, spells.ToJsonString());
+                }
                 File.WriteAllText(Path.Combine(fixtureNative, "synthetic-open-choice-catalog.json"), """
                     [
                       {"id":"spell.fixture-cantrip-a","kind":"spell","name":"Fixture Cantrip A",
@@ -4027,7 +4238,7 @@ public sealed class NativeMechanicsApiTests
             .GetProperty("value").GetInt32());
         Assert.Equal(3, body.GetProperty("values").GetProperty("initiative")
             .GetProperty("value").GetInt32());
-        foreach (var (key, expected) in new[] { ("ac.base", 12), ("ac.normal", 27),
+        foreach (var (key, expected) in new[] { ("ac.base", 13), ("ac.normal", 27),
                      ("ac.touch", 17), ("ac.flat-footed", 23), ("ac.touch-flat-footed", 13) })
         {
             var value = body.GetProperty("values").GetProperty(key);

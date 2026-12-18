@@ -18,13 +18,14 @@
   },
   "restoredAbilities": "A compatible older spell-slot-powered ability may coexist with a newer action when restored, but duplicate consequences are not counted twice.",
   "example": {
-    "monsterId": "monster.priest",
+    "historicalSource": "working/bestiary/priest.json",
+    "nativePresetId": "npc-preset.priest",
     "sourceSupportedSlotsByLevel": {
       "1": 4,
       "2": 3,
       "3": 2
     },
-    "retains": "Current Priest attacks, casting and Divine Aid; restored Divine Eminence can expend the source-supported older pool."
+    "retains": "The archived Priest source documents the slot-expending activity. The native Priest preset does not grant those slots or authorize Divine Eminence."
   },
   "unresolved": [
     "Native spell-point exchange and exact runtime effect interpretation; do not infer new slots for other spellcasting monsters."

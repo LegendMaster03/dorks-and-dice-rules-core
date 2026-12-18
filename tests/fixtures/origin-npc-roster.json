@@ -1,0 +1,198 @@
+[
+  {
+    "sourceId": "monster.guard",
+    "classId": "creature-advancement.origin-npc-warrior",
+    "sourceFeature": "Spear",
+    "pending": "Shield loadout and verified Interception are the first combat test.",
+    "talentTraitId": "trait.npc-watchful"
+  },
+  {
+    "sourceId": "monster.guard-captain",
+    "classId": "creature-advancement.origin-npc-warrior",
+    "sourceFeature": "Multiattack",
+    "pending": "Test veteran attack capacity and loadout; command is a design option, not a source ability.",
+    "talentTraitId": "trait.npc-watchful"
+  },
+  {
+    "sourceId": "monster.bandit",
+    "classId": "creature-advancement.origin-npc-warrior",
+    "sourceFeature": "Scimitar",
+    "pending": "Basic melee/ranged loadout is enough to test; Set Up would be a native Talent choice."
+  },
+  {
+    "sourceId": "monster.bandit-captain",
+    "classId": "creature-advancement.origin-npc-warrior",
+    "sourceFeature": "Parry",
+    "pending": "Existing parry response and repeatable attack capacity need equipment qualification."
+  },
+  {
+    "sourceId": "monster.berserker",
+    "classId": "creature-advancement.origin-npc-warrior",
+    "sourceFeature": "Bloodied Frenzy",
+    "pending": "Needs an authored bloodied trigger and reckless trade-off, not continuous damage bonuses."
+  },
+  {
+    "sourceId": "monster.gladiator",
+    "classId": "creature-advancement.origin-npc-warrior",
+    "sourceFeature": "Shield Bash",
+    "pending": "Bash and Parry must each use the existing equipment/action owner."
+  },
+  {
+    "sourceId": "monster.knight",
+    "classId": "creature-advancement.origin-npc-warrior",
+    "sourceFeature": "Leadership (Recharges after a Short or Long Rest)",
+    "pending": "Leadership requires ally targeting and a separate recharge; do not assume every knight has it."
+  },
+  {
+    "sourceId": "monster.pirate",
+    "classId": "creature-advancement.origin-npc-warrior",
+    "sourceFeature": "Enthralling Panache",
+    "pending": "Attack-replacing control is a Talent question, not Magic-User progression."
+  },
+  {
+    "sourceId": "monster.pirate-captain",
+    "classId": "creature-advancement.origin-npc-warrior",
+    "sourceFeature": "Riposte",
+    "pending": "Test defensive window and counterattack without a second reaction; charm is separate."
+  },
+  {
+    "sourceId": "monster.scout",
+    "classId": "creature-advancement.origin-npc-warrior",
+    "sourceFeature": "Keen Hearing and Sight",
+    "pending": "Watchful only tests Spot. Stealth, survival, senses, and ranged tactics need separate authoring.",
+    "talentTraitId": "trait.npc-watchful"
+  },
+  {
+    "sourceId": "monster.tough",
+    "classId": "creature-advancement.origin-npc-warrior",
+    "sourceFeature": "Pack Tactics",
+    "pending": "Ally-position predicate is a Talent candidate, not a universal Warrior benefit."
+  },
+  {
+    "sourceId": "monster.tough-boss",
+    "classId": "creature-advancement.origin-npc-warrior",
+    "sourceFeature": "Pack Tactics",
+    "pending": "Compare Tough and Tough Boss before adding a second role; verify attack capacity separately."
+  },
+  {
+    "sourceId": "monster.tribal-warrior",
+    "classId": "creature-advancement.origin-npc-warrior",
+    "sourceFeature": "Pack Tactics",
+    "pending": "Compare with Warrior Infantry; culture/affiliation should not create class mechanics by itself."
+  },
+  {
+    "sourceId": "monster.warrior-infantry",
+    "classId": "creature-advancement.origin-npc-warrior",
+    "sourceFeature": "Pack Tactics",
+    "pending": "May share training with Tribal Warrior; retain both sources for comparison."
+  },
+  {
+    "sourceId": "monster.warrior-veteran",
+    "classId": "creature-advancement.origin-npc-warrior",
+    "sourceFeature": "Parry",
+    "pending": "Veteran should differ through class level and usable parry, not an extra creature progression."
+  },
+  {
+    "sourceId": "monster.archmage",
+    "classId": "creature-advancement.origin-npc-magic-user",
+    "sourceFeature": "Spellcasting",
+    "pending": "Magic Resistance, protective reactions, and upcast effects need their native owners.",
+    "spells": {
+      "castingAbility": "intelligence",
+      "spellIds": [
+        "spell.light",
+        "spell.detect-thoughts",
+        "spell.lightning-bolt",
+        "spell.teleport",
+        "spell.mind-blank"
+      ]
+    }
+  },
+  {
+    "sourceId": "monster.cultist-fanatic",
+    "classId": "creature-advancement.origin-npc-magic-user",
+    "sourceFeature": "Spellcasting",
+    "pending": "Pact Blade and Dark Devotion do not come free with spell access.",
+    "spells": {
+      "castingAbility": "wisdom",
+      "spellIds": [
+        "spell.thaumaturgy",
+        "spell.command",
+        "spell.hold-person",
+        "spell.spiritual-weapon"
+      ]
+    }
+  },
+  {
+    "sourceId": "monster.druid",
+    "classId": "creature-advancement.origin-npc-magic-user",
+    "sourceFeature": "Spellcasting",
+    "pending": "Repertoire distinguishes battlefield control; Vine Staff and Verdant Wisp are not presumed spells.",
+    "spells": {
+      "castingAbility": "wisdom",
+      "spellIds": [
+        "spell.druidcraft",
+        "spell.entangle",
+        "spell.moonbeam"
+      ]
+    }
+  },
+  {
+    "sourceId": "monster.mage",
+    "classId": "creature-advancement.origin-npc-magic-user",
+    "sourceFeature": "Spellcasting",
+    "pending": "Arcane Burst and protective reactions need separate activity treatment.",
+    "spells": {
+      "castingAbility": "intelligence",
+      "spellIds": [
+        "spell.light",
+        "spell.detect-magic",
+        "spell.fireball",
+        "spell.misty-step"
+      ]
+    }
+  },
+  {
+    "sourceId": "monster.priest-acolyte",
+    "classId": "creature-advancement.origin-npc-magic-user",
+    "sourceFeature": "Spellcasting",
+    "pending": "Divine Aid cadence stays a separate question from spell access.",
+    "spells": {
+      "castingAbility": "wisdom",
+      "spellIds": [
+        "spell.thaumaturgy",
+        "spell.healing-word",
+        "spell.sanctuary"
+      ]
+    }
+  },
+  {
+    "sourceId": "monster.priest",
+    "classId": "creature-advancement.origin-npc-magic-user",
+    "sourceFeature": "Spellcasting",
+    "pending": "Keep the old Divine Eminence slot interaction visible; do not grant it automatically to the class.",
+    "spells": {
+      "castingAbility": "wisdom",
+      "spellIds": [
+        "spell.light",
+        "spell.bless",
+        "spell.spirit-guardians",
+        "spell.dispel-magic"
+      ]
+    }
+  },
+  {
+    "sourceId": "monster.spy",
+    "classId": "creature-advancement.origin-npc-warrior",
+    "sourceFeature": "Cunning Action",
+    "pending": "Verify live Escape Artist payment against the equipped Spy and its current turn.",
+    "talentTraitId": "trait.npc-escape-artist"
+  },
+  {
+    "sourceId": "monster.assassin",
+    "classId": "creature-advancement.origin-npc-warrior",
+    "sourceFeature": "Assassinate (First-Turn Advantage)",
+    "pending": "Bind Ambush to verified initiative and one declared attack in the live encounter.",
+    "talentTraitId": "trait.npc-ambush"
+  }
+]

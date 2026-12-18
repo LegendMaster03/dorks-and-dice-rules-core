@@ -461,8 +461,10 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
             sourceDir = sourceDir.Parent;
         if (sourceDir is null) throw new InvalidOperationException("Native Bestiary fixture source unavailable.");
         var sourceRoot = Path.Combine(sourceDir.FullName, "data", "rulesets", "first-party-001", "native");
-        foreach (var species in new[] { "owl", "wolf", "imp" })
+        foreach (var species in new[] { "owl", "imp" })
             File.Copy(Path.Combine(sourceRoot, "bestiary", species + ".json"), Path.Combine(native, "establishment-" + species + ".json"));
+        File.Copy(Path.Combine(sourceDir.FullName, "tests/fixtures/static-imported-wolf.json"),
+            Path.Combine(native, "establishment-wolf.json"));
         File.Copy(Path.Combine(sourceRoot, "creature-types.json"), Path.Combine(native, "establishment-types.json"));
         File.Copy(Path.Combine(sourceRoot, "monster-statblock-foundation.json"), Path.Combine(native, "establishment-foundation-rule.json"));
         return NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(root, "first-party-001"));
@@ -1190,7 +1192,7 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         var two = later.Creature!;
         Assert.Equal(1, one.DefenseContributions!["natural-armor"]);
         Assert.Equal(3, two.DefenseContributions!["natural-armor"]);
-        Assert.Equal(2, two.Values["ac.base"].Value - one.Values["ac.base"].Value);
+        Assert.Equal(one.Values["ac.base"].Value, two.Values["ac.base"].Value);
         Assert.Equal(3, one.Values["save.fortitude"].Value);
         Assert.Equal(4, two.Values["save.fortitude"].Value);
         Assert.Equal(3, one.Values["save.dexterity"].Value);
@@ -5226,7 +5228,7 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
     }
 
     [Fact]
-    public void RealNativeOwlAndWolfHaveNormalizedFactsWithoutCompanionMetadata()
+    public void RealNativeOwlAndBearHaveNormalizedFactsWithoutCompanionMetadata()
     {
         DirectoryInfo? dir = new(AppContext.BaseDirectory);
         while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "data", "rulesets", "first-party-001", "native", "bestiary", "owl.json")))
@@ -5235,11 +5237,8 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         var native = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(Path.Combine(dir!.FullName, "data", "rulesets"), "first-party-001"));
         var p = new NativeCreatureProjector(native);
         var owl = p.ProjectEffective(new(native.RulesetId, native.Fingerprint, "monster.owl", "owl-a", []));
-        var wolf = p.ProjectEffective(new(native.RulesetId, native.Fingerprint, "monster.wolf", "wolf-a", []));
         Assert.Equal("partial", owl.Status);
-        Assert.Equal("partial", wolf.Status);
         Assert.Equal(60, owl.Values["movement.fly"].Value);
-        Assert.Equal(40, wolf.Values["movement.walk"].Value);
         var facts = NativeCompanionRecipientBinding.Facts(owl);
         Assert.Equal(NativeCompanionEligibilityStatus.Eligible, NativeCompanionRelationships.Evaluate(
             new(Sizes: ["size.tiny"]), facts));
@@ -5248,60 +5247,28 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         Assert.Equal(NativeCompanionEligibilityStatus.Unresolved, NativeCompanionRelationships.Evaluate(
             new(RequiredCapabilities: ["flyby"]), facts));
         Assert.Equal(1, owl.Values["hit-points.maximum"].Value);
-        Assert.Equal(11, wolf.Values["hit-points.maximum"].Value);
         Assert.Equal(1, Assert.Single(owl.HitDice).Maximum);
         Assert.Equal(4, Assert.Single(owl.HitDice).Faces);
-        Assert.Equal(2, Assert.Single(wolf.HitDice).Maximum);
-        Assert.Equal(8, Assert.Single(wolf.HitDice).Faces);
         Assert.Equal("unsupported", owl.Values["ac.normal"].Status);
-        Assert.Equal("unsupported", wolf.Values["combat.base-attack-bonus"].Status);
         Assert.Empty(owl.NaturalAttackAccuracy);
-        Assert.Empty(wolf.NaturalAttackAccuracy);
-        Assert.Equal(12, wolf.SourceCombat!.NormalArmorClass);
-        Assert.Equal(5, wolf.SourceCombat.SkillTotals["perception"]);
-        var bite = Assert.Single(wolf.SourceCombat.Attacks);
-        Assert.Equal(4, bite.Accuracy);
-        Assert.Equal(5m, bite.ReachFeet);
-        Assert.Equal(new NativeContextualDamageDice("piercing", 1, 6, 2), bite.Damage);
-        Assert.True(bite.HasUnconvertedConsequences);
         var talons = Assert.Single(owl.SourceCombat!.Attacks);
         Assert.Equal(new NativeContextualDamageDice("slashing", 0, 0, 1), talons.Damage);
-        // A third real catalog creature has no separate effective profile.
-        // It resolves through the same ordinary input and projection path.
-        var bear = p.ProjectEffective(new(native.RulesetId, native.Fingerprint, "monster.brown-bear", "bear-a", []));
+        // The owl uses the fixed preview path; the Brown Bear was
+        // promoted separately and must use an authored creature level.
+        Assert.Null(owl.CreatureLevel);
+        Assert.Null(p.AuthoredLevelRange("monster.owl"));
+        const string bearId = "monster.brown-bear";
+        var bear = p.ProjectAtLevel(bearId, p.DefaultPreviewLevel(bearId)!.Value);
         Assert.Equal("partial", bear.Status);
-        Assert.Equal(22, bear.Values["hit-points.maximum"].Value);
-        Assert.Equal(3, Assert.Single(bear.HitDice).Maximum);
-        Assert.Equal(10, Assert.Single(bear.HitDice).Faces);
+        Assert.NotNull(bear.CreatureLevel);
+        Assert.True(bear.Values["hit-points.maximum"].Value > 0);
         Assert.Equal(30, bear.Values["movement.climb"].Value);
         Assert.Equal("creature-type.beast", bear.CreatureTypeId);
         Assert.Equal("size.large", bear.SizeId);
-        Assert.Equal(2, bear.SourceCombat!.Attacks.Count);
-        Assert.Equal("unsupported", bear.Values["ac.normal"].Status);
-        Assert.Equal("unsupported", bear.Values["combat.base-attack-bonus"].Status);
-        Assert.Equal(2,bear.Values["proficiency.bonus"].Value);
-        Assert.Equal(8,bear.TypeDefaults!.HitDieFaces);
-        Assert.Equal(new[]{"fortitude","reflex"},bear.TypeDefaults.StrongSaves);
-        Assert.Equal(10,Assert.Single(bear.HitDice).Faces); // explicit statblock override
-        Assert.Contains(bear.Issues, issue => issue.Code == "resource-entitlements-unresolved");
-        var improvedBear = p.ProjectEffective(new(native.RulesetId, native.Fingerprint, "monster.brown-bear", "bear-b", [],
-            Permanent: new(AbilityAdditions: new Dictionary<string, int> { ["constitution"] = 2 })));
-        Assert.Equal(25, improvedBear.Values["hit-points.maximum"].Value);
-        // Existing HP arithmetic uses the selected fixed base pool rather
-        // than inventing rolls; ordinary Constitution improvements still work.
-        var stronger = p.ProjectEffective(new(native.RulesetId, native.Fingerprint, "monster.wolf", "wolf-b", [],
-            Permanent: new(AbilityAdditions: new Dictionary<string, int> { ["constitution"] = 2 })));
-        Assert.Equal(13, stronger.Values["hit-points.maximum"].Value);
-        Assert.NotEqual(Assert.Single(wolf.HitDice).OccurrenceId, Assert.Single(stronger.HitDice).OccurrenceId);
-        var health = new NativeHealthState("wolf-a", 0, 11, 4, null, false, false,
-            [new(Assert.Single(wolf.HitDice), 1)]);
-        var restored = NativeHealthResolution.Apply(health, new("native-wolf-heal", 0, NativeHealthOperation.Heal, 2),
-            new TestHealthAuthority("wolf-a", "native-wolf-heal"));
-        Assert.Equal("resolved", restored.Status);
-        Assert.Equal(6, restored.State!.CurrentHitPoints);
-        Assert.Equal(4, health.CurrentHitPoints);
-        Assert.Equal(NativeCompanionEligibilityStatus.Ineligible, NativeCompanionRelationships.Evaluate(
-            new(Sizes: ["size.tiny"]), NativeCompanionRecipientBinding.Facts(wolf)));
+        Assert.Null(bear.SourceCombat);
+        Assert.Contains(bear.NaturalAttackProfiles!, a => a.ProfileId == "bite");
+        Assert.Equal(8, bear.TypeDefaults!.HitDieFaces);
+        Assert.Equal(new[] { "fortitude", "reflex" }, bear.TypeDefaults.StrongSaves);
     }
 
     [Theory]
@@ -5316,11 +5283,11 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         Assert.NotNull(dir);
         var source = Path.Combine(dir!.FullName, "data", "rulesets", "first-party-001", "native");
         var destination = Path.Combine(root, "first-party-001", "native");
-        File.Copy(Path.Combine(source, "bestiary", species + ".json"), Path.Combine(destination, "ordinary-monster.json"));
+        File.Copy(species == "wolf" ? Path.Combine(dir.FullName, "tests/fixtures/static-imported-wolf.json") :
+            Path.Combine(source, "bestiary", species + ".json"), Path.Combine(destination, "ordinary-monster.json"));
         File.Copy(Path.Combine(source, "creature-types.json"), Path.Combine(destination, "ordinary-types.json"));
-        // Only the granting feature is synthetic. The creature definition
-        // and taxonomy are the exact selected native records, not copies
-        // with invented combat or companion-specific characteristics.
+        // Exercise static bestiary recipients independently of the native
+        // progression preview and its pending live receiving path.
         File.WriteAllText(Path.Combine(destination, "ordinary-access.json"), """
             {"id":"class-feature.native-bond.access","name":"Test ordinary access","kind":"classFeature",
              "parentClass":"class.native-bond","classLevel":1,

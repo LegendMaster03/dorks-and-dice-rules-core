@@ -1,0 +1,2176 @@
+{
+  "entries": [
+    {
+      "id": "creature-progression.dragon",
+      "name": "Dragon shared Band 1 progression",
+      "kind": "creatureProgression",
+      "catalogReferences": [
+        "creature-type.dragon"
+      ],
+      "progression": {
+        "layer": "Type",
+        "parentIds": [],
+        "changes": [
+          {
+            "level": 1,
+            "set": [
+              {
+                "section": "sizeId",
+                "value": "size.small"
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 1
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 2
+              },
+              {
+                "section": "creatureTypeId",
+                "value": "creature-type.dragon"
+              },
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 14
+              },
+              {
+                "section": "abilityScores",
+                "key": "dexterity",
+                "value": 12
+              },
+              {
+                "section": "abilityScores",
+                "key": "constitution",
+                "value": 14
+              },
+              {
+                "section": "abilityScores",
+                "key": "intelligence",
+                "value": 10
+              },
+              {
+                "section": "abilityScores",
+                "key": "wisdom",
+                "value": 12
+              },
+              {
+                "section": "abilityScores",
+                "key": "charisma",
+                "value": 12
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "walk",
+                "value": 25
+              },
+              {
+                "section": "defenseContributions",
+                "key": "natural-armor",
+                "value": 2
+              },
+              {
+                "section": "defenseContributions",
+                "key": "size",
+                "value": 1
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.dragon",
+                  "faces": 10,
+                  "fixedCount": 2,
+                  "fixedBaseHitPoints": 11
+                }
+              },
+              {
+                "section": "baseSaves",
+                "key": "fortitude",
+                "value": 1
+              },
+              {
+                "section": "baseSaves",
+                "key": "reflex",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "will",
+                "value": 1
+              },
+              {
+                "section": "proficientSaves",
+                "value": []
+              },
+              {
+                "section": "resources",
+                "value": []
+              },
+              {
+                "section": "damageDefenses",
+                "value": []
+              },
+              {
+                "section": "innateSpells",
+                "value": []
+              },
+              {
+                "section": "attackDamageRiders",
+                "value": []
+              },
+              {
+                "section": "attackConditionRiders",
+                "value": []
+              },
+              {
+                "section": "regeneration",
+                "value": []
+              },
+              {
+                "section": "functionalAnatomy",
+                "key": "claws",
+                "value": true
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "claw",
+                "value": {
+                  "id": "claw",
+                  "delivery": "melee",
+                  "governingAbility": "strength",
+                  "functionalAnatomyId": "claws",
+                  "damageProfile": {
+                    "damageDice": [
+                      {
+                        "damageTypeId": "slashing",
+                        "count": 1,
+                        "faces": 4
+                      }
+                    ],
+                    "reachFeet": 5,
+                    "governingAbilityDamageGroupIndex": 0
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "level": 2,
+            "set": [
+              {
+                "section": "ability.primary-breath",
+                "key": "saveId",
+                "value": "reflex"
+              },
+              {
+                "section": "ability.primary-breath",
+                "key": "usageGroupId",
+                "value": "dragon-breath"
+              },
+              {
+                "section": "ability.primary-breath",
+                "key": "usesPerEncounter",
+                "value": 1
+              },
+              {
+                "section": "ability.primary-breath",
+                "key": "damageDice",
+                "value": 1
+              },
+              {
+                "section": "ability.primary-breath",
+                "key": "damageDieFaces",
+                "value": 6
+              }
+            ]
+          },
+          {
+            "level": 3,
+            "set": [
+              {
+                "section": "movementSpeeds",
+                "key": "fly",
+                "value": 25
+              },
+              {
+                "section": "functionalAnatomy",
+                "key": "wings",
+                "value": true
+              }
+            ]
+          },
+          {
+            "level": 4,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 2
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.dragon",
+                  "faces": 10,
+                  "fixedCount": 3,
+                  "fixedBaseHitPoints": 16
+                }
+              },
+              {
+                "section": "baseSaves",
+                "key": "fortitude",
+                "value": 2
+              }
+            ]
+          },
+          {
+            "level": 5,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 3
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 3
+              },
+              {
+                "section": "defenseContributions",
+                "key": "natural-armor",
+                "value": 3
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.dragon",
+                  "faces": 10,
+                  "fixedCount": 4,
+                  "fixedBaseHitPoints": 21
+                }
+              },
+              {
+                "section": "baseSaves",
+                "key": "reflex",
+                "value": 1
+              },
+              {
+                "section": "baseSaves",
+                "key": "will",
+                "value": 2
+              }
+            ]
+          },
+          {
+            "level": 6,
+            "set": [
+              {
+                "section": "sizeId",
+                "value": "size.medium"
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 4
+              },
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 16
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "walk",
+                "value": 30
+              },
+              {
+                "section": "defenseContributions",
+                "key": "natural-armor",
+                "value": 4
+              },
+              {
+                "section": "defenseContributions",
+                "key": "size",
+                "value": 0
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "claw",
+                "value": {
+                  "id": "claw",
+                  "delivery": "melee",
+                  "governingAbility": "strength",
+                  "functionalAnatomyId": "claws",
+                  "damageProfile": {
+                    "damageDice": [
+                      {
+                        "damageTypeId": "slashing",
+                        "count": 1,
+                        "faces": 6
+                      }
+                    ],
+                    "reachFeet": 5,
+                    "governingAbilityDamageGroupIndex": 0
+                  }
+                }
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "fly",
+                "value": 35
+              },
+              {
+                "section": "ability.primary-breath",
+                "key": "damageDice",
+                "value": 2
+              }
+            ]
+          },
+          {
+            "level": 7,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 5
+              },
+              {
+                "section": "defenseContributions",
+                "key": "natural-armor",
+                "value": 5
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.dragon",
+                  "faces": 10,
+                  "fixedCount": 5,
+                  "fixedBaseHitPoints": 26
+                }
+              },
+              {
+                "section": "baseSaves",
+                "key": "fortitude",
+                "value": 3
+              }
+            ]
+          },
+          {
+            "level": 8,
+            "set": [
+              {
+                "section": "abilityScores",
+                "key": "constitution",
+                "value": 16
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.dragon",
+                  "faces": 10,
+                  "fixedCount": 6,
+                  "fixedBaseHitPoints": 31
+                }
+              }
+            ]
+          },
+          {
+            "level": 9,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 6
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 4
+              },
+              {
+                "section": "defenseContributions",
+                "key": "natural-armor",
+                "value": 6
+              },
+              {
+                "section": "baseSaves",
+                "key": "reflex",
+                "value": 2
+              },
+              {
+                "section": "baseSaves",
+                "key": "will",
+                "value": 3
+              },
+              {
+                "section": "ability.primary-breath",
+                "key": "damageDice",
+                "value": 3
+              }
+            ]
+          },
+          {
+            "level": 10,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 7
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.dragon",
+                  "faces": 10,
+                  "fixedCount": 7,
+                  "fixedBaseHitPoints": 36
+                }
+              },
+              {
+                "section": "baseSaves",
+                "key": "fortitude",
+                "value": 4
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.dragon-dread-display",
+                "value": true
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.dragon-rending-assault",
+                "value": true
+              }
+            ]
+          },
+          {
+            "level": 11,
+            "set": [
+              {
+                "section": "sizeId",
+                "value": "size.large"
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 8
+              },
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 18
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "walk",
+                "value": 35
+              },
+              {
+                "section": "defenseContributions",
+                "key": "natural-armor",
+                "value": 8
+              },
+              {
+                "section": "defenseContributions",
+                "key": "size",
+                "value": -1
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.dragon",
+                  "faces": 10,
+                  "fixedCount": 8,
+                  "fixedBaseHitPoints": 41
+                }
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "claw",
+                "value": {
+                  "id": "claw",
+                  "delivery": "melee",
+                  "governingAbility": "strength",
+                  "functionalAnatomyId": "claws",
+                  "damageProfile": {
+                    "damageDice": [
+                      {
+                        "damageTypeId": "slashing",
+                        "count": 1,
+                        "faces": 8
+                      }
+                    ],
+                    "reachFeet": 10,
+                    "governingAbilityDamageGroupIndex": 0
+                  }
+                }
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "fly",
+                "value": 50
+              },
+              {
+                "section": "functionalAnatomy",
+                "key": "tail",
+                "value": true
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "tail",
+                "value": {
+                  "id": "tail",
+                  "delivery": "melee",
+                  "governingAbility": "strength",
+                  "functionalAnatomyId": "tail",
+                  "damageProfile": {
+                    "damageDice": [
+                      {
+                        "damageTypeId": "bludgeoning",
+                        "count": 1,
+                        "faces": 6
+                      }
+                    ],
+                    "reachFeet": 10,
+                    "governingAbilityDamageGroupIndex": 0
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "level": 12,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 9
+              },
+              {
+                "section": "defenseContributions",
+                "key": "natural-armor",
+                "value": 9
+              },
+              {
+                "section": "ability.primary-breath",
+                "key": "damageDice",
+                "value": 4
+              }
+            ]
+          },
+          {
+            "level": 13,
+            "set": [
+              {
+                "section": "proficiencyBonus",
+                "value": 5
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.dragon",
+                  "faces": 10,
+                  "fixedCount": 9,
+                  "fixedBaseHitPoints": 46
+                }
+              },
+              {
+                "section": "baseSaves",
+                "key": "fortitude",
+                "value": 5
+              },
+              {
+                "section": "baseSaves",
+                "key": "reflex",
+                "value": 3
+              },
+              {
+                "section": "baseSaves",
+                "key": "will",
+                "value": 4
+              }
+            ]
+          },
+          {
+            "level": 14,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 10
+              },
+              {
+                "section": "defenseContributions",
+                "key": "natural-armor",
+                "value": 10
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.dragon",
+                  "faces": 10,
+                  "fixedCount": 10,
+                  "fixedBaseHitPoints": 51
+                }
+              }
+            ]
+          },
+          {
+            "level": 15,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 11
+              },
+              {
+                "section": "abilityScores",
+                "key": "constitution",
+                "value": 18
+              },
+              {
+                "section": "ability.primary-breath",
+                "key": "damageDice",
+                "value": 5
+              }
+            ]
+          },
+          {
+            "level": 16,
+            "set": [
+              {
+                "section": "sizeId",
+                "value": "size.huge"
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 12
+              },
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 20
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "walk",
+                "value": 40
+              },
+              {
+                "section": "defenseContributions",
+                "key": "natural-armor",
+                "value": 12
+              },
+              {
+                "section": "defenseContributions",
+                "key": "size",
+                "value": -2
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.dragon",
+                  "faces": 10,
+                  "fixedCount": 11,
+                  "fixedBaseHitPoints": 56
+                }
+              },
+              {
+                "section": "baseSaves",
+                "key": "fortitude",
+                "value": 6
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "claw",
+                "value": {
+                  "id": "claw",
+                  "delivery": "melee",
+                  "governingAbility": "strength",
+                  "functionalAnatomyId": "claws",
+                  "damageProfile": {
+                    "damageDice": [
+                      {
+                        "damageTypeId": "slashing",
+                        "count": 1,
+                        "faces": 10
+                      }
+                    ],
+                    "reachFeet": 10,
+                    "governingAbilityDamageGroupIndex": 0
+                  }
+                }
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "fly",
+                "value": 65
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "tail",
+                "value": {
+                  "id": "tail",
+                  "delivery": "melee",
+                  "governingAbility": "strength",
+                  "functionalAnatomyId": "tail",
+                  "damageProfile": {
+                    "damageDice": [
+                      {
+                        "damageTypeId": "bludgeoning",
+                        "count": 1,
+                        "faces": 6
+                      }
+                    ],
+                    "reachFeet": 15,
+                    "governingAbilityDamageGroupIndex": 0
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "level": 17,
+            "set": [
+              {
+                "section": "proficiencyBonus",
+                "value": 6
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.dragon",
+                  "faces": 10,
+                  "fixedCount": 12,
+                  "fixedBaseHitPoints": 61
+                }
+              },
+              {
+                "section": "baseSaves",
+                "key": "reflex",
+                "value": 4
+              },
+              {
+                "section": "baseSaves",
+                "key": "will",
+                "value": 5
+              }
+            ]
+          },
+          {
+            "level": 18,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 13
+              },
+              {
+                "section": "defenseContributions",
+                "key": "natural-armor",
+                "value": 13
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.dragon",
+                  "faces": 10,
+                  "fixedCount": 13,
+                  "fixedBaseHitPoints": 66
+                }
+              },
+              {
+                "section": "ability.primary-breath",
+                "key": "damageDice",
+                "value": 6
+              }
+            ]
+          },
+          {
+            "level": 19,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 14
+              },
+              {
+                "section": "defenseContributions",
+                "key": "natural-armor",
+                "value": 14
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.dragon",
+                  "faces": 10,
+                  "fixedCount": 14,
+                  "fixedBaseHitPoints": 71
+                }
+              },
+              {
+                "section": "baseSaves",
+                "key": "fortitude",
+                "value": 7
+              }
+            ]
+          },
+          {
+            "level": 20,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 15
+              },
+              {
+                "section": "defenseContributions",
+                "key": "natural-armor",
+                "value": 15
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.dragon",
+                  "faces": 10,
+                  "fixedCount": 15,
+                  "fixedBaseHitPoints": 76
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "creature-progression.dragon-chromatic",
+      "name": "Chromatic Dragon progression",
+      "kind": "creatureProgression",
+      "catalogReferences": [
+        "creature-progression.dragon"
+      ],
+      "progression": {
+        "layer": "Family",
+        "parentIds": [
+          "creature-progression.dragon"
+        ],
+        "changes": [
+          {
+            "level": 1,
+            "set": []
+          },
+          {
+            "level": 2,
+            "set": [
+              {
+                "section": "ability.primary-breath",
+                "key": "shape",
+                "value": "line"
+              },
+              {
+                "section": "ability.primary-breath",
+                "key": "lengthFeet",
+                "value": 20
+              },
+              {
+                "section": "ability.primary-breath",
+                "key": "widthFeet",
+                "value": 5
+              }
+            ]
+          },
+          {
+            "level": 6,
+            "set": [
+              {
+                "section": "ability.primary-breath",
+                "key": "shape",
+                "value": "line"
+              },
+              {
+                "section": "ability.primary-breath",
+                "key": "lengthFeet",
+                "value": 30
+              },
+              {
+                "section": "ability.primary-breath",
+                "key": "widthFeet",
+                "value": 5
+              }
+            ]
+          },
+          {
+            "level": 7,
+            "set": [
+              {
+                "section": "ability.primary-breath",
+                "key": "shape",
+                "value": "line"
+              },
+              {
+                "section": "ability.primary-breath",
+                "key": "lengthFeet",
+                "value": 30
+              },
+              {
+                "section": "ability.primary-breath",
+                "key": "widthFeet",
+                "value": 5
+              },
+              {
+                "section": "ability.primary-breath",
+                "key": "lingeringDamageDieFaces",
+                "value": 4
+              }
+            ]
+          },
+          {
+            "level": 8,
+            "set": [
+              {
+                "section": "ability.primary-breath",
+                "key": "shape",
+                "value": "line"
+              },
+              {
+                "section": "ability.primary-breath",
+                "key": "lengthFeet",
+                "value": 30
+              },
+              {
+                "section": "ability.primary-breath",
+                "key": "widthFeet",
+                "value": 5
+              }
+            ]
+          },
+          {
+            "level": 11,
+            "set": [
+              {
+                "section": "ability.primary-breath",
+                "key": "shape",
+                "value": "line"
+              },
+              {
+                "section": "ability.primary-breath",
+                "key": "lengthFeet",
+                "value": 45
+              },
+              {
+                "section": "ability.primary-breath",
+                "key": "widthFeet",
+                "value": 10
+              }
+            ]
+          },
+          {
+            "level": 16,
+            "set": [
+              {
+                "section": "ability.primary-breath",
+                "key": "shape",
+                "value": "line"
+              },
+              {
+                "section": "ability.primary-breath",
+                "key": "lengthFeet",
+                "value": 60
+              },
+              {
+                "section": "ability.primary-breath",
+                "key": "widthFeet",
+                "value": 10
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "creature-progression.dragon-metallic",
+      "name": "Metallic Dragon progression",
+      "kind": "creatureProgression",
+      "catalogReferences": [
+        "creature-progression.dragon"
+      ],
+      "progression": {
+        "layer": "Family",
+        "parentIds": [
+          "creature-progression.dragon"
+        ],
+        "changes": [
+          {
+            "level": 1,
+            "set": []
+          },
+          {
+            "level": 2,
+            "set": [
+              {
+                "section": "ability.primary-breath",
+                "key": "shape",
+                "value": "cone"
+              },
+              {
+                "section": "ability.primary-breath",
+                "key": "lengthFeet",
+                "value": 15
+              }
+            ]
+          },
+          {
+            "level": 3,
+            "set": [
+              {
+                "section": "ability.secondary-breath",
+                "key": "shape",
+                "value": "cone"
+              },
+              {
+                "section": "ability.secondary-breath",
+                "key": "lengthFeet",
+                "value": 15
+              },
+              {
+                "section": "ability.secondary-breath",
+                "key": "saveId",
+                "value": "fortitude"
+              },
+              {
+                "section": "ability.secondary-breath",
+                "key": "usageGroupId",
+                "value": "dragon-breath"
+              },
+              {
+                "section": "ability.secondary-breath",
+                "key": "usesPerEncounter",
+                "value": 1
+              },
+              {
+                "section": "ability.secondary-breath",
+                "key": "pushFeet",
+                "value": 5
+              },
+              {
+                "section": "ability.secondary-breath",
+                "key": "maximumTargets",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": 6,
+            "set": [
+              {
+                "section": "ability.primary-breath",
+                "key": "shape",
+                "value": "cone"
+              },
+              {
+                "section": "ability.primary-breath",
+                "key": "lengthFeet",
+                "value": 20
+              }
+            ]
+          },
+          {
+            "level": 7,
+            "set": [
+              {
+                "section": "ability.primary-breath",
+                "key": "shape",
+                "value": "cone"
+              },
+              {
+                "section": "ability.primary-breath",
+                "key": "lengthFeet",
+                "value": 20
+              },
+              {
+                "section": "ability.secondary-breath",
+                "key": "shape",
+                "value": "cone"
+              },
+              {
+                "section": "ability.secondary-breath",
+                "key": "lengthFeet",
+                "value": 20
+              },
+              {
+                "section": "ability.secondary-breath",
+                "key": "saveId",
+                "value": "fortitude"
+              },
+              {
+                "section": "ability.secondary-breath",
+                "key": "usageGroupId",
+                "value": "dragon-breath"
+              },
+              {
+                "section": "ability.secondary-breath",
+                "key": "usesPerEncounter",
+                "value": 1
+              },
+              {
+                "section": "ability.secondary-breath",
+                "key": "pushFeet",
+                "value": 10
+              }
+            ],
+            "remove": [
+              {
+                "section": "ability.secondary-breath",
+                "id": "maximumTargets"
+              }
+            ]
+          },
+          {
+            "level": 11,
+            "set": [
+              {
+                "section": "ability.primary-breath",
+                "key": "shape",
+                "value": "cone"
+              },
+              {
+                "section": "ability.primary-breath",
+                "key": "lengthFeet",
+                "value": 30
+              },
+              {
+                "section": "ability.secondary-breath",
+                "key": "shape",
+                "value": "cone"
+              },
+              {
+                "section": "ability.secondary-breath",
+                "key": "lengthFeet",
+                "value": 30
+              },
+              {
+                "section": "ability.secondary-breath",
+                "key": "saveId",
+                "value": "fortitude"
+              },
+              {
+                "section": "ability.secondary-breath",
+                "key": "usageGroupId",
+                "value": "dragon-breath"
+              },
+              {
+                "section": "ability.secondary-breath",
+                "key": "usesPerEncounter",
+                "value": 1
+              },
+              {
+                "section": "ability.secondary-breath",
+                "key": "pushFeet",
+                "value": 10
+              }
+            ]
+          },
+          {
+            "level": 16,
+            "set": [
+              {
+                "section": "ability.primary-breath",
+                "key": "shape",
+                "value": "cone"
+              },
+              {
+                "section": "ability.primary-breath",
+                "key": "lengthFeet",
+                "value": 40
+              },
+              {
+                "section": "ability.secondary-breath",
+                "key": "shape",
+                "value": "cone"
+              },
+              {
+                "section": "ability.secondary-breath",
+                "key": "lengthFeet",
+                "value": 40
+              },
+              {
+                "section": "ability.secondary-breath",
+                "key": "saveId",
+                "value": "fortitude"
+              },
+              {
+                "section": "ability.secondary-breath",
+                "key": "usageGroupId",
+                "value": "dragon-breath"
+              },
+              {
+                "section": "ability.secondary-breath",
+                "key": "usesPerEncounter",
+                "value": 1
+              },
+              {
+                "section": "ability.secondary-breath",
+                "key": "pushFeet",
+                "value": 10
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "creature-progression.dragon-black",
+      "name": "Black Dragon progression",
+      "kind": "creatureProgression",
+      "catalogReferences": [
+        "creature-progression.dragon-chromatic",
+        "trait.creature.amphibious"
+      ],
+      "progression": {
+        "layer": "Creature",
+        "parentIds": [
+          "creature-progression.dragon-chromatic"
+        ],
+        "changes": [
+          {
+            "level": 1,
+            "set": [
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.amphibious",
+                "value": true
+              }
+            ]
+          },
+          {
+            "level": 2,
+            "set": [
+              {
+                "section": "ability.primary-breath",
+                "key": "damageTypeId",
+                "value": "acid"
+              }
+            ]
+          },
+          {
+            "level": 3,
+            "set": [
+              {
+                "section": "movementSpeeds",
+                "key": "swim",
+                "value": 25
+              }
+            ]
+          },
+          {
+            "level": 6,
+            "set": [
+              {
+                "section": "movementSpeeds",
+                "key": "swim",
+                "value": 35
+              }
+            ]
+          },
+          {
+            "level": 10,
+            "set": [
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.dragon-black-maneuver",
+                "value": true
+              }
+            ]
+          },
+          {
+            "level": 11,
+            "set": [
+              {
+                "section": "movementSpeeds",
+                "key": "swim",
+                "value": 40
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "creature-progression.dragon-blue",
+      "name": "Blue Dragon progression",
+      "kind": "creatureProgression",
+      "catalogReferences": [
+        "creature-progression.dragon-chromatic"
+      ],
+      "progression": {
+        "layer": "Creature",
+        "parentIds": [
+          "creature-progression.dragon-chromatic"
+        ],
+        "changes": [
+          {
+            "level": 1,
+            "set": []
+          },
+          {
+            "level": 2,
+            "set": [
+              {
+                "section": "ability.primary-breath",
+                "key": "damageTypeId",
+                "value": "lightning"
+              }
+            ]
+          },
+          {
+            "level": 3,
+            "set": [
+              {
+                "section": "movementSpeeds",
+                "key": "burrow",
+                "value": 15
+              }
+            ]
+          },
+          {
+            "level": 6,
+            "set": [
+              {
+                "section": "movementSpeeds",
+                "key": "burrow",
+                "value": 20
+              }
+            ]
+          },
+          {
+            "level": 10,
+            "set": [
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.dragon-blue-maneuver",
+                "value": true
+              }
+            ]
+          },
+          {
+            "level": 11,
+            "set": [
+              {
+                "section": "movementSpeeds",
+                "key": "burrow",
+                "value": 30
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "creature-progression.dragon-green",
+      "name": "Green Dragon progression",
+      "kind": "creatureProgression",
+      "catalogReferences": [
+        "creature-progression.dragon-chromatic",
+        "trait.creature.amphibious"
+      ],
+      "progression": {
+        "layer": "Creature",
+        "parentIds": [
+          "creature-progression.dragon-chromatic"
+        ],
+        "changes": [
+          {
+            "level": 1,
+            "set": [
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.amphibious",
+                "value": true
+              }
+            ]
+          },
+          {
+            "level": 2,
+            "set": [
+              {
+                "section": "ability.primary-breath",
+                "key": "damageTypeId",
+                "value": "poison"
+              }
+            ]
+          },
+          {
+            "level": 3,
+            "set": [
+              {
+                "section": "movementSpeeds",
+                "key": "swim",
+                "value": 25
+              }
+            ]
+          },
+          {
+            "level": 6,
+            "set": [
+              {
+                "section": "movementSpeeds",
+                "key": "swim",
+                "value": 35
+              }
+            ]
+          },
+          {
+            "level": 10,
+            "set": [
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.dragon-green-maneuver",
+                "value": true
+              }
+            ]
+          },
+          {
+            "level": 11,
+            "set": [
+              {
+                "section": "movementSpeeds",
+                "key": "swim",
+                "value": 40
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "creature-progression.dragon-red",
+      "name": "Red Dragon progression",
+      "kind": "creatureProgression",
+      "catalogReferences": [
+        "creature-progression.dragon-chromatic"
+      ],
+      "progression": {
+        "layer": "Creature",
+        "parentIds": [
+          "creature-progression.dragon-chromatic"
+        ],
+        "changes": [
+          {
+            "level": 1,
+            "set": []
+          },
+          {
+            "level": 2,
+            "set": [
+              {
+                "section": "ability.primary-breath",
+                "key": "damageTypeId",
+                "value": "fire"
+              }
+            ]
+          },
+          {
+            "level": 3,
+            "set": [
+              {
+                "section": "movementSpeeds",
+                "key": "climb",
+                "value": 25
+              }
+            ]
+          },
+          {
+            "level": 6,
+            "set": [
+              {
+                "section": "movementSpeeds",
+                "key": "climb",
+                "value": 30
+              }
+            ]
+          },
+          {
+            "level": 10,
+            "set": [
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.dragon-red-maneuver",
+                "value": true
+              }
+            ]
+          },
+          {
+            "level": 11,
+            "set": [
+              {
+                "section": "advancedComponents",
+                "key": "wings",
+                "value": {
+                  "functionId": "wings",
+                  "movementMode": "fly",
+                  "impairedSpeedPercent": 50
+                }
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "climb",
+                "value": 40
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "creature-progression.dragon-white",
+      "name": "White Dragon progression",
+      "kind": "creatureProgression",
+      "catalogReferences": [
+        "creature-progression.dragon-chromatic",
+        "trait.creature.ice-walk"
+      ],
+      "progression": {
+        "layer": "Creature",
+        "parentIds": [
+          "creature-progression.dragon-chromatic"
+        ],
+        "changes": [
+          {
+            "level": 1,
+            "set": [
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.ice-walk",
+                "value": true
+              }
+            ]
+          },
+          {
+            "level": 2,
+            "set": [
+              {
+                "section": "ability.primary-breath",
+                "key": "damageTypeId",
+                "value": "cold"
+              }
+            ]
+          },
+          {
+            "level": 3,
+            "set": [
+              {
+                "section": "movementSpeeds",
+                "key": "burrow",
+                "value": 15
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "swim",
+                "value": 25
+              }
+            ]
+          },
+          {
+            "level": 6,
+            "set": [
+              {
+                "section": "movementSpeeds",
+                "key": "burrow",
+                "value": 20
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "swim",
+                "value": 35
+              }
+            ]
+          },
+          {
+            "level": 10,
+            "set": [
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.dragon-white-maneuver",
+                "value": true
+              }
+            ]
+          },
+          {
+            "level": 11,
+            "set": [
+              {
+                "section": "movementSpeeds",
+                "key": "burrow",
+                "value": 30
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "swim",
+                "value": 40
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "creature-progression.dragon-brass",
+      "name": "Brass Dragon progression",
+      "kind": "creatureProgression",
+      "catalogReferences": [
+        "creature-progression.dragon-metallic"
+      ],
+      "progression": {
+        "layer": "Creature",
+        "parentIds": [
+          "creature-progression.dragon-metallic"
+        ],
+        "changes": [
+          {
+            "level": 1,
+            "set": []
+          },
+          {
+            "level": 2,
+            "set": [
+              {
+                "section": "ability.primary-breath",
+                "key": "damageTypeId",
+                "value": "fire"
+              }
+            ]
+          },
+          {
+            "level": 3,
+            "set": [
+              {
+                "section": "movementSpeeds",
+                "key": "burrow",
+                "value": 15
+              },
+              {
+                "section": "ability.secondary-breath",
+                "key": "control",
+                "value": {
+                  "kind": "sleep",
+                  "name": "Sleep Breath",
+                  "onFailedSave": "On a failed save, the target falls asleep and is Unconscious until the end of its next turn. Damage or an adjacent creature using an Action to wake it ends the effect early."
+                }
+              },
+              {
+                "section": "ability.secondary-breath",
+                "key": "saveId",
+                "value": "will"
+              }
+            ],
+            "remove": [
+              {
+                "section": "ability.secondary-breath",
+                "id": "pushFeet"
+              }
+            ]
+          },
+          {
+            "level": 6,
+            "set": [
+              {
+                "section": "movementSpeeds",
+                "key": "burrow",
+                "value": 20
+              }
+            ]
+          },
+          {
+            "level": 10,
+            "set": [
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.dragon-brass-maneuver",
+                "value": true
+              }
+            ]
+          },
+          {
+            "level": 11,
+            "set": [
+              {
+                "section": "movementSpeeds",
+                "key": "burrow",
+                "value": 30
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "creature-progression.dragon-bronze",
+      "name": "Bronze Dragon progression",
+      "kind": "creatureProgression",
+      "catalogReferences": [
+        "creature-progression.dragon-metallic",
+        "trait.creature.amphibious"
+      ],
+      "progression": {
+        "layer": "Creature",
+        "parentIds": [
+          "creature-progression.dragon-metallic"
+        ],
+        "changes": [
+          {
+            "level": 1,
+            "set": [
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.amphibious",
+                "value": true
+              }
+            ]
+          },
+          {
+            "level": 2,
+            "set": [
+              {
+                "section": "ability.primary-breath",
+                "key": "damageTypeId",
+                "value": "lightning"
+              }
+            ]
+          },
+          {
+            "level": 3,
+            "set": [
+              {
+                "section": "movementSpeeds",
+                "key": "swim",
+                "value": 25
+              }
+            ]
+          },
+          {
+            "level": 6,
+            "set": [
+              {
+                "section": "movementSpeeds",
+                "key": "swim",
+                "value": 35
+              }
+            ]
+          },
+          {
+            "level": 10,
+            "set": [
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.dragon-bronze-maneuver",
+                "value": true
+              }
+            ]
+          },
+          {
+            "level": 11,
+            "set": [
+              {
+                "section": "movementSpeeds",
+                "key": "swim",
+                "value": 40
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "creature-progression.dragon-copper",
+      "name": "Copper Dragon progression",
+      "kind": "creatureProgression",
+      "catalogReferences": [
+        "creature-progression.dragon-metallic"
+      ],
+      "progression": {
+        "layer": "Creature",
+        "parentIds": [
+          "creature-progression.dragon-metallic"
+        ],
+        "changes": [
+          {
+            "level": 1,
+            "set": []
+          },
+          {
+            "level": 2,
+            "set": [
+              {
+                "section": "ability.primary-breath",
+                "key": "damageTypeId",
+                "value": "acid"
+              }
+            ]
+          },
+          {
+            "level": 3,
+            "set": [
+              {
+                "section": "movementSpeeds",
+                "key": "climb",
+                "value": 25
+              },
+              {
+                "section": "ability.secondary-breath",
+                "key": "control",
+                "value": {
+                  "kind": "slow",
+                  "name": "Slowing Breath",
+                  "onFailedSave": "On a failed save, halve the target\u2019s speeds until the end of its next turn."
+                }
+              },
+              {
+                "section": "ability.secondary-breath",
+                "key": "saveId",
+                "value": "fortitude"
+              }
+            ],
+            "remove": [
+              {
+                "section": "ability.secondary-breath",
+                "id": "pushFeet"
+              }
+            ]
+          },
+          {
+            "level": 6,
+            "set": [
+              {
+                "section": "movementSpeeds",
+                "key": "climb",
+                "value": 30
+              }
+            ]
+          },
+          {
+            "level": 10,
+            "set": [
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.dragon-copper-maneuver",
+                "value": true
+              }
+            ]
+          },
+          {
+            "level": 11,
+            "set": [
+              {
+                "section": "movementSpeeds",
+                "key": "climb",
+                "value": 40
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "creature-progression.dragon-gold",
+      "name": "Gold Dragon progression",
+      "kind": "creatureProgression",
+      "catalogReferences": [
+        "creature-progression.dragon-metallic",
+        "trait.creature.amphibious"
+      ],
+      "progression": {
+        "layer": "Creature",
+        "parentIds": [
+          "creature-progression.dragon-metallic"
+        ],
+        "changes": [
+          {
+            "level": 1,
+            "set": [
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.amphibious",
+                "value": true
+              }
+            ]
+          },
+          {
+            "level": 2,
+            "set": [
+              {
+                "section": "ability.primary-breath",
+                "key": "damageTypeId",
+                "value": "fire"
+              }
+            ]
+          },
+          {
+            "level": 3,
+            "set": [
+              {
+                "section": "movementSpeeds",
+                "key": "swim",
+                "value": 25
+              },
+              {
+                "section": "ability.secondary-breath",
+                "key": "control",
+                "value": {
+                  "kind": "weaken",
+                  "name": "Weakening Breath",
+                  "onFailedSave": "On a failed save, the target has Disadvantage on weapon attack rolls that use Strength until the end of its next turn."
+                }
+              },
+              {
+                "section": "ability.secondary-breath",
+                "key": "saveId",
+                "value": "fortitude"
+              }
+            ],
+            "remove": [
+              {
+                "section": "ability.secondary-breath",
+                "id": "pushFeet"
+              }
+            ]
+          },
+          {
+            "level": 6,
+            "set": [
+              {
+                "section": "movementSpeeds",
+                "key": "swim",
+                "value": 35
+              }
+            ]
+          },
+          {
+            "level": 10,
+            "set": [
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.dragon-gold-maneuver",
+                "value": true
+              }
+            ]
+          },
+          {
+            "level": 11,
+            "set": [
+              {
+                "section": "movementSpeeds",
+                "key": "swim",
+                "value": 40
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "creature-progression.dragon-silver",
+      "name": "Silver Dragon progression",
+      "kind": "creatureProgression",
+      "catalogReferences": [
+        "creature-progression.dragon-metallic"
+      ],
+      "progression": {
+        "layer": "Creature",
+        "parentIds": [
+          "creature-progression.dragon-metallic"
+        ],
+        "changes": [
+          {
+            "level": 1,
+            "set": []
+          },
+          {
+            "level": 2,
+            "set": [
+              {
+                "section": "ability.primary-breath",
+                "key": "damageTypeId",
+                "value": "cold"
+              }
+            ]
+          },
+          {
+            "level": 3,
+            "set": [
+              {
+                "section": "ability.secondary-breath",
+                "key": "control",
+                "value": {
+                  "kind": "paralyze",
+                  "name": "Paralyzing Breath",
+                  "onFailedSave": "On a failed save, the target is Paralyzed until the end of its next turn."
+                }
+              },
+              {
+                "section": "ability.secondary-breath",
+                "key": "saveId",
+                "value": "fortitude"
+              }
+            ],
+            "remove": [
+              {
+                "section": "ability.secondary-breath",
+                "id": "pushFeet"
+              }
+            ]
+          },
+          {
+            "level": 10,
+            "set": [
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.dragon-silver-maneuver",
+                "value": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "creature-preset-set.dragon-band-one",
+      "kind": "creaturePresetSet",
+      "name": "Dragon Band 1 suggested levels",
+      "presets": [
+        {
+          "id": "hatchling",
+          "name": "Hatchling",
+          "totalLevel": 1
+        },
+        {
+          "id": "wyrmling",
+          "name": "Wyrmling",
+          "totalLevel": 3
+        },
+        {
+          "id": "young",
+          "name": "Young",
+          "totalLevel": 5
+        },
+        {
+          "id": "adult",
+          "name": "Adult",
+          "totalLevel": 10
+        },
+        {
+          "id": "veteran",
+          "name": "Veteran",
+          "totalLevel": 18
+        }
+      ]
+    },
+    {
+      "id": "trait.creature.amphibious",
+      "name": "Amphibious",
+      "kind": "trait",
+      "description": "This creature can breathe in air and underwater."
+    },
+    {
+      "id": "trait.creature.ice-walk",
+      "name": "Ice Walk",
+      "kind": "trait",
+      "description": "The creature can traverse icy surfaces without an ability check for the ice itself, and ice or snow does not slow its movement as difficult terrain."
+    },
+    {
+      "id": "trait.creature.dragon-dread-display",
+      "name": "Dread Display",
+      "kind": "trait",
+      "description": "Action, once per encounter. Choose up to two enemies within 30 feet that the dragon can see and that can see it. Each makes a Will save against the dragon's primary breath DC. On a failure, the enemy is Frightened of the dragon until the end of that enemy's next turn. On a success, nothing happens.",
+      "catalogReferences": [
+        "condition.frightened"
+      ]
+    },
+    {
+      "id": "trait.creature.dragon-rending-assault",
+      "name": "Rending Assault",
+      "kind": "trait",
+      "description": "Action. Make two individual Claw attacks. If the dragon has a Tail attack, it may replace one Claw with one Tail attack. Choose a legal target for each attack. This is not an Attack Action and does not inherit extra attacks."
+    },
+    {
+      "id": "trait.creature.dragon-black-maneuver",
+      "name": "Caustic Pool",
+      "kind": "trait",
+      "description": "Bonus Action, once per encounter. Choose a 10-foot square of ground you can see within 30 feet. Until the start of the dragon's next turn, the first time each creature other than the dragon enters that square or starts its turn there, it takes 1d6 acid damage. A creature can take this damage only once per use."
+    },
+    {
+      "id": "trait.creature.dragon-blue-maneuver",
+      "name": "Sand Veil",
+      "kind": "trait",
+      "description": "Bonus Action, once per encounter. Choose a 10-foot square of loose sand or soil you can see within 30 feet. Until the start of the dragon's next turn, the space above that square is heavily obscured up to 10 feet above the ground. This does not grant the dragon special sight through the veil."
+    },
+    {
+      "id": "trait.creature.dragon-green-maneuver",
+      "name": "Choking Fog",
+      "kind": "trait",
+      "description": "Bonus Action, once per encounter. Choose one creature you can see within 30 feet. It makes a Fortitude save against the dragon's primary breath DC. On a failure, it is Poisoned until the end of its next turn. On a success, nothing happens.",
+      "catalogReferences": [
+        "condition.poisoned"
+      ]
+    },
+    {
+      "id": "trait.creature.dragon-red-maneuver",
+      "name": "Scorching Challenge",
+      "kind": "trait",
+      "description": "Bonus Action, once per encounter. Choose one enemy within 30 feet that can hear the dragon. The enemy makes a Will save against the dragon's primary breath DC. On a failure, it has Disadvantage on the first attack roll it makes against a creature other than the dragon before the end of its next turn. On a success, nothing happens."
+    },
+    {
+      "id": "trait.creature.dragon-white-maneuver",
+      "name": "Ice Shelf",
+      "kind": "trait",
+      "description": "Bonus Action, once per encounter. Choose a 10-foot square of ground you can see within 30 feet. It becomes icy difficult terrain until the start of the dragon's next turn. Creatures with Ice Walk ignore this difficult terrain.",
+      "catalogReferences": [
+        "trait.creature.ice-walk"
+      ]
+    },
+    {
+      "id": "trait.creature.dragon-brass-maneuver",
+      "name": "Heat Shimmer",
+      "kind": "trait",
+      "description": "Bonus Action, once per encounter. Until the start of the dragon's next turn, the first ranged attack roll made against the dragon from more than 15 feet away has Disadvantage. An attacker that does not rely on sight ignores this effect."
+    },
+    {
+      "id": "trait.creature.dragon-bronze-maneuver",
+      "name": "Warning Thunder",
+      "kind": "trait",
+      "description": "Bonus Action, once per encounter. Choose one enemy within 10 feet that can hear the dragon. It makes a Fortitude save against the dragon's primary breath DC. On a failure, it can not take Reactions until the start of its next turn. On a success, nothing happens."
+    },
+    {
+      "id": "trait.creature.dragon-copper-maneuver",
+      "name": "Mocking Feint",
+      "kind": "trait",
+      "description": "Bonus Action, once per encounter. Choose one enemy within 30 feet that can hear the dragon. It makes a Will save against the dragon's primary breath DC. On a failure, the next attack roll by a creature other than the dragon against that enemy has Advantage, if made before the start of the dragon's next turn. On a success, nothing happens."
+    },
+    {
+      "id": "trait.creature.dragon-gold-maneuver",
+      "name": "Golden Ward",
+      "kind": "trait",
+      "description": "Bonus Action, once per encounter. Choose one other creature you can see within 30 feet. The first time that creature takes damage before the start of the dragon's next turn, reduce that damage by 1d8, to a minimum of zero."
+    },
+    {
+      "id": "trait.creature.dragon-silver-maneuver",
+      "name": "Cold Gale",
+      "kind": "trait",
+      "description": "Bonus Action, once per encounter. Choose one creature you can see within 30 feet. It makes a Fortitude save against the dragon's primary breath DC. A willing creature can choose to fail. On a failure, it moves up to 5 feet directly away from the dragon, stopping short of occupied spaces or obstacles. On a success, nothing happens."
+    }
+  ]
+}

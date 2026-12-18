@@ -1,3 +1,5 @@
+using System.Text.Json;
+using RulesCore.Content;
 using RulesCore.Mechanics;
 using Xunit;
 
@@ -9,6 +11,26 @@ public sealed class NativeCombatActivityResolutionTests
     {
         public bool Authorizes(NativeCombatActivityState state, NativeCombatActivityCommand command) => allowed;
     }
+    private sealed class TraitCostAuthority(NativeCatalogSnapshot catalog,
+        string traitId = "trait.npc-escape-artist", string targetId = "activity.disengage") :
+        INativeActivityCostTraitAuthority
+    {
+        public bool Authorizes(NativeCombatActivityState state, NativeCombatActivityCommand command) => true;
+        public NativeActivityCostTraitEvidence? ResolveActivityCostTrait(
+            NativeCombatActivityState state, NativeCombatActivityCommand command) =>
+            state.ActorId == "actor" && command.SourceId == "disengage-occurrence" ?
+                new(catalog, traitId, targetId) : null;
+    }
+
+    private static readonly Lazy<NativeCatalogSnapshot> Catalog = new(() =>
+    {
+        for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
+            if (File.Exists(Path.Combine(directory.FullName, "RulesCore.slnx")))
+                return NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(
+                    Path.Combine(directory.FullName, "data", "rulesets"), "first-party-001"));
+        throw new InvalidOperationException("Rules Core checkout not found.");
+    });
+
     private static NativeCombatActivityState Initial(string policy = NativeActionBudgetExperiment.Independent) =>
         Assert.IsType<NativeCombatActivityState>(NativeCombatActivityResolution.Initialize("encounter", "actor", policy).State);
     private static NativeCombatActivityCommand Command(NativeCombatActivityState s, NativeCombatActivityKind kind,
@@ -46,6 +68,70 @@ public sealed class NativeCombatActivityResolutionTests
         Assert.False(s.Budget.BonusActionAvailable);
         Assert.Equal(policy == NativeActionBudgetExperiment.Independent, s.Budget.ReactionAvailable);
         Reject(s, Command(s, NativeCombatActivityKind.Action, NativeCombatPayment.PrimaryAction), "unavailable");
+    }
+
+    [Theory]
+    [InlineData(NativeActionBudgetExperiment.Independent)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn)]
+    public void VerifiedBonusDisengageUsesTheExistingPaymentAndOrdinaryDisengageState(string policy)
+    {
+        var s = Start(Initial(policy));
+        var c = Command(s, NativeCombatActivityKind.Disengage, NativeCombatPayment.BonusAction)
+            with { SourceId = "disengage-occurrence" };
+        var authority = new TraitCostAuthority(Catalog.Value);
+        Reject(s, c, "invalid-payment"); // Ordinary activity verification alone does not prove the exception.
+        Assert.Equal("invalid-payment",
+            NativeCombatActivityResolution.Plan(s, c with { SourceId = "other-source" }, authority).Status);
+        Assert.Equal("invalid-payment", NativeCombatActivityResolution.Plan(s, c,
+            new TraitCostAuthority(Catalog.Value, traitId: "trait.npc-ambush")).Status);
+        Assert.Equal("invalid-payment", NativeCombatActivityResolution.Plan(s, c,
+            new TraitCostAuthority(Catalog.Value, targetId: "activity.dash")).Status);
+
+        var result = NativeCombatActivityResolution.Plan(s, c, authority);
+        Assert.Equal("resolved", result.Status);
+        var next = Assert.IsType<NativeCombatActivityState>(result.State);
+        Assert.True(next.Disengaged);
+        Assert.True(next.PrimaryActionAvailable);
+        Assert.False(next.Budget.BonusActionAvailable);
+        Assert.Equal(policy == NativeActionBudgetExperiment.Independent, next.Budget.ReactionAvailable);
+        Assert.Equal(NativeCombatTurnActivity.BonusAction, next.Activities);
+        Assert.Equal(s.MovementSpent, next.MovementSpent);
+        Assert.Equal(s.DashCount, next.DashCount);
+        Assert.Equal("stale-revision", NativeCombatActivityResolution.Plan(next, c, authority).Status);
+        Assert.Null(NativeCombatActivityResolution.Plan(next,
+            Command(next, NativeCombatActivityKind.Disengage, NativeCombatPayment.BonusAction)
+                with { SourceId = c.SourceId }, authority).State);
+        var offTurn = End(next);
+        Assert.False(offTurn.Disengaged);
+        Assert.Equal("invalid-timing", NativeCombatActivityResolution.Plan(offTurn,
+            Command(offTurn, NativeCombatActivityKind.Disengage, NativeCombatPayment.BonusAction)
+                with { SourceId = c.SourceId }, authority).Status);
+
+        var ordinary = Apply(s, Command(s, NativeCombatActivityKind.Disengage, NativeCombatPayment.PrimaryAction));
+        Assert.True(ordinary.Disengaged);
+        Assert.False(ordinary.PrimaryActionAvailable);
+        Assert.True(ordinary.Budget.BonusActionAvailable);
+    }
+
+    [Fact]
+    public void ActionCostOverrideCanTargetAnotherAbilityWithoutChangingTimingOrChaining()
+    {
+        using var authored = JsonDocument.Parse("""
+            {"actionCostOverride":{"targetId":"trait.sample-ability","from":"action","to":"bonus-action"}}
+            """);
+        using var duplicated = JsonDocument.Parse("""
+            {"actionCostOverride":{"targetId":"trait.sample-ability","from":"action","to":"bonus-action","to":"bonus-action"}}
+            """);
+        Assert.True(NativeActivityCostTraits.Matches(authored.RootElement, "trait.sample-ability",
+            NativeCombatPayment.PrimaryAction, NativeCombatPayment.BonusAction));
+        Assert.False(NativeActivityCostTraits.Matches(authored.RootElement, "trait.other-ability",
+            NativeCombatPayment.PrimaryAction, NativeCombatPayment.BonusAction));
+        Assert.False(NativeActivityCostTraits.Matches(authored.RootElement, "trait.sample-ability",
+            NativeCombatPayment.BonusAction, NativeCombatPayment.BonusAction));
+        Assert.False(NativeActivityCostTraits.Matches(authored.RootElement, "trait.sample-ability",
+            NativeCombatPayment.PrimaryAction, NativeCombatPayment.Reaction));
+        Assert.False(NativeActivityCostTraits.Matches(duplicated.RootElement, "trait.sample-ability",
+            NativeCombatPayment.PrimaryAction, NativeCombatPayment.BonusAction));
     }
 
     [Theory]

@@ -1196,11 +1196,13 @@ public sealed class NativeEquipmentProfileTests
     }
 
     [Theory]
-    [InlineData(NativeActionBudgetExperiment.Independent)]
-    [InlineData(NativeActionBudgetExperiment.SharedEndTurn)]
-    public void QuickDrawCommitsExactAccessibleHoldingOnceWithoutOrdinaryInteraction(string policy)
+    [InlineData(NativeActionBudgetExperiment.Independent, true)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, true)]
+    [InlineData(NativeActionBudgetExperiment.Independent, false)]
+    public void QuickDrawCommitsExactAccessibleHoldingOnceWithoutOrdinaryInteraction(string policy, bool validCost)
     {
-        using var f = new Fixture();
+        using var f = new Fixture(rewriteTraits: validCost ? null :
+            text => text.Replace("\"targetId\":\"activity.draw\"", "\"targetId\":\"activity.stow\""));
         var engine = new NativeEquipmentQualifications(f.Catalog);
         var trained = engine.Resolve(f.Request(new NativeEquipmentQualificationSource("feature.training", "one")));
         var item = new NativeVerifiedEquipmentItem("sword", 3,
@@ -1229,8 +1231,21 @@ public sealed class NativeEquipmentProfileTests
         Assert.Equal("stale-revision", Plan(request with { Handling = handling with { ExpectedActivityRevision = 0 } }).Status);
         Assert.Equal("unauthorized", engine.PlanQuickDraw(actor, events, trained, item, holds, request,
             new TechniqueAttackAuthority(false)).Status);
+        if (!validCost)
+        {
+            var rejected = Plan(request);
+            Assert.Equal("invalid-operational-mastery-cost", rejected.Status);
+            Assert.Null(rejected.Activity);
+            Assert.Null(rejected.Use);
+            return;
+        }
         Assert.Equal("unavailable", engine.PlanQuickDraw(actor, events, trained, item,
             holds with { Holds = [new("hold", "actor", "other", "hand")] }, request, authority).Status);
+        var afterInteraction = engine.PlanQuickDraw(actor with { ObjectInteractionAvailable = false },
+            events, trained, item, holds, request, authority);
+        Assert.Equal("resolved", afterInteraction.Status);
+        Assert.False(afterInteraction.Activity!.ObjectInteractionAvailable);
+        Assert.True(afterInteraction.Activity.PrimaryActionAvailable);
         var result = Plan(request);
         Assert.Equal("resolved", result.Status);
         Assert.Equal("sword", result.Handoff!.ItemOccurrenceId);
@@ -1855,7 +1870,7 @@ public sealed class NativeEquipmentProfileTests
             engine.StageOperationalMastery(trained, item, source, "trait.equipment." + name, evidence);
         var quick = Stage("quick-draw", draw);
         Assert.Equal(NativeEquipmentOperationalEffect.FreeDraw, quick.Effect);
-        Assert.Equal("free-activity", quick.RequiredActivity);
+        Assert.Equal(NativeCombatPayment.None, quick.Payment);
         Assert.True(quick.Use!.OncePerRefresh);
         Assert.Equal("mastery-refresh-use-exhausted", Stage("quick-draw", draw with
             { EventId = "another", OperationId = Guid.NewGuid(), CommittedUses = [quick.Use!] }).Status);
@@ -2118,7 +2133,7 @@ public sealed class NativeEquipmentProfileTests
               {"id":"trait.equipment.disarming-strike","name":"disarming-strike","kind":"trait","traitCategory":"equipment-mastery"},
               {"id":"trait.equipment.concussive-blow","name":"concussive-blow","kind":"trait","traitCategory":"equipment-mastery","rollModeEffect":{"mode":"disadvantage","window":"ability-check","restriction":"physical-ability","consumption":"next-matching-roll"}},
               {"id":"item.flexible-test","name":"Flexible Test","kind":"item","equipmentTypeId":"equipment.weapon.flexible-test"},
-              {"id":"trait.equipment.quick-draw","name":"quick-draw","kind":"trait","traitCategory":"equipment-mastery"},
+              {"id":"trait.equipment.quick-draw","name":"quick-draw","kind":"trait","traitCategory":"equipment-mastery","actionCostOverride":{"targetId":"activity.draw","from":"object-interaction","to":"free-activity"}},
               {"id":"trait.equipment.constant-vigilance","name":"constant-vigilance","kind":"trait","traitCategory":"equipment-mastery"},
               {"id":"trait.equipment.pike-wall","name":"pike-wall","kind":"trait","traitCategory":"equipment-mastery","activityRestriction":{"kind":"voluntary-movement"}},
               {"id":"trait.equipment.pole-vaulter","name":"pole-vaulter","kind":"trait","traitCategory":"equipment-mastery"},
@@ -2154,7 +2169,7 @@ public sealed class NativeEquipmentProfileTests
               {"id":"item.test-shield","name":"Test Shield","kind":"item","equipmentTypeId":"equipment.shield.test"},
               {"id":"feature.shield-training","name":"Shield Training","kind":"feature","equipmentTrainingGrants":{"fixed":[{"id":"all","targetId":"equipment.group.shield.all","minimumLevel":2}]}},
               {"id":"feature.shield-proficiency","name":"Shield Proficiency","kind":"feature","equipmentTrainingGrants":{"fixed":[{"id":"all","targetId":"equipment.group.shield.all","minimumLevel":1}]}},
-              {"id":"trait.equipment.rapid-reload","name":"Rapid Reload","kind":"trait"},
+              {"id":"trait.equipment.rapid-reload","name":"Rapid Reload","kind":"trait","actionCostOverride":{"targetId":"activity.reload","from":"action","to":"object-interaction"}},
               {"id":"trait.equipment.slow","name":"slow","kind":"trait","traitCategory":"equipment-mastery","speedEffect":{"operation":"subtract","value":10,"stacking":"strongest-same-trait"}},
               {"id":"trait.equipment.sap","name":"sap","kind":"trait","traitCategory":"equipment-mastery","rollModeEffect":{"mode":"disadvantage","window":"attack","restriction":"any","consumption":"next-matching-roll"}},
               {"id":"trait.equipment.vex","name":"vex","kind":"trait","traitCategory":"equipment-mastery","rollModeEffect":{"mode":"advantage","window":"attack","restriction":"target","consumption":"next-matching-roll"}},
@@ -7354,13 +7369,15 @@ public sealed class NativeEquipmentProfileTests
     }
 
     [Theory]
-    [InlineData(NativeActionBudgetExperiment.Independent, false)]
-    [InlineData(NativeActionBudgetExperiment.Independent, true)]
-    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, false)]
-    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, true)]
-    public void ReloadCommitsAuthoredPaymentAndExactSupplyTransfer(string policy, bool rapid)
+    [InlineData(NativeActionBudgetExperiment.Independent, false, true)]
+    [InlineData(NativeActionBudgetExperiment.Independent, true, true)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, false, true)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn, true, true)]
+    [InlineData(NativeActionBudgetExperiment.Independent, true, false)]
+    public void ReloadCommitsAuthoredPaymentAndExactSupplyTransfer(string policy, bool rapid, bool validCost)
     {
-        using var f = new Fixture();
+        using var f = new Fixture(rewriteTraits: validCost ? null :
+            text => text.Replace("\"targetId\":\"activity.reload\"", "\"targetId\":\"activity.draw\""));
         var engine = new NativeEquipmentQualifications(f.Catalog);
         var training = engine.Resolve(f.Request(new NativeEquipmentQualificationSource("feature.training", "one")));
         NativeCraftingReference Ref(string id) => new(id, f.Catalog.RulesetId, f.Catalog.Fingerprint);
@@ -7381,7 +7398,23 @@ public sealed class NativeEquipmentProfileTests
                 EvidenceId: "loaded", Outcome: NativeCombatEventOutcome.Completed),
             new("encounter", "reload", "actor", 0, ["loader", "supply"], ["left", "right"]), UseRapidReload: rapid);
         var loaded = engine.PlanReload(actor, events, training, item, holds, request, authority);
+        if (!validCost)
+        {
+            Assert.Equal("rapid-reload-inapplicable", loaded.Status);
+            Assert.Null(loaded.Activity);
+            Assert.Null(loaded.Ammunition);
+            Assert.Equal("resolved", engine.PlanReload(actor, events, training, item, holds,
+                request with { UseRapidReload = false }, authority).Status);
+            return;
+        }
         Assert.Equal("resolved", loaded.Status);
+        if (rapid)
+        {
+            var noInteraction = engine.PlanReload(actor with { ObjectInteractionAvailable = false },
+                events, training, item, holds, request, authority);
+            Assert.Equal("unavailable", noInteraction.Status);
+            Assert.Null(noInteraction.Ammunition);
+        }
         Assert.Equal(rapid, loaded.Activity!.PrimaryActionAvailable);
         Assert.Equal(!rapid, loaded.Activity.ObjectInteractionAvailable);
         Assert.Equal(actor.Budget, loaded.Activity.Budget);

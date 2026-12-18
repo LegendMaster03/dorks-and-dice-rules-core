@@ -105,9 +105,17 @@ public sealed partial class NativeEquipmentQualifications
         string? cost = null, consumedTrait = null;
         NativeEquipmentMasteryUse? masteryUse = null;
         bool attack = operation != NativeEquipmentAmmunitionOperation.Reload;
-        if (useRapidReload && (operation != NativeEquipmentAmmunitionOperation.Reload ||
-            baseline != "action" || !Available(rapidReload)))
-            return Fail("rapid-reload-inapplicable");
+        string? rapidCost = null;
+        if (useRapidReload)
+        {
+            if (operation != NativeEquipmentAmmunitionOperation.Reload || !Available(rapidReload) ||
+                NativeActivityCostTraits.ReadPayment(baseline) is not { } original ||
+                NativeActivityCostTraits.Resolve(catalog, rapidReload, NativeActivityCostTraits.Reload, original)
+                    is not { } resolved ||
+                resolved is not (NativeCombatPayment.PrimaryAction or NativeCombatPayment.ObjectInteraction))
+                return Fail("rapid-reload-inapplicable");
+            rapidCost = NativeActivityCostTraits.PaymentId(resolved);
+        }
 
         // An available authored mastery grant itself authorizes the
         // one-handed reload. Actual weapon handling and occupation still apply.
@@ -141,7 +149,7 @@ public sealed partial class NativeEquipmentQualifications
                 if (context.Supply is { AvailableQuantity: > 0 } supply)
                     transfer = (int)Math.Min(transfer, supply.AvailableQuantity);
                 nextLoaded += transfer;
-                cost = useRapidReload ? "object-interaction" : baseline;
+                cost = rapidCost ?? baseline;
                 break;
             case NativeEquipmentAmmunitionOperation.SpeedLoadAndFire:
                 // Compare to the authored baseline, not a Rapid Reload

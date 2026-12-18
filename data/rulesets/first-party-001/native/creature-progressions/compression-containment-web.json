@@ -1,0 +1,1047 @@
+{
+  "entries": [
+    {
+      "id": "trait.creature.compression",
+      "name": "Compression",
+      "kind": "trait",
+      "description": "The creature can move through an opening at least as wide as its minimum without spending extra movement. Read its current size: Tiny ½ inch, Small 1 inch, Medium 1½ inches, Large 2 inches, Huge 3 inches, Gargantuan 4 inches. An explicit creature-specific minimum overrides this table. For an unlisted size without an explicit minimum, use the normal squeezing rule. Compression does not change combat size.",
+      "minimumOpeningInchesBySize": {
+        "size.tiny": 0.5,
+        "size.small": 1,
+        "size.medium": 1.5,
+        "size.large": 2,
+        "size.huge": 3,
+        "size.gargantuan": 4
+      },
+      "explicitMinimumTakesPrecedence": true
+    },
+    {
+      "id": "trait.creature.octopus-ink-cloud",
+      "name": "Ink Cloud",
+      "kind": "trait",
+      "description": "Reaction, once per Long Rest. While underwater, when a hostile creature ends its turn within 5 feet of the octopus or the octopus takes damage, it can release a 5-foot cube of ink centered on itself. The submerged part stays Heavily Obscured for 1 minute or until a strong current or similar effect disperses it. The octopus can then move up to its Swim Speed."
+    },
+    {
+      "id": "trait.creature.octopus-ink-cloud-large",
+      "name": "Ink Cloud",
+      "kind": "trait",
+      "description": "Reaction, once per Long Rest. While underwater, when a hostile creature ends its turn within 5 feet of the octopus or the octopus takes damage, it can release a 10-foot cube of ink centered on itself. The submerged part stays Heavily Obscured for 1 minute or until a strong current or similar effect disperses it. The octopus can then move up to its Swim Speed."
+    },
+    {
+      "id": "trait.creature.octopus-tentacle-hold",
+      "name": "Tentacle Hold",
+      "kind": "trait",
+      "description": "After Tentacles hits a target at least one size category smaller, the octopus can use that hit as contact for the native opposed Grapple check. On success, one hold occupies all eight arms and makes the target Restrained for as long as that hold lasts. Tentacles is unavailable while those arms maintain the hold. Escape or release uses native Grapple and clears only this hold and its linked effect.",
+      "catalogReferences": [
+        "rule.grapple-procedure",
+        "condition.restrained"
+      ]
+    },
+    {
+      "id": "trait.creature.giant-toad-swallow",
+      "name": "Swallow",
+      "kind": "trait",
+      "description": "Bite hold: After Bite hits a target at least one size category smaller, the toad can use that hit as contact for the native opposed Grapple check if its jaw is free. On success the hold occupies the jaw. Swallow (Action): Choose a target at least one size category smaller in that exact jaw hold. End the hold and put that target inside the toad. While inside, the target is Blinded and Restrained and has Total Cover against outside attacks and effects. The toad can not Bite or Swallow while it contains a target. Do not recheck size once the creature is inside. At the end of each of the toad’s turns, the target takes 3d6 Acid damage if it is still inside. The target can spend an Action to make an Escape Artist check opposed by the toad’s grapple check; it escapes only if its result is higher. Put the escaping target Prone in the nearest space it can occupy. If the toad dies, acid stops immediately, and the target can exit the corpse Prone by spending 5 feet of movement. Release clears only the effects from this Swallow and frees the toad’s mouth.",
+      "catalogReferences": [
+        "rule.grapple-procedure",
+        "condition.blinded",
+        "condition.restrained",
+        "condition.prone"
+      ]
+    },
+    {
+      "id": "trait.creature.giant-spider-web",
+      "name": "Web",
+      "kind": "trait",
+      "description": "Action (Recharge 5–6). Choose one creature the spider can see within 60 feet. It makes a Dexterity save (DC 13). On a failure a web object applies Restrained to that creature until the web is destroyed. The web is targeted by the ordinary rules for objects: AC 10, 5 Hit Points, Vulnerability to Fire, Immunity to Poison and Psychic. Destroying one web ends only the Restrained effect applied by that web.",
+      "catalogReferences": [
+        "condition.restrained"
+      ],
+      "webObject": {
+        "armorClass": 10,
+        "hitPoints": 5,
+        "vulnerabilityDamageTypeIds": [
+          "fire"
+        ],
+        "immunityDamageTypeIds": [
+          "poison",
+          "psychic"
+        ]
+      }
+    },
+    {
+      "id": "creature-progression.octopus",
+      "name": "Octopus progression",
+      "kind": "creatureProgression",
+      "catalogReferences": [
+        "creature-type.beast",
+        "trait.creature.water-breathing",
+        "trait.creature.compression",
+        "trait.creature.octopus-ink-cloud",
+        "trait.creature.octopus-ink-cloud-large",
+        "trait.creature.octopus-tentacle-hold"
+      ],
+      "progression": {
+        "layer": "Creature",
+        "parentIds": [],
+        "changes": [
+          {
+            "level": 1,
+            "set": [
+              {
+                "section": "creatureTypeIds",
+                "key": "creature-type.beast",
+                "value": true
+              },
+              {
+                "section": "sizeId",
+                "value": "size.small"
+              },
+              {
+                "section": "defenseContributions",
+                "key": "size",
+                "value": 1
+              },
+              {
+                "section": "defenseContributions",
+                "key": "natural-armor",
+                "value": 0
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 0
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 2
+              },
+              {
+                "section": "resources",
+                "value": []
+              },
+              {
+                "section": "baseSaves",
+                "key": "fortitude",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "reflex",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "will",
+                "value": 0
+              },
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 4
+              },
+              {
+                "section": "abilityScores",
+                "key": "dexterity",
+                "value": 15
+              },
+              {
+                "section": "abilityScores",
+                "key": "constitution",
+                "value": 11
+              },
+              {
+                "section": "abilityScores",
+                "key": "intelligence",
+                "value": 3
+              },
+              {
+                "section": "abilityScores",
+                "key": "wisdom",
+                "value": 10
+              },
+              {
+                "section": "abilityScores",
+                "key": "charisma",
+                "value": 4
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "walk",
+                "value": 5
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "swim",
+                "value": 30
+              },
+              {
+                "section": "senses",
+                "key": "sense.darkvision",
+                "value": 30
+              },
+              {
+                "section": "functionalAnatomy",
+                "key": "tentacles",
+                "value": true
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.octopus",
+                  "faces": 6,
+                  "fixedCount": 1,
+                  "fixedBaseHitPoints": 3
+                }
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "tentacles",
+                "value": {
+                  "id": "tentacles",
+                  "delivery": "melee",
+                  "governingAbility": "dexterity",
+                  "functionalAnatomyId": "tentacles",
+                  "damageProfile": {
+                    "damageDice": [
+                      {
+                        "damageTypeId": "bludgeoning",
+                        "count": 1,
+                        "faces": 4
+                      }
+                    ],
+                    "reachFeet": 5,
+                    "governingAbilityDamageGroupIndex": 0
+                  }
+                }
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.water-breathing",
+                "value": true
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.compression",
+                "value": true
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.octopus-ink-cloud",
+                "value": true
+              }
+            ]
+          },
+          {
+            "level": 2,
+            "set": [
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.octopus",
+                  "faces": 6,
+                  "fixedCount": 2,
+                  "fixedBaseHitPoints": 8
+                }
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 1
+              },
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 9
+              }
+            ]
+          },
+          {
+            "level": 3,
+            "set": [
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.octopus",
+                  "faces": 8,
+                  "fixedCount": 3,
+                  "fixedBaseHitPoints": 15
+                }
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 2
+              },
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 13
+              },
+              {
+                "section": "abilityScores",
+                "key": "constitution",
+                "value": 12
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "swim",
+                "value": 40
+              }
+            ]
+          },
+          {
+            "level": 4,
+            "set": [
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.octopus",
+                  "faces": 10,
+                  "fixedCount": 4,
+                  "fixedBaseHitPoints": 27
+                }
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 3
+              },
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 15
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.octopus-tentacle-hold",
+                "value": true
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "tentacles",
+                "value": {
+                  "id": "tentacles",
+                  "delivery": "melee",
+                  "governingAbility": "strength",
+                  "functionalAnatomyId": "tentacles",
+                  "damageProfile": {
+                    "damageDice": [
+                      {
+                        "damageTypeId": "bludgeoning",
+                        "count": 2,
+                        "faces": 4
+                      }
+                    ],
+                    "reachFeet": 10,
+                    "governingAbilityDamageGroupIndex": 0
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "level": 5,
+            "set": [
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.octopus",
+                  "faces": 10,
+                  "fixedCount": 5,
+                  "fixedBaseHitPoints": 40
+                }
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 4
+              },
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 17
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "walk",
+                "value": 10
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "swim",
+                "value": 60
+              },
+              {
+                "section": "senses",
+                "key": "sense.darkvision",
+                "value": 60
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "tentacles",
+                "value": {
+                  "id": "tentacles",
+                  "delivery": "melee",
+                  "governingAbility": "strength",
+                  "functionalAnatomyId": "tentacles",
+                  "damageProfile": {
+                    "damageDice": [
+                      {
+                        "damageTypeId": "bludgeoning",
+                        "count": 2,
+                        "faces": 6
+                      }
+                    ],
+                    "reachFeet": 10,
+                    "governingAbilityDamageGroupIndex": 0
+                  }
+                }
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.octopus-ink-cloud-large",
+                "value": true
+              }
+            ],
+            "remove": [
+              {
+                "section": "referenceTraits",
+                "id": "trait.creature.octopus-ink-cloud"
+              }
+            ]
+          },
+          {
+            "level": 6,
+            "set": [
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.octopus",
+                  "faces": 10,
+                  "fixedCount": 6,
+                  "fixedBaseHitPoints": 49
+                }
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 5
+              },
+              {
+                "section": "defenseContributions",
+                "key": "natural-armor",
+                "value": 1
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "creature-preset-set.octopus",
+      "name": "Octopus statblock presets",
+      "kind": "creaturePresetSet",
+      "presets": [
+        {
+          "id": "octopus",
+          "name": "Octopus",
+          "totalLevel": 1
+        },
+        {
+          "id": "giant-octopus",
+          "name": "Giant Octopus",
+          "totalLevel": 5,
+          "sizeId": "size.large"
+        }
+      ]
+    },
+    {
+      "id": "creature-progression.giant-toad",
+      "name": "Giant Toad progression",
+      "kind": "creatureProgression",
+      "catalogReferences": [
+        "creature-progression.anuran",
+        "trait.creature.giant-toad-swallow"
+      ],
+      "progression": {
+        "layer": "Creature",
+        "parentIds": [
+          "creature-progression.anuran"
+        ],
+        "changes": [
+          {
+            "level": 2,
+            "set": [
+              {
+                "section": "sizeId",
+                "value": "size.large"
+              },
+              {
+                "section": "defenseContributions",
+                "key": "size",
+                "value": -1
+              },
+              {
+                "section": "defenseContributions",
+                "key": "natural-armor",
+                "value": 1
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 1
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 2
+              },
+              {
+                "section": "resources",
+                "value": []
+              },
+              {
+                "section": "baseSaves",
+                "key": "fortitude",
+                "value": 1
+              },
+              {
+                "section": "baseSaves",
+                "key": "reflex",
+                "value": 1
+              },
+              {
+                "section": "baseSaves",
+                "key": "will",
+                "value": 0
+              },
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 13
+              },
+              {
+                "section": "abilityScores",
+                "key": "dexterity",
+                "value": 12
+              },
+              {
+                "section": "abilityScores",
+                "key": "constitution",
+                "value": 12
+              },
+              {
+                "section": "abilityScores",
+                "key": "intelligence",
+                "value": 1
+              },
+              {
+                "section": "abilityScores",
+                "key": "wisdom",
+                "value": 10
+              },
+              {
+                "section": "abilityScores",
+                "key": "charisma",
+                "value": 3
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "walk",
+                "value": 30
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "swim",
+                "value": 30
+              },
+              {
+                "section": "senses",
+                "key": "sense.darkvision",
+                "value": 30
+              },
+              {
+                "section": "functionalAnatomy",
+                "key": "jaw",
+                "value": true
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.giant-toad",
+                  "faces": 8,
+                  "fixedCount": 2,
+                  "fixedBaseHitPoints": 14
+                }
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "bite",
+                "value": {
+                  "id": "bite",
+                  "delivery": "melee",
+                  "governingAbility": "strength",
+                  "functionalAnatomyId": "jaw",
+                  "damageProfile": {
+                    "damageDice": [
+                      {
+                        "damageTypeId": "piercing",
+                        "count": 1,
+                        "faces": 6
+                      },
+                      {
+                        "damageTypeId": "poison",
+                        "count": 1,
+                        "faces": 4
+                      }
+                    ],
+                    "reachFeet": 5,
+                    "governingAbilityDamageGroupIndex": 0
+                  }
+                }
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.giant-toad-swallow",
+                "value": true
+              }
+            ]
+          },
+          {
+            "level": 3,
+            "set": [
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.giant-toad",
+                  "faces": 8,
+                  "fixedCount": 3,
+                  "fixedBaseHitPoints": 19
+                }
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 2
+              },
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 14
+              }
+            ]
+          },
+          {
+            "level": 4,
+            "set": [
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.giant-toad",
+                  "faces": 10,
+                  "fixedCount": 4,
+                  "fixedBaseHitPoints": 25
+                }
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 3
+              },
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 15
+              },
+              {
+                "section": "abilityScores",
+                "key": "constitution",
+                "value": 13
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "bite",
+                "value": {
+                  "id": "bite",
+                  "delivery": "melee",
+                  "governingAbility": "strength",
+                  "functionalAnatomyId": "jaw",
+                  "damageProfile": {
+                    "damageDice": [
+                      {
+                        "damageTypeId": "piercing",
+                        "count": 1,
+                        "faces": 6
+                      },
+                      {
+                        "damageTypeId": "poison",
+                        "count": 2,
+                        "faces": 4
+                      }
+                    ],
+                    "reachFeet": 5,
+                    "governingAbilityDamageGroupIndex": 0
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "level": 5,
+            "set": [
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.giant-toad",
+                  "faces": 10,
+                  "fixedCount": 5,
+                  "fixedBaseHitPoints": 34
+                }
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 4
+              }
+            ]
+          },
+          {
+            "level": 6,
+            "set": [
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.giant-toad",
+                  "faces": 10,
+                  "fixedCount": 6,
+                  "fixedBaseHitPoints": 42
+                }
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 5
+              },
+              {
+                "section": "defenseContributions",
+                "key": "natural-armor",
+                "value": 2
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "creature-preset-set.giant-toad",
+      "name": "Giant Toad statblock presets",
+      "kind": "creaturePresetSet",
+      "presets": [
+        {
+          "id": "giant-toad",
+          "name": "Giant Toad",
+          "totalLevel": 5
+        }
+      ]
+    },
+    {
+      "id": "creature-progression.giant-spider",
+      "name": "Giant Spider progression",
+      "kind": "creatureProgression",
+      "catalogReferences": [
+        "creature-progression.web-spider",
+        "trait.creature.giant-spider-web"
+      ],
+      "progression": {
+        "layer": "Creature",
+        "parentIds": [
+          "creature-progression.web-spider"
+        ],
+        "changes": [
+          {
+            "level": 2,
+            "set": [
+              {
+                "section": "sizeId",
+                "value": "size.large"
+              },
+              {
+                "section": "defenseContributions",
+                "key": "size",
+                "value": -1
+              },
+              {
+                "section": "defenseContributions",
+                "key": "natural-armor",
+                "value": 2
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 1
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 2
+              },
+              {
+                "section": "resources",
+                "value": []
+              },
+              {
+                "section": "baseSaves",
+                "key": "fortitude",
+                "value": 1
+              },
+              {
+                "section": "baseSaves",
+                "key": "reflex",
+                "value": 1
+              },
+              {
+                "section": "baseSaves",
+                "key": "will",
+                "value": 0
+              },
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 12
+              },
+              {
+                "section": "abilityScores",
+                "key": "dexterity",
+                "value": 14
+              },
+              {
+                "section": "abilityScores",
+                "key": "constitution",
+                "value": 12
+              },
+              {
+                "section": "abilityScores",
+                "key": "intelligence",
+                "value": 2
+              },
+              {
+                "section": "abilityScores",
+                "key": "wisdom",
+                "value": 11
+              },
+              {
+                "section": "abilityScores",
+                "key": "charisma",
+                "value": 4
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "walk",
+                "value": 30
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "climb",
+                "value": 30
+              },
+              {
+                "section": "senses",
+                "key": "sense.darkvision",
+                "value": 60
+              },
+              {
+                "section": "functionalAnatomy",
+                "key": "fangs",
+                "value": true
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.giant-spider",
+                  "faces": 8,
+                  "fixedCount": 2,
+                  "fixedBaseHitPoints": 13
+                }
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "bite",
+                "value": {
+                  "id": "bite",
+                  "delivery": "melee",
+                  "governingAbility": "dexterity",
+                  "functionalAnatomyId": "fangs",
+                  "damageProfile": {
+                    "damageDice": [
+                      {
+                        "damageTypeId": "piercing",
+                        "count": 1,
+                        "faces": 6
+                      },
+                      {
+                        "damageTypeId": "poison",
+                        "count": 1,
+                        "faces": 6
+                      }
+                    ],
+                    "reachFeet": 5,
+                    "governingAbilityDamageGroupIndex": 0
+                  }
+                }
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.giant-spider-web",
+                "value": true
+              }
+            ]
+          },
+          {
+            "level": 3,
+            "set": [
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.giant-spider",
+                  "faces": 8,
+                  "fixedCount": 3,
+                  "fixedBaseHitPoints": 17
+                }
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 2
+              },
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 14
+              }
+            ]
+          },
+          {
+            "level": 4,
+            "set": [
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.giant-spider",
+                  "faces": 10,
+                  "fixedCount": 4,
+                  "fixedBaseHitPoints": 22
+                }
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 3
+              },
+              {
+                "section": "abilityScores",
+                "key": "dexterity",
+                "value": 16
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "bite",
+                "value": {
+                  "id": "bite",
+                  "delivery": "melee",
+                  "governingAbility": "dexterity",
+                  "functionalAnatomyId": "fangs",
+                  "damageProfile": {
+                    "damageDice": [
+                      {
+                        "damageTypeId": "piercing",
+                        "count": 1,
+                        "faces": 8
+                      },
+                      {
+                        "damageTypeId": "poison",
+                        "count": 2,
+                        "faces": 6
+                      }
+                    ],
+                    "reachFeet": 5,
+                    "governingAbilityDamageGroupIndex": 0
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "level": 5,
+            "set": [
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.giant-spider",
+                  "faces": 10,
+                  "fixedCount": 5,
+                  "fixedBaseHitPoints": 28
+                }
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 4
+              },
+              {
+                "section": "defenseContributions",
+                "key": "natural-armor",
+                "value": 3
+              }
+            ]
+          },
+          {
+            "level": 6,
+            "set": [
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.giant-spider",
+                  "faces": 10,
+                  "fixedCount": 6,
+                  "fixedBaseHitPoints": 35
+                }
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 5
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "creature-preset-set.giant-spider",
+      "name": "Giant Spider statblock presets",
+      "kind": "creaturePresetSet",
+      "presets": [
+        {
+          "id": "giant-spider",
+          "name": "Giant Spider",
+          "totalLevel": 4
+        }
+      ]
+    }
+  ]
+}

@@ -71,8 +71,15 @@ internal static class NativeCreatureConditionRiderReceiving
             reads.Select(r => (r.Domain, r.OwnerId)).Distinct().Count() != reads.Count ||
             !reads.Any(r => r.Domain == "creature-state" && r.OwnerId == creature.OccurrenceId))
             return Fail("unresolved-creature-rider", "Complete actual attack projection and dependency read set required.");
-        var due = riders.Where(r => r.AttackProfileId == profile.ProfileOccurrenceId &&
-            (r.Trigger == "successful-hit" ? triggers.SuccessfulHit : triggers.DamagingHit)).ToArray();
+        var due = new List<NativeCreatureAttackConditionRider>();
+        foreach (var rider in riders.Where(r => r.AttackProfileId == profile.ProfileOccurrenceId &&
+            (r.Trigger == "successful-hit" ? triggers.SuccessfulHit : triggers.DamagingHit)))
+        {
+            var size = rider.EligibleTargetSize(attack.AttackerSizeId, attack.DefenderSizeId);
+            if (size is null)
+                return Fail("unresolved-creature-rider", "Relative rider eligibility requires both verified effective sizes.");
+            if (size.Value) due.Add(rider);
+        }
         if (!due.Select(r => r.Id).ToHashSet(StringComparer.Ordinal).SetEquals(decisions.Select(d => d.RiderId)))
             return Fail("creature-rider-evidence-required", "Every triggered rider needs exactly one decision; unrelated riders are prohibited.");
         var changes = new List<NativeConditionOccurrenceChange>();

@@ -83,34 +83,8 @@ public static class NativeTraitGrantCatalog
     /// including repeated references and currently locked grants.</summary>
     public static bool TryOrder(
         IReadOnlyDictionary<string, IReadOnlyList<NativeTraitGrant>> definitions,
-        out IReadOnlyList<string> order)
-    {
-        order = [];
-        var indegree = definitions.Keys.ToDictionary(id => id, _ => 0, StringComparer.Ordinal);
-        foreach (var grants in definitions.Values)
-            foreach (var grant in grants)
-            {
-                if (!indegree.TryGetValue(grant.TraitId, out var count))
-                    return false;
-                indegree[grant.TraitId] = count + 1;
-            }
-
-        var ready = new SortedSet<string>(indegree.Where(p => p.Value == 0).Select(p => p.Key),
-            StringComparer.Ordinal);
-        var sorted = new List<string>(definitions.Count);
-        while (ready.Count > 0)
-        {
-            var id = ready.Min!;
-            ready.Remove(id);
-            sorted.Add(id);
-            foreach (var grant in definitions[id])
-                if (--indegree[grant.TraitId] == 0) ready.Add(grant.TraitId);
-        }
-        if (sorted.Count != definitions.Count)
-            return false;
-        order = sorted;
-        return true;
-    }
+        out IReadOnlyList<string> order) =>
+        NativeDefinitionGraph.TryOrder(definitions, grant => grant.TraitId, out order);
 
     private static bool ValidId(string id) =>
         !string.IsNullOrWhiteSpace(id) && id == id.Trim() && id.Length <= 160;

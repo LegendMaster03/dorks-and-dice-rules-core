@@ -57,9 +57,11 @@ public sealed class NativeCompanionCommandExecutionTests : IDisposable
             "data/rulesets/first-party-001/native/spells/srd-52-051-075.json"))))
             File.WriteAllText(Path.Combine(package, "native", "cure-wounds.json"), spells.RootElement.EnumerateArray()
                 .Single(e => e.GetProperty("id").GetString() == "spell.cure-wounds").GetRawText());
-        foreach (var file in new[] { "bestiary/owl.json", "bestiary/wolf.json", "creature-types.json", "conditions.json" })
+        foreach (var file in new[] { "bestiary/owl.json", "creature-types.json", "conditions.json" })
             File.Copy(Path.Combine(dir!.FullName, "data/rulesets/first-party-001/native", file),
                 Path.Combine(package, "native", Path.GetFileName(file)));
+        File.Copy(Path.Combine(dir!.FullName, "tests/fixtures/static-imported-wolf.json"),
+            Path.Combine(package, "native", "wolf.json"));
         catalog = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(root, "first-party-001"));
     }
 

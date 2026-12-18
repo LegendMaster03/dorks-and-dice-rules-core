@@ -36,10 +36,20 @@ class BasicInventoryCatalogTests(unittest.TestCase):
         items = reconciliation.read(reconciliation.NATIVE)
         types = {t["id"]: t for t in reconciliation.read(reconciliation.PACKAGE / "native/equipment-qualifications.json")["equipmentTypes"]}
         armor = [i for i in items if i["status"] == "ordinary-armor-reference"]
-        self.assertEqual(15, len(armor))
+        self.assertEqual(16, len(armor))
+        self.assertEqual(15, len({i["equipmentTypeId"] for i in armor}))
         self.assertEqual({t["id"] for t in types.values() if t["equipmentCategory"] == "armor"}, {i["equipmentTypeId"] for i in armor})
         for item in armor:
-            self.assertEqual(types[item["equipmentTypeId"]]["armorStatistics"]["referenceWeight"], item["weight"])
+            base_weight = types[item["equipmentTypeId"]]["armorStatistics"]["referenceWeight"]
+            if item["id"] == "baseitem.studded-leather-armor":
+                self.assertEqual("equipment.armor.leather", item["equipmentTypeId"])
+                self.assertEqual(base_weight + 5, item["weight"])
+                self.assertEqual({"protectionContribution": 1, "armorCheckPenalty": -1},
+                                 item["armorVariantAdjustments"])
+                self.assertEqual({13}, {ref["weightPounds"] for ref in item["srdReferences"]})
+            else:
+                self.assertEqual(base_weight, item["weight"])
+                self.assertNotIn("armorVariantAdjustments", item)
             self.assertEqual("medium", item["manufacturedCreatureSize"])
             self.assertEqual("humanoid", item["designedAnatomy"])
         by_id = {i["id"]: i for i in items}

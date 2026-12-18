@@ -1,0 +1,2337 @@
+{
+  "entries": [
+    {
+      "id": "trait.creature.cat-jumper",
+      "name": "Jumper",
+      "kind": "trait",
+      "description": "Use Dexterity in place of Strength when determining the cat’s jump distance. The jump still uses movement."
+    },
+    {
+      "id": "trait.creature.deer-agile",
+      "name": "Agile",
+      "kind": "trait",
+      "description": "The deer does not provoke Opportunity Attacks when it leaves an enemy’s reach using its own movement."
+    },
+    {
+      "id": "trait.creature.raven-mimicry",
+      "name": "Mimicry",
+      "kind": "trait",
+      "description": "The raven can imitate simple sounds it has heard. A listener can identify the imitation with a successful DC 10 Insight check.",
+      "catalogReferences": [
+        "skill.insight"
+      ]
+    },
+    {
+      "id": "trait.creature.keen-sight-and-smell",
+      "name": "Keen Sight and Smell",
+      "kind": "trait",
+      "description": "The vulture has Advantage on Perception checks that rely on sight or smell.",
+      "catalogReferences": [
+        "skill.perception"
+      ]
+    },
+    {
+      "id": "trait.creature.beast-of-burden",
+      "name": "Beast of Burden",
+      "kind": "trait",
+      "description": "Treat the mule as one size larger when calculating its carrying capacity. This does not change its space or effective size for other rules."
+    },
+    {
+      "id": "trait.creature.mule-sure-footed",
+      "name": "Sure-Footed",
+      "kind": "trait",
+      "description": "The mule has Advantage on Fortitude and Reflex saves against effects that would make it Prone.",
+      "catalogReferences": [
+        "condition.prone"
+      ]
+    },
+    {
+      "id": "creature-progression.equid",
+      "name": "Equid",
+      "kind": "creatureProgression",
+      "catalogReferences": [
+        "creature-type.beast"
+      ],
+      "progression": {
+        "layer": "Family",
+        "parentIds": [],
+        "changes": [
+          {
+            "level": 1,
+            "set": [
+              {
+                "section": "creatureTypeIds",
+                "key": "creature-type.beast",
+                "value": true
+              },
+              {
+                "section": "functionalAnatomy",
+                "key": "hooves",
+                "value": true
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "hooves",
+                "value": {
+                  "id": "hooves",
+                  "delivery": "melee",
+                  "governingAbility": "strength",
+                  "functionalAnatomyId": "hooves",
+                  "damageProfile": {
+                    "damageDice": [
+                      {
+                        "damageTypeId": "bludgeoning",
+                        "count": 1,
+                        "faces": 4
+                      }
+                    ],
+                    "reachFeet": 5,
+                    "governingAbilityDamageGroupIndex": 0
+                  }
+                }
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "walk",
+                "value": 40
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "creature-progression.cat",
+      "name": "Cat progression",
+      "kind": "creatureProgression",
+      "catalogReferences": [
+        "creature-type.beast",
+        "trait.creature.cat-jumper",
+        "trait.creature.keen-smell",
+        "skill.perception",
+        "skill.stealth"
+      ],
+      "progression": {
+        "layer": "Creature",
+        "parentIds": [],
+        "changes": [
+          {
+            "level": 1,
+            "set": [
+              {
+                "section": "sizeId",
+                "value": "size.tiny"
+              },
+              {
+                "section": "defenseContributions",
+                "key": "size",
+                "value": 2
+              },
+              {
+                "section": "defenseContributions",
+                "key": "natural-armor",
+                "value": 0
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 0
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 2
+              },
+              {
+                "section": "resources",
+                "value": []
+              },
+              {
+                "section": "baseSaves",
+                "key": "fortitude",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "reflex",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "will",
+                "value": 0
+              },
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 3
+              },
+              {
+                "section": "abilityScores",
+                "key": "dexterity",
+                "value": 15
+              },
+              {
+                "section": "abilityScores",
+                "key": "constitution",
+                "value": 10
+              },
+              {
+                "section": "abilityScores",
+                "key": "intelligence",
+                "value": 3
+              },
+              {
+                "section": "abilityScores",
+                "key": "wisdom",
+                "value": 12
+              },
+              {
+                "section": "abilityScores",
+                "key": "charisma",
+                "value": 7
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "walk",
+                "value": 40
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "climb",
+                "value": 40
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.cat-jumper",
+                "value": true
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.keen-smell",
+                "value": true
+              },
+              {
+                "section": "senses",
+                "key": "sense.darkvision",
+                "value": 60
+              },
+              {
+                "section": "skills",
+                "key": "skill.perception",
+                "value": {
+                  "proficient": true
+                }
+              },
+              {
+                "section": "skills",
+                "key": "skill.stealth",
+                "value": {
+                  "proficient": true
+                }
+              },
+              {
+                "section": "creatureTypeIds",
+                "key": "creature-type.beast",
+                "value": true
+              },
+              {
+                "section": "functionalAnatomy",
+                "key": "claws",
+                "value": true
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "scratch",
+                "value": {
+                  "id": "scratch",
+                  "delivery": "melee",
+                  "governingAbility": "dexterity",
+                  "functionalAnatomyId": "claws",
+                  "damageProfile": {
+                    "damageDice": [
+                      {
+                        "damageTypeId": "slashing",
+                        "count": 0,
+                        "faces": 0,
+                        "staticModifier": 1
+                      }
+                    ],
+                    "reachFeet": 5
+                  }
+                }
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.cat",
+                  "faces": 4,
+                  "fixedCount": 1,
+                  "fixedBaseHitPoints": 2
+                }
+              }
+            ]
+          },
+          {
+            "level": 2,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 1
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.cat",
+                  "faces": 4,
+                  "fixedCount": 2,
+                  "fixedBaseHitPoints": 4
+                }
+              }
+            ]
+          },
+          {
+            "level": 3,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 2
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.cat",
+                  "faces": 4,
+                  "fixedCount": 3,
+                  "fixedBaseHitPoints": 7
+                }
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "scratch",
+                "value": {
+                  "id": "scratch",
+                  "delivery": "melee",
+                  "governingAbility": "dexterity",
+                  "functionalAnatomyId": "claws",
+                  "damageProfile": {
+                    "damageDice": [
+                      {
+                        "damageTypeId": "slashing",
+                        "count": 1,
+                        "faces": 4
+                      }
+                    ],
+                    "reachFeet": 5
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "level": 4,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 3
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.cat",
+                  "faces": 4,
+                  "fixedCount": 4,
+                  "fixedBaseHitPoints": 9
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "creature-preset-set.cat",
+      "name": "Cat statblock presets",
+      "kind": "creaturePresetSet",
+      "presets": [
+        {
+          "id": "cat",
+          "name": "Cat",
+          "totalLevel": 1
+        }
+      ]
+    },
+    {
+      "id": "creature-progression.deer",
+      "name": "Deer progression",
+      "kind": "creatureProgression",
+      "catalogReferences": [
+        "creature-type.beast",
+        "trait.creature.deer-agile",
+        "skill.perception"
+      ],
+      "progression": {
+        "layer": "Creature",
+        "parentIds": [],
+        "changes": [
+          {
+            "level": 1,
+            "set": [
+              {
+                "section": "sizeId",
+                "value": "size.medium"
+              },
+              {
+                "section": "defenseContributions",
+                "key": "size",
+                "value": 0
+              },
+              {
+                "section": "defenseContributions",
+                "key": "natural-armor",
+                "value": 0
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 0
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 2
+              },
+              {
+                "section": "resources",
+                "value": []
+              },
+              {
+                "section": "baseSaves",
+                "key": "fortitude",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "reflex",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "will",
+                "value": 0
+              },
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 11
+              },
+              {
+                "section": "abilityScores",
+                "key": "dexterity",
+                "value": 16
+              },
+              {
+                "section": "abilityScores",
+                "key": "constitution",
+                "value": 11
+              },
+              {
+                "section": "abilityScores",
+                "key": "intelligence",
+                "value": 2
+              },
+              {
+                "section": "abilityScores",
+                "key": "wisdom",
+                "value": 14
+              },
+              {
+                "section": "abilityScores",
+                "key": "charisma",
+                "value": 5
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "walk",
+                "value": 50
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.deer-agile",
+                "value": true
+              },
+              {
+                "section": "senses",
+                "key": "sense.darkvision",
+                "value": 60
+              },
+              {
+                "section": "skills",
+                "key": "skill.perception",
+                "value": {
+                  "proficient": true
+                }
+              },
+              {
+                "section": "creatureTypeIds",
+                "key": "creature-type.beast",
+                "value": true
+              },
+              {
+                "section": "functionalAnatomy",
+                "key": "head",
+                "value": true
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "ram",
+                "value": {
+                  "id": "ram",
+                  "delivery": "melee",
+                  "governingAbility": "strength",
+                  "functionalAnatomyId": "head",
+                  "damageProfile": {
+                    "damageDice": [
+                      {
+                        "damageTypeId": "bludgeoning",
+                        "count": 1,
+                        "faces": 4
+                      }
+                    ],
+                    "reachFeet": 5,
+                    "governingAbilityDamageGroupIndex": 0
+                  }
+                }
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.deer",
+                  "faces": 8,
+                  "fixedCount": 1,
+                  "fixedBaseHitPoints": 4
+                }
+              }
+            ]
+          },
+          {
+            "level": 2,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 1
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.deer",
+                  "faces": 8,
+                  "fixedCount": 2,
+                  "fixedBaseHitPoints": 8
+                }
+              }
+            ]
+          },
+          {
+            "level": 3,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 2
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.deer",
+                  "faces": 8,
+                  "fixedCount": 3,
+                  "fixedBaseHitPoints": 13
+                }
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "ram",
+                "value": {
+                  "id": "ram",
+                  "delivery": "melee",
+                  "governingAbility": "strength",
+                  "functionalAnatomyId": "head",
+                  "damageProfile": {
+                    "damageDice": [
+                      {
+                        "damageTypeId": "bludgeoning",
+                        "count": 1,
+                        "faces": 6
+                      }
+                    ],
+                    "reachFeet": 5,
+                    "governingAbilityDamageGroupIndex": 0
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "level": 4,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 3
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.deer",
+                  "faces": 8,
+                  "fixedCount": 4,
+                  "fixedBaseHitPoints": 17
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "creature-preset-set.deer",
+      "name": "Deer statblock presets",
+      "kind": "creaturePresetSet",
+      "presets": [
+        {
+          "id": "deer",
+          "name": "Deer",
+          "totalLevel": 1
+        }
+      ]
+    },
+    {
+      "id": "creature-progression.baboon",
+      "name": "Baboon progression",
+      "kind": "creatureProgression",
+      "catalogReferences": [
+        "creature-type.beast",
+        "trait.creature.pack-tactics"
+      ],
+      "progression": {
+        "layer": "Creature",
+        "parentIds": [],
+        "changes": [
+          {
+            "level": 1,
+            "set": [
+              {
+                "section": "sizeId",
+                "value": "size.small"
+              },
+              {
+                "section": "defenseContributions",
+                "key": "size",
+                "value": 1
+              },
+              {
+                "section": "defenseContributions",
+                "key": "natural-armor",
+                "value": 0
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 0
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 2
+              },
+              {
+                "section": "resources",
+                "value": []
+              },
+              {
+                "section": "baseSaves",
+                "key": "fortitude",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "reflex",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "will",
+                "value": 0
+              },
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 8
+              },
+              {
+                "section": "abilityScores",
+                "key": "dexterity",
+                "value": 14
+              },
+              {
+                "section": "abilityScores",
+                "key": "constitution",
+                "value": 11
+              },
+              {
+                "section": "abilityScores",
+                "key": "intelligence",
+                "value": 4
+              },
+              {
+                "section": "abilityScores",
+                "key": "wisdom",
+                "value": 12
+              },
+              {
+                "section": "abilityScores",
+                "key": "charisma",
+                "value": 6
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "walk",
+                "value": 30
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "climb",
+                "value": 30
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.pack-tactics",
+                "value": true
+              },
+              {
+                "section": "creatureTypeIds",
+                "key": "creature-type.beast",
+                "value": true
+              },
+              {
+                "section": "functionalAnatomy",
+                "key": "jaw",
+                "value": true
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "bite",
+                "value": {
+                  "id": "bite",
+                  "delivery": "melee",
+                  "governingAbility": "strength",
+                  "functionalAnatomyId": "jaw",
+                  "damageProfile": {
+                    "damageDice": [
+                      {
+                        "damageTypeId": "piercing",
+                        "count": 1,
+                        "faces": 4
+                      }
+                    ],
+                    "reachFeet": 5,
+                    "governingAbilityDamageGroupIndex": 0
+                  }
+                }
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.baboon",
+                  "faces": 6,
+                  "fixedCount": 1,
+                  "fixedBaseHitPoints": 3
+                }
+              }
+            ]
+          },
+          {
+            "level": 2,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 1
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.baboon",
+                  "faces": 6,
+                  "fixedCount": 2,
+                  "fixedBaseHitPoints": 6
+                }
+              }
+            ]
+          },
+          {
+            "level": 3,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 2
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.baboon",
+                  "faces": 6,
+                  "fixedCount": 3,
+                  "fixedBaseHitPoints": 10
+                }
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "bite",
+                "value": {
+                  "id": "bite",
+                  "delivery": "melee",
+                  "governingAbility": "strength",
+                  "functionalAnatomyId": "jaw",
+                  "damageProfile": {
+                    "damageDice": [
+                      {
+                        "damageTypeId": "piercing",
+                        "count": 1,
+                        "faces": 6
+                      }
+                    ],
+                    "reachFeet": 5,
+                    "governingAbilityDamageGroupIndex": 0
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "level": 4,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 3
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.baboon",
+                  "faces": 6,
+                  "fixedCount": 4,
+                  "fixedBaseHitPoints": 13
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "creature-preset-set.baboon",
+      "name": "Baboon statblock presets",
+      "kind": "creaturePresetSet",
+      "presets": [
+        {
+          "id": "baboon",
+          "name": "Baboon",
+          "totalLevel": 1
+        }
+      ]
+    },
+    {
+      "id": "creature-progression.raven",
+      "name": "Raven progression",
+      "kind": "creatureProgression",
+      "catalogReferences": [
+        "creature-type.beast",
+        "trait.creature.raven-mimicry",
+        "skill.perception"
+      ],
+      "progression": {
+        "layer": "Creature",
+        "parentIds": [],
+        "changes": [
+          {
+            "level": 1,
+            "set": [
+              {
+                "section": "sizeId",
+                "value": "size.tiny"
+              },
+              {
+                "section": "defenseContributions",
+                "key": "size",
+                "value": 2
+              },
+              {
+                "section": "defenseContributions",
+                "key": "natural-armor",
+                "value": 0
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 0
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 2
+              },
+              {
+                "section": "resources",
+                "value": []
+              },
+              {
+                "section": "baseSaves",
+                "key": "fortitude",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "reflex",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "will",
+                "value": 0
+              },
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 2
+              },
+              {
+                "section": "abilityScores",
+                "key": "dexterity",
+                "value": 14
+              },
+              {
+                "section": "abilityScores",
+                "key": "constitution",
+                "value": 10
+              },
+              {
+                "section": "abilityScores",
+                "key": "intelligence",
+                "value": 5
+              },
+              {
+                "section": "abilityScores",
+                "key": "wisdom",
+                "value": 13
+              },
+              {
+                "section": "abilityScores",
+                "key": "charisma",
+                "value": 6
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "walk",
+                "value": 10
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "fly",
+                "value": 50
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.raven-mimicry",
+                "value": true
+              },
+              {
+                "section": "skills",
+                "key": "skill.perception",
+                "value": {
+                  "proficient": true
+                }
+              },
+              {
+                "section": "creatureTypeIds",
+                "key": "creature-type.beast",
+                "value": true
+              },
+              {
+                "section": "functionalAnatomy",
+                "key": "beak",
+                "value": true
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "beak",
+                "value": {
+                  "id": "beak",
+                  "delivery": "melee",
+                  "governingAbility": "dexterity",
+                  "functionalAnatomyId": "beak",
+                  "damageProfile": {
+                    "damageDice": [
+                      {
+                        "damageTypeId": "piercing",
+                        "count": 0,
+                        "faces": 0,
+                        "staticModifier": 1
+                      }
+                    ],
+                    "reachFeet": 5
+                  }
+                }
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.raven",
+                  "faces": 4,
+                  "fixedCount": 1,
+                  "fixedBaseHitPoints": 2
+                }
+              }
+            ]
+          },
+          {
+            "level": 2,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 1
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.raven",
+                  "faces": 4,
+                  "fixedCount": 2,
+                  "fixedBaseHitPoints": 4
+                }
+              }
+            ]
+          },
+          {
+            "level": 3,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 2
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.raven",
+                  "faces": 4,
+                  "fixedCount": 3,
+                  "fixedBaseHitPoints": 7
+                }
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "beak",
+                "value": {
+                  "id": "beak",
+                  "delivery": "melee",
+                  "governingAbility": "dexterity",
+                  "functionalAnatomyId": "beak",
+                  "damageProfile": {
+                    "damageDice": [
+                      {
+                        "damageTypeId": "piercing",
+                        "count": 1,
+                        "faces": 4
+                      }
+                    ],
+                    "reachFeet": 5
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "level": 4,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 3
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.raven",
+                  "faces": 4,
+                  "fixedCount": 4,
+                  "fixedBaseHitPoints": 9
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "creature-preset-set.raven",
+      "name": "Raven statblock presets",
+      "kind": "creaturePresetSet",
+      "presets": [
+        {
+          "id": "raven",
+          "name": "Raven",
+          "totalLevel": 1
+        }
+      ]
+    },
+    {
+      "id": "creature-progression.vulture",
+      "name": "Vulture progression",
+      "kind": "creatureProgression",
+      "catalogReferences": [
+        "creature-type.beast",
+        "trait.creature.pack-tactics",
+        "trait.creature.keen-sight-and-smell",
+        "skill.perception"
+      ],
+      "progression": {
+        "layer": "Creature",
+        "parentIds": [],
+        "changes": [
+          {
+            "level": 1,
+            "set": [
+              {
+                "section": "sizeId",
+                "value": "size.medium"
+              },
+              {
+                "section": "defenseContributions",
+                "key": "size",
+                "value": 0
+              },
+              {
+                "section": "defenseContributions",
+                "key": "natural-armor",
+                "value": 0
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 0
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 2
+              },
+              {
+                "section": "resources",
+                "value": []
+              },
+              {
+                "section": "baseSaves",
+                "key": "fortitude",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "reflex",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "will",
+                "value": 0
+              },
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 7
+              },
+              {
+                "section": "abilityScores",
+                "key": "dexterity",
+                "value": 10
+              },
+              {
+                "section": "abilityScores",
+                "key": "constitution",
+                "value": 13
+              },
+              {
+                "section": "abilityScores",
+                "key": "intelligence",
+                "value": 2
+              },
+              {
+                "section": "abilityScores",
+                "key": "wisdom",
+                "value": 12
+              },
+              {
+                "section": "abilityScores",
+                "key": "charisma",
+                "value": 4
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "walk",
+                "value": 10
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "fly",
+                "value": 50
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.pack-tactics",
+                "value": true
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.keen-sight-and-smell",
+                "value": true
+              },
+              {
+                "section": "skills",
+                "key": "skill.perception",
+                "value": {
+                  "proficient": true
+                }
+              },
+              {
+                "section": "creatureTypeIds",
+                "key": "creature-type.beast",
+                "value": true
+              },
+              {
+                "section": "functionalAnatomy",
+                "key": "beak",
+                "value": true
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "beak",
+                "value": {
+                  "id": "beak",
+                  "delivery": "melee",
+                  "governingAbility": "dexterity",
+                  "functionalAnatomyId": "beak",
+                  "damageProfile": {
+                    "damageDice": [
+                      {
+                        "damageTypeId": "piercing",
+                        "count": 1,
+                        "faces": 4
+                      }
+                    ],
+                    "reachFeet": 5,
+                    "governingAbilityDamageGroupIndex": 0
+                  }
+                }
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.vulture",
+                  "faces": 8,
+                  "fixedCount": 1,
+                  "fixedBaseHitPoints": 4
+                }
+              }
+            ]
+          },
+          {
+            "level": 2,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 1
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.vulture",
+                  "faces": 8,
+                  "fixedCount": 2,
+                  "fixedBaseHitPoints": 8
+                }
+              }
+            ]
+          },
+          {
+            "level": 3,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 2
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.vulture",
+                  "faces": 8,
+                  "fixedCount": 3,
+                  "fixedBaseHitPoints": 13
+                }
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "beak",
+                "value": {
+                  "id": "beak",
+                  "delivery": "melee",
+                  "governingAbility": "dexterity",
+                  "functionalAnatomyId": "beak",
+                  "damageProfile": {
+                    "damageDice": [
+                      {
+                        "damageTypeId": "piercing",
+                        "count": 1,
+                        "faces": 6
+                      }
+                    ],
+                    "reachFeet": 5,
+                    "governingAbilityDamageGroupIndex": 0
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "level": 4,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 3
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.vulture",
+                  "faces": 8,
+                  "fixedCount": 4,
+                  "fixedBaseHitPoints": 17
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "creature-preset-set.vulture",
+      "name": "Vulture statblock presets",
+      "kind": "creaturePresetSet",
+      "presets": [
+        {
+          "id": "vulture",
+          "name": "Vulture",
+          "totalLevel": 1
+        }
+      ]
+    },
+    {
+      "id": "creature-progression.mule",
+      "name": "Mule progression",
+      "kind": "creatureProgression",
+      "catalogReferences": [
+        "creature-progression.equid",
+        "trait.creature.beast-of-burden",
+        "trait.creature.mule-sure-footed"
+      ],
+      "progression": {
+        "layer": "Creature",
+        "parentIds": [
+          "creature-progression.equid"
+        ],
+        "changes": [
+          {
+            "level": 1,
+            "set": [
+              {
+                "section": "sizeId",
+                "value": "size.medium"
+              },
+              {
+                "section": "defenseContributions",
+                "key": "size",
+                "value": 0
+              },
+              {
+                "section": "defenseContributions",
+                "key": "natural-armor",
+                "value": 0
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 0
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 2
+              },
+              {
+                "section": "resources",
+                "value": []
+              },
+              {
+                "section": "baseSaves",
+                "key": "fortitude",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "reflex",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "will",
+                "value": 0
+              },
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 14
+              },
+              {
+                "section": "abilityScores",
+                "key": "dexterity",
+                "value": 10
+              },
+              {
+                "section": "abilityScores",
+                "key": "constitution",
+                "value": 13
+              },
+              {
+                "section": "abilityScores",
+                "key": "intelligence",
+                "value": 2
+              },
+              {
+                "section": "abilityScores",
+                "key": "wisdom",
+                "value": 10
+              },
+              {
+                "section": "abilityScores",
+                "key": "charisma",
+                "value": 5
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.beast-of-burden",
+                "value": true
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.mule-sure-footed",
+                "value": true
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.mule",
+                  "faces": 8,
+                  "fixedCount": 1,
+                  "fixedBaseHitPoints": 4
+                }
+              }
+            ]
+          },
+          {
+            "level": 2,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 1
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.mule",
+                  "faces": 8,
+                  "fixedCount": 2,
+                  "fixedBaseHitPoints": 9
+                }
+              }
+            ]
+          },
+          {
+            "level": 3,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 2
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.mule",
+                  "faces": 8,
+                  "fixedCount": 3,
+                  "fixedBaseHitPoints": 13
+                }
+              }
+            ]
+          },
+          {
+            "level": 4,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 3
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.mule",
+                  "faces": 8,
+                  "fixedCount": 4,
+                  "fixedBaseHitPoints": 18
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "creature-preset-set.mule",
+      "name": "Mule statblock presets",
+      "kind": "creaturePresetSet",
+      "presets": [
+        {
+          "id": "mule",
+          "name": "Mule",
+          "totalLevel": 2
+        }
+      ]
+    },
+    {
+      "id": "creature-progression.pony",
+      "name": "Pony progression",
+      "kind": "creatureProgression",
+      "catalogReferences": [
+        "creature-progression.equid"
+      ],
+      "progression": {
+        "layer": "Creature",
+        "parentIds": [
+          "creature-progression.equid"
+        ],
+        "changes": [
+          {
+            "level": 1,
+            "set": [
+              {
+                "section": "sizeId",
+                "value": "size.medium"
+              },
+              {
+                "section": "defenseContributions",
+                "key": "size",
+                "value": 0
+              },
+              {
+                "section": "defenseContributions",
+                "key": "natural-armor",
+                "value": 0
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 0
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 2
+              },
+              {
+                "section": "resources",
+                "value": []
+              },
+              {
+                "section": "baseSaves",
+                "key": "fortitude",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "reflex",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "will",
+                "value": 0
+              },
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 15
+              },
+              {
+                "section": "abilityScores",
+                "key": "dexterity",
+                "value": 10
+              },
+              {
+                "section": "abilityScores",
+                "key": "constitution",
+                "value": 13
+              },
+              {
+                "section": "abilityScores",
+                "key": "intelligence",
+                "value": 2
+              },
+              {
+                "section": "abilityScores",
+                "key": "wisdom",
+                "value": 11
+              },
+              {
+                "section": "abilityScores",
+                "key": "charisma",
+                "value": 7
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.pony",
+                  "faces": 8,
+                  "fixedCount": 1,
+                  "fixedBaseHitPoints": 4
+                }
+              }
+            ]
+          },
+          {
+            "level": 2,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 1
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.pony",
+                  "faces": 8,
+                  "fixedCount": 2,
+                  "fixedBaseHitPoints": 9
+                }
+              }
+            ]
+          },
+          {
+            "level": 3,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 2
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.pony",
+                  "faces": 8,
+                  "fixedCount": 3,
+                  "fixedBaseHitPoints": 13
+                }
+              }
+            ]
+          },
+          {
+            "level": 4,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 3
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.pony",
+                  "faces": 8,
+                  "fixedCount": 4,
+                  "fixedBaseHitPoints": 18
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "creature-preset-set.pony",
+      "name": "Pony statblock presets",
+      "kind": "creaturePresetSet",
+      "presets": [
+        {
+          "id": "pony",
+          "name": "Pony",
+          "totalLevel": 2
+        }
+      ]
+    },
+    {
+      "id": "creature-progression.riding-horse",
+      "name": "Riding Horse progression",
+      "kind": "creatureProgression",
+      "catalogReferences": [
+        "creature-progression.equid"
+      ],
+      "progression": {
+        "layer": "Creature",
+        "parentIds": [
+          "creature-progression.equid"
+        ],
+        "changes": [
+          {
+            "level": 1,
+            "set": [
+              {
+                "section": "sizeId",
+                "value": "size.large"
+              },
+              {
+                "section": "defenseContributions",
+                "key": "size",
+                "value": -1
+              },
+              {
+                "section": "defenseContributions",
+                "key": "natural-armor",
+                "value": 0
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 0
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 2
+              },
+              {
+                "section": "resources",
+                "value": []
+              },
+              {
+                "section": "baseSaves",
+                "key": "fortitude",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "reflex",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "will",
+                "value": 0
+              },
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 16
+              },
+              {
+                "section": "abilityScores",
+                "key": "dexterity",
+                "value": 13
+              },
+              {
+                "section": "abilityScores",
+                "key": "constitution",
+                "value": 12
+              },
+              {
+                "section": "abilityScores",
+                "key": "intelligence",
+                "value": 2
+              },
+              {
+                "section": "abilityScores",
+                "key": "wisdom",
+                "value": 11
+              },
+              {
+                "section": "abilityScores",
+                "key": "charisma",
+                "value": 7
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "walk",
+                "value": 60
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "hooves",
+                "value": {
+                  "id": "hooves",
+                  "delivery": "melee",
+                  "governingAbility": "strength",
+                  "functionalAnatomyId": "hooves",
+                  "damageProfile": {
+                    "damageDice": [
+                      {
+                        "damageTypeId": "bludgeoning",
+                        "count": 1,
+                        "faces": 8
+                      }
+                    ],
+                    "reachFeet": 5,
+                    "governingAbilityDamageGroupIndex": 0
+                  }
+                }
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.riding-horse",
+                  "faces": 10,
+                  "fixedCount": 1,
+                  "fixedBaseHitPoints": 5
+                }
+              }
+            ]
+          },
+          {
+            "level": 2,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 1
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.riding-horse",
+                  "faces": 10,
+                  "fixedCount": 2,
+                  "fixedBaseHitPoints": 11
+                }
+              }
+            ]
+          },
+          {
+            "level": 3,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 2
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.riding-horse",
+                  "faces": 10,
+                  "fixedCount": 3,
+                  "fixedBaseHitPoints": 16
+                }
+              }
+            ]
+          },
+          {
+            "level": 4,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 3
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.riding-horse",
+                  "faces": 10,
+                  "fixedCount": 4,
+                  "fixedBaseHitPoints": 22
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "creature-preset-set.riding-horse",
+      "name": "Riding Horse statblock presets",
+      "kind": "creaturePresetSet",
+      "presets": [
+        {
+          "id": "riding-horse",
+          "name": "Riding Horse",
+          "totalLevel": 2
+        }
+      ]
+    },
+    {
+      "id": "creature-progression.draft-horse",
+      "name": "Draft Horse progression",
+      "kind": "creatureProgression",
+      "catalogReferences": [
+        "creature-progression.equid"
+      ],
+      "progression": {
+        "layer": "Creature",
+        "parentIds": [
+          "creature-progression.equid"
+        ],
+        "changes": [
+          {
+            "level": 1,
+            "set": [
+              {
+                "section": "sizeId",
+                "value": "size.large"
+              },
+              {
+                "section": "defenseContributions",
+                "key": "size",
+                "value": -1
+              },
+              {
+                "section": "defenseContributions",
+                "key": "natural-armor",
+                "value": 0
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 0
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 2
+              },
+              {
+                "section": "resources",
+                "value": []
+              },
+              {
+                "section": "baseSaves",
+                "key": "fortitude",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "reflex",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "will",
+                "value": 0
+              },
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 18
+              },
+              {
+                "section": "abilityScores",
+                "key": "dexterity",
+                "value": 10
+              },
+              {
+                "section": "abilityScores",
+                "key": "constitution",
+                "value": 15
+              },
+              {
+                "section": "abilityScores",
+                "key": "intelligence",
+                "value": 2
+              },
+              {
+                "section": "abilityScores",
+                "key": "wisdom",
+                "value": 11
+              },
+              {
+                "section": "abilityScores",
+                "key": "charisma",
+                "value": 7
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.draft-horse",
+                  "faces": 10,
+                  "fixedCount": 1,
+                  "fixedBaseHitPoints": 5
+                }
+              }
+            ]
+          },
+          {
+            "level": 2,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 1
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.draft-horse",
+                  "faces": 10,
+                  "fixedCount": 2,
+                  "fixedBaseHitPoints": 11
+                }
+              }
+            ]
+          },
+          {
+            "level": 3,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 2
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.draft-horse",
+                  "faces": 10,
+                  "fixedCount": 3,
+                  "fixedBaseHitPoints": 16
+                }
+              }
+            ]
+          },
+          {
+            "level": 4,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 3
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.draft-horse",
+                  "faces": 10,
+                  "fixedCount": 4,
+                  "fixedBaseHitPoints": 22
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "creature-preset-set.draft-horse",
+      "name": "Draft Horse statblock presets",
+      "kind": "creaturePresetSet",
+      "presets": [
+        {
+          "id": "draft-horse",
+          "name": "Draft Horse",
+          "totalLevel": 2
+        }
+      ]
+    },
+    {
+      "id": "creature-progression.camel",
+      "name": "Camel progression",
+      "kind": "creatureProgression",
+      "catalogReferences": [
+        "creature-type.beast"
+      ],
+      "progression": {
+        "layer": "Creature",
+        "parentIds": [],
+        "changes": [
+          {
+            "level": 1,
+            "set": [
+              {
+                "section": "sizeId",
+                "value": "size.large"
+              },
+              {
+                "section": "defenseContributions",
+                "key": "size",
+                "value": -1
+              },
+              {
+                "section": "defenseContributions",
+                "key": "natural-armor",
+                "value": 0
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 0
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 2
+              },
+              {
+                "section": "resources",
+                "value": []
+              },
+              {
+                "section": "baseSaves",
+                "key": "fortitude",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "reflex",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "will",
+                "value": 0
+              },
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 15
+              },
+              {
+                "section": "abilityScores",
+                "key": "dexterity",
+                "value": 8
+              },
+              {
+                "section": "abilityScores",
+                "key": "constitution",
+                "value": 17
+              },
+              {
+                "section": "abilityScores",
+                "key": "intelligence",
+                "value": 2
+              },
+              {
+                "section": "abilityScores",
+                "key": "wisdom",
+                "value": 11
+              },
+              {
+                "section": "abilityScores",
+                "key": "charisma",
+                "value": 5
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "walk",
+                "value": 50
+              },
+              {
+                "section": "senses",
+                "key": "sense.darkvision",
+                "value": 60
+              },
+              {
+                "section": "creatureTypeIds",
+                "key": "creature-type.beast",
+                "value": true
+              },
+              {
+                "section": "functionalAnatomy",
+                "key": "jaw",
+                "value": true
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "bite",
+                "value": {
+                  "id": "bite",
+                  "delivery": "melee",
+                  "governingAbility": "strength",
+                  "functionalAnatomyId": "jaw",
+                  "damageProfile": {
+                    "damageDice": [
+                      {
+                        "damageTypeId": "bludgeoning",
+                        "count": 1,
+                        "faces": 4
+                      }
+                    ],
+                    "reachFeet": 5,
+                    "governingAbilityDamageGroupIndex": 0
+                  }
+                }
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.camel",
+                  "faces": 10,
+                  "fixedCount": 1,
+                  "fixedBaseHitPoints": 5
+                }
+              }
+            ]
+          },
+          {
+            "level": 2,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 1
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.camel",
+                  "faces": 10,
+                  "fixedCount": 2,
+                  "fixedBaseHitPoints": 11
+                }
+              }
+            ]
+          },
+          {
+            "level": 3,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 2
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.camel",
+                  "faces": 10,
+                  "fixedCount": 3,
+                  "fixedBaseHitPoints": 16
+                }
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "bite",
+                "value": {
+                  "id": "bite",
+                  "delivery": "melee",
+                  "governingAbility": "strength",
+                  "functionalAnatomyId": "jaw",
+                  "damageProfile": {
+                    "damageDice": [
+                      {
+                        "damageTypeId": "bludgeoning",
+                        "count": 1,
+                        "faces": 6
+                      }
+                    ],
+                    "reachFeet": 5,
+                    "governingAbilityDamageGroupIndex": 0
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "level": 4,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 3
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.camel",
+                  "faces": 10,
+                  "fixedCount": 4,
+                  "fixedBaseHitPoints": 22
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "creature-preset-set.camel",
+      "name": "Camel statblock presets",
+      "kind": "creaturePresetSet",
+      "presets": [
+        {
+          "id": "camel",
+          "name": "Camel",
+          "totalLevel": 2
+        }
+      ]
+    }
+  ]
+}

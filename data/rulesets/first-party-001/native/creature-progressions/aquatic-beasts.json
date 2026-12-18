@@ -1,0 +1,1558 @@
+{
+  "entries": [
+    {
+      "id": "trait.creature.water-breathing",
+      "name": "Water Breathing",
+      "kind": "trait",
+      "description": "This creature can breathe only underwater."
+    },
+    {
+      "id": "trait.creature.blood-frenzy",
+      "name": "Blood Frenzy",
+      "kind": "trait",
+      "description": "This creature has Advantage on its Bite attack against a target below its maximum Hit Points."
+    },
+    {
+      "id": "trait.creature.shark-double-bite",
+      "name": "Double Bite",
+      "kind": "trait",
+      "description": "Action. Make two individual Bite attacks. Each chooses a legal target. This is not an Attack Action and does not grant extra attacks."
+    },
+    {
+      "id": "trait.creature.whale-hold-breath",
+      "name": "Hold Breath",
+      "kind": "trait",
+      "description": "The whale can hold its breath for up to 30 minutes."
+    },
+    {
+      "id": "trait.creature.whale-echolocation",
+      "name": "Echolocation",
+      "kind": "trait",
+      "description": "The whale loses its Blindsight while Deafened.",
+      "catalogReferences": [
+        "condition.deafened"
+      ]
+    },
+    {
+      "id": "trait.creature.whale-keen-hearing",
+      "name": "Keen Hearing",
+      "kind": "trait",
+      "description": "The whale has Advantage on Perception checks that rely on hearing."
+    },
+    {
+      "id": "creature-progression.characin",
+      "name": "River Fish Family",
+      "kind": "creatureProgression",
+      "catalogReferences": [
+        "creature-type.beast"
+      ],
+      "progression": {
+        "layer": "Family",
+        "parentIds": [],
+        "changes": [
+          {
+            "level": 1,
+            "set": [
+              {
+                "section": "creatureTypeIds",
+                "key": "creature-type.beast",
+                "value": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "creature-progression.piranha",
+      "name": "Piranha progression",
+      "kind": "creatureProgression",
+      "catalogReferences": [
+        "creature-progression.characin",
+        "trait.creature.water-breathing",
+        "trait.creature.blood-frenzy"
+      ],
+      "progression": {
+        "layer": "Creature",
+        "parentIds": [
+          "creature-progression.characin"
+        ],
+        "changes": [
+          {
+            "level": 1,
+            "set": [
+              {
+                "section": "sizeId",
+                "value": "size.tiny"
+              },
+              {
+                "section": "defenseContributions",
+                "key": "size",
+                "value": 2
+              },
+              {
+                "section": "defenseContributions",
+                "key": "natural-armor",
+                "value": 0
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 0
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 2
+              },
+              {
+                "section": "functionalAnatomy",
+                "key": "jaw",
+                "value": true
+              },
+              {
+                "section": "resources",
+                "value": []
+              },
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 2
+              },
+              {
+                "section": "abilityScores",
+                "key": "dexterity",
+                "value": 16
+              },
+              {
+                "section": "abilityScores",
+                "key": "constitution",
+                "value": 8
+              },
+              {
+                "section": "abilityScores",
+                "key": "intelligence",
+                "value": 1
+              },
+              {
+                "section": "abilityScores",
+                "key": "wisdom",
+                "value": 8
+              },
+              {
+                "section": "abilityScores",
+                "key": "charisma",
+                "value": 2
+              },
+              {
+                "section": "baseSaves",
+                "key": "fortitude",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "reflex",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "will",
+                "value": 0
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "walk",
+                "value": 5
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "swim",
+                "value": 40
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.piranha",
+                  "faces": 4,
+                  "fixedCount": 1,
+                  "fixedBaseHitPoints": 2
+                }
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "bite",
+                "value": {
+                  "id": "bite",
+                  "delivery": "melee",
+                  "governingAbility": "dexterity",
+                  "functionalAnatomyId": "jaw",
+                  "damageProfile": {
+                    "damageDice": [
+                      {
+                        "damageTypeId": "piercing",
+                        "count": 0,
+                        "faces": 0,
+                        "staticModifier": 1
+                      }
+                    ],
+                    "reachFeet": 5
+                  }
+                }
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.water-breathing",
+                "value": true
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.blood-frenzy",
+                "value": true
+              },
+              {
+                "section": "senses",
+                "key": "sense.darkvision",
+                "value": 30
+              }
+            ]
+          },
+          {
+            "level": 2,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 1
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.piranha",
+                  "faces": 4,
+                  "fixedCount": 2,
+                  "fixedBaseHitPoints": 6
+                }
+              },
+              {
+                "section": "abilityScores",
+                "key": "constitution",
+                "value": 10
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "bite",
+                "value": {
+                  "id": "bite",
+                  "delivery": "melee",
+                  "governingAbility": "dexterity",
+                  "functionalAnatomyId": "jaw",
+                  "damageProfile": {
+                    "damageDice": [
+                      {
+                        "damageTypeId": "piercing",
+                        "count": 1,
+                        "faces": 4
+                      }
+                    ],
+                    "reachFeet": 5
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "level": 3,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 2
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.piranha",
+                  "faces": 4,
+                  "fixedCount": 3,
+                  "fixedBaseHitPoints": 9
+                }
+              },
+              {
+                "section": "abilityScores",
+                "key": "dexterity",
+                "value": 18
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "creature-preset-set.piranha",
+      "name": "Piranha statblock presets",
+      "kind": "creaturePresetSet",
+      "presets": [
+        {
+          "id": "piranha",
+          "name": "Piranha",
+          "totalLevel": 1
+        }
+      ]
+    },
+    {
+      "id": "creature-progression.shark",
+      "name": "Shark Family",
+      "kind": "creatureProgression",
+      "catalogReferences": [
+        "creature-type.beast",
+        "trait.creature.water-breathing"
+      ],
+      "progression": {
+        "layer": "Family",
+        "parentIds": [],
+        "changes": [
+          {
+            "level": 1,
+            "set": [
+              {
+                "section": "creatureTypeIds",
+                "key": "creature-type.beast",
+                "value": true
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.water-breathing",
+                "value": true
+              },
+              {
+                "section": "functionalAnatomy",
+                "key": "jaw",
+                "value": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "creature-progression.reef-shark",
+      "name": "Reef Shark progression",
+      "kind": "creatureProgression",
+      "catalogReferences": [
+        "creature-progression.shark",
+        "trait.creature.pack-tactics"
+      ],
+      "progression": {
+        "layer": "Creature",
+        "parentIds": [
+          "creature-progression.shark"
+        ],
+        "changes": [
+          {
+            "level": 1,
+            "set": [
+              {
+                "section": "sizeId",
+                "value": "size.medium"
+              },
+              {
+                "section": "defenseContributions",
+                "key": "size",
+                "value": 0
+              },
+              {
+                "section": "defenseContributions",
+                "key": "natural-armor",
+                "value": 1
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 0
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 2
+              },
+              {
+                "section": "resources",
+                "value": []
+              },
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 14
+              },
+              {
+                "section": "abilityScores",
+                "key": "dexterity",
+                "value": 13
+              },
+              {
+                "section": "abilityScores",
+                "key": "constitution",
+                "value": 12
+              },
+              {
+                "section": "abilityScores",
+                "key": "intelligence",
+                "value": 1
+              },
+              {
+                "section": "abilityScores",
+                "key": "wisdom",
+                "value": 10
+              },
+              {
+                "section": "abilityScores",
+                "key": "charisma",
+                "value": 4
+              },
+              {
+                "section": "baseSaves",
+                "key": "fortitude",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "reflex",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "will",
+                "value": 0
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "walk",
+                "value": 5
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "swim",
+                "value": 30
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.reef-shark",
+                  "faces": 8,
+                  "fixedCount": 1,
+                  "fixedBaseHitPoints": 4
+                }
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "bite",
+                "value": {
+                  "id": "bite",
+                  "delivery": "melee",
+                  "governingAbility": "strength",
+                  "functionalAnatomyId": "jaw",
+                  "damageProfile": {
+                    "damageDice": [
+                      {
+                        "damageTypeId": "piercing",
+                        "count": 2,
+                        "faces": 4
+                      }
+                    ],
+                    "reachFeet": 5,
+                    "governingAbilityDamageGroupIndex": 0
+                  }
+                }
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.pack-tactics",
+                "value": true
+              },
+              {
+                "section": "senses",
+                "key": "sense.blindsight",
+                "value": 30
+              }
+            ]
+          },
+          {
+            "level": 2,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 1
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.reef-shark",
+                  "faces": 8,
+                  "fixedCount": 2,
+                  "fixedBaseHitPoints": 9
+                }
+              }
+            ]
+          },
+          {
+            "level": 3,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 2
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.reef-shark",
+                  "faces": 8,
+                  "fixedCount": 3,
+                  "fixedBaseHitPoints": 14
+                }
+              }
+            ]
+          },
+          {
+            "level": 4,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 3
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.reef-shark",
+                  "faces": 8,
+                  "fixedCount": 4,
+                  "fixedBaseHitPoints": 18
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "creature-preset-set.reef-shark",
+      "name": "Reef Shark statblock presets",
+      "kind": "creaturePresetSet",
+      "presets": [
+        {
+          "id": "reef-shark",
+          "name": "Reef Shark",
+          "totalLevel": 4
+        }
+      ]
+    },
+    {
+      "id": "creature-progression.hunter-shark",
+      "name": "Hunter Shark progression",
+      "kind": "creatureProgression",
+      "catalogReferences": [
+        "creature-progression.shark",
+        "trait.creature.blood-frenzy"
+      ],
+      "progression": {
+        "layer": "Creature",
+        "parentIds": [
+          "creature-progression.shark"
+        ],
+        "changes": [
+          {
+            "level": 1,
+            "set": [
+              {
+                "section": "sizeId",
+                "value": "size.large"
+              },
+              {
+                "section": "defenseContributions",
+                "key": "size",
+                "value": -1
+              },
+              {
+                "section": "defenseContributions",
+                "key": "natural-armor",
+                "value": 2
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 0
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 2
+              },
+              {
+                "section": "resources",
+                "value": []
+              },
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 18
+              },
+              {
+                "section": "abilityScores",
+                "key": "dexterity",
+                "value": 13
+              },
+              {
+                "section": "abilityScores",
+                "key": "constitution",
+                "value": 14
+              },
+              {
+                "section": "abilityScores",
+                "key": "intelligence",
+                "value": 1
+              },
+              {
+                "section": "abilityScores",
+                "key": "wisdom",
+                "value": 10
+              },
+              {
+                "section": "abilityScores",
+                "key": "charisma",
+                "value": 4
+              },
+              {
+                "section": "baseSaves",
+                "key": "fortitude",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "reflex",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "will",
+                "value": 0
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "walk",
+                "value": 5
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "swim",
+                "value": 40
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.hunter-shark",
+                  "faces": 10,
+                  "fixedCount": 1,
+                  "fixedBaseHitPoints": 6
+                }
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "bite",
+                "value": {
+                  "id": "bite",
+                  "delivery": "melee",
+                  "governingAbility": "strength",
+                  "functionalAnatomyId": "jaw",
+                  "damageProfile": {
+                    "damageDice": [
+                      {
+                        "damageTypeId": "piercing",
+                        "count": 2,
+                        "faces": 6
+                      }
+                    ],
+                    "reachFeet": 5,
+                    "governingAbilityDamageGroupIndex": 0
+                  }
+                }
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.blood-frenzy",
+                "value": true
+              },
+              {
+                "section": "senses",
+                "key": "sense.blindsight",
+                "value": 30
+              }
+            ]
+          },
+          {
+            "level": 2,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 1
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.hunter-shark",
+                  "faces": 10,
+                  "fixedCount": 2,
+                  "fixedBaseHitPoints": 11
+                }
+              }
+            ]
+          },
+          {
+            "level": 3,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 2
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.hunter-shark",
+                  "faces": 10,
+                  "fixedCount": 3,
+                  "fixedBaseHitPoints": 16
+                }
+              }
+            ]
+          },
+          {
+            "level": 4,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 3
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.hunter-shark",
+                  "faces": 10,
+                  "fixedCount": 4,
+                  "fixedBaseHitPoints": 22
+                }
+              }
+            ]
+          },
+          {
+            "level": 5,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 4
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.hunter-shark",
+                  "faces": 10,
+                  "fixedCount": 5,
+                  "fixedBaseHitPoints": 28
+                }
+              }
+            ]
+          },
+          {
+            "level": 6,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 5
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.hunter-shark",
+                  "faces": 10,
+                  "fixedCount": 6,
+                  "fixedBaseHitPoints": 33
+                }
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "bite",
+                "value": {
+                  "id": "bite",
+                  "delivery": "melee",
+                  "governingAbility": "strength",
+                  "functionalAnatomyId": "jaw",
+                  "damageProfile": {
+                    "damageDice": [
+                      {
+                        "damageTypeId": "piercing",
+                        "count": 3,
+                        "faces": 6
+                      }
+                    ],
+                    "reachFeet": 5,
+                    "governingAbilityDamageGroupIndex": 0
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "creature-preset-set.hunter-shark",
+      "name": "Hunter Shark statblock presets",
+      "kind": "creaturePresetSet",
+      "presets": [
+        {
+          "id": "hunter-shark",
+          "name": "Hunter Shark",
+          "totalLevel": 6
+        }
+      ]
+    },
+    {
+      "id": "creature-progression.giant-shark",
+      "name": "Giant Shark progression",
+      "kind": "creatureProgression",
+      "catalogReferences": [
+        "creature-progression.shark",
+        "trait.creature.blood-frenzy",
+        "trait.creature.shark-double-bite"
+      ],
+      "progression": {
+        "layer": "Creature",
+        "parentIds": [
+          "creature-progression.shark"
+        ],
+        "changes": [
+          {
+            "level": 1,
+            "set": [
+              {
+                "section": "sizeId",
+                "value": "size.huge"
+              },
+              {
+                "section": "defenseContributions",
+                "key": "size",
+                "value": -2
+              },
+              {
+                "section": "defenseContributions",
+                "key": "natural-armor",
+                "value": 3
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 0
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 2
+              },
+              {
+                "section": "resources",
+                "value": []
+              },
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 22
+              },
+              {
+                "section": "abilityScores",
+                "key": "dexterity",
+                "value": 11
+              },
+              {
+                "section": "abilityScores",
+                "key": "constitution",
+                "value": 20
+              },
+              {
+                "section": "abilityScores",
+                "key": "intelligence",
+                "value": 1
+              },
+              {
+                "section": "abilityScores",
+                "key": "wisdom",
+                "value": 10
+              },
+              {
+                "section": "abilityScores",
+                "key": "charisma",
+                "value": 5
+              },
+              {
+                "section": "baseSaves",
+                "key": "fortitude",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "reflex",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "will",
+                "value": 0
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "walk",
+                "value": 5
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "swim",
+                "value": 60
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.giant-shark",
+                  "faces": 12,
+                  "fixedCount": 1,
+                  "fixedBaseHitPoints": 6
+                }
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "bite",
+                "value": {
+                  "id": "bite",
+                  "delivery": "melee",
+                  "governingAbility": "strength",
+                  "functionalAnatomyId": "jaw",
+                  "damageProfile": {
+                    "damageDice": [
+                      {
+                        "damageTypeId": "piercing",
+                        "count": 2,
+                        "faces": 8
+                      }
+                    ],
+                    "reachFeet": 5,
+                    "governingAbilityDamageGroupIndex": 0
+                  }
+                }
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.blood-frenzy",
+                "value": true
+              },
+              {
+                "section": "senses",
+                "key": "sense.blindsight",
+                "value": 60
+              }
+            ]
+          },
+          {
+            "level": 2,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 1
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.giant-shark",
+                  "faces": 12,
+                  "fixedCount": 2,
+                  "fixedBaseHitPoints": 13
+                }
+              }
+            ]
+          },
+          {
+            "level": 3,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 2
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.giant-shark",
+                  "faces": 12,
+                  "fixedCount": 3,
+                  "fixedBaseHitPoints": 19
+                }
+              }
+            ]
+          },
+          {
+            "level": 4,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 3
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.giant-shark",
+                  "faces": 12,
+                  "fixedCount": 4,
+                  "fixedBaseHitPoints": 26
+                }
+              }
+            ]
+          },
+          {
+            "level": 5,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 4
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.giant-shark",
+                  "faces": 12,
+                  "fixedCount": 5,
+                  "fixedBaseHitPoints": 32
+                }
+              }
+            ]
+          },
+          {
+            "level": 6,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 5
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.giant-shark",
+                  "faces": 12,
+                  "fixedCount": 6,
+                  "fixedBaseHitPoints": 39
+                }
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "bite",
+                "value": {
+                  "id": "bite",
+                  "delivery": "melee",
+                  "governingAbility": "strength",
+                  "functionalAnatomyId": "jaw",
+                  "damageProfile": {
+                    "damageDice": [
+                      {
+                        "damageTypeId": "piercing",
+                        "count": 3,
+                        "faces": 10
+                      }
+                    ],
+                    "reachFeet": 5,
+                    "governingAbilityDamageGroupIndex": 0
+                  }
+                }
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.shark-double-bite",
+                "value": true
+              }
+            ]
+          },
+          {
+            "level": 7,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 6
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.giant-shark",
+                  "faces": 12,
+                  "fixedCount": 7,
+                  "fixedBaseHitPoints": 45
+                }
+              }
+            ]
+          },
+          {
+            "level": 8,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 7
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.giant-shark",
+                  "faces": 12,
+                  "fixedCount": 8,
+                  "fixedBaseHitPoints": 52
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "creature-preset-set.giant-shark",
+      "name": "Giant Shark statblock presets",
+      "kind": "creaturePresetSet",
+      "presets": [
+        {
+          "id": "giant-shark",
+          "name": "Giant Shark",
+          "totalLevel": 8
+        }
+      ]
+    },
+    {
+      "id": "creature-progression.cetacean",
+      "name": "Cetacean Family",
+      "kind": "creatureProgression",
+      "catalogReferences": [
+        "creature-type.beast"
+      ],
+      "progression": {
+        "layer": "Family",
+        "parentIds": [],
+        "changes": [
+          {
+            "level": 1,
+            "set": [
+              {
+                "section": "creatureTypeIds",
+                "key": "creature-type.beast",
+                "value": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "creature-progression.killer-whale",
+      "name": "Killer Whale progression",
+      "kind": "creatureProgression",
+      "catalogReferences": [
+        "creature-progression.cetacean",
+        "trait.creature.whale-hold-breath",
+        "trait.creature.whale-echolocation",
+        "trait.creature.whale-keen-hearing"
+      ],
+      "progression": {
+        "layer": "Creature",
+        "parentIds": [
+          "creature-progression.cetacean"
+        ],
+        "changes": [
+          {
+            "level": 1,
+            "set": [
+              {
+                "section": "sizeId",
+                "value": "size.huge"
+              },
+              {
+                "section": "defenseContributions",
+                "key": "size",
+                "value": -2
+              },
+              {
+                "section": "defenseContributions",
+                "key": "natural-armor",
+                "value": 2
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 0
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 2
+              },
+              {
+                "section": "functionalAnatomy",
+                "key": "jaw",
+                "value": true
+              },
+              {
+                "section": "resources",
+                "value": []
+              },
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 18
+              },
+              {
+                "section": "abilityScores",
+                "key": "dexterity",
+                "value": 10
+              },
+              {
+                "section": "abilityScores",
+                "key": "constitution",
+                "value": 12
+              },
+              {
+                "section": "abilityScores",
+                "key": "intelligence",
+                "value": 3
+              },
+              {
+                "section": "abilityScores",
+                "key": "wisdom",
+                "value": 12
+              },
+              {
+                "section": "abilityScores",
+                "key": "charisma",
+                "value": 7
+              },
+              {
+                "section": "baseSaves",
+                "key": "fortitude",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "reflex",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "will",
+                "value": 0
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "walk",
+                "value": 5
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "swim",
+                "value": 60
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.killer-whale",
+                  "faces": 12,
+                  "fixedCount": 1,
+                  "fixedBaseHitPoints": 7
+                }
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "bite",
+                "value": {
+                  "id": "bite",
+                  "delivery": "melee",
+                  "governingAbility": "strength",
+                  "functionalAnatomyId": "jaw",
+                  "damageProfile": {
+                    "damageDice": [
+                      {
+                        "damageTypeId": "piercing",
+                        "count": 3,
+                        "faces": 6
+                      }
+                    ],
+                    "reachFeet": 5,
+                    "governingAbilityDamageGroupIndex": 0
+                  }
+                }
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.whale-hold-breath",
+                "value": true
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.whale-echolocation",
+                "value": true
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.whale-keen-hearing",
+                "value": true
+              },
+              {
+                "section": "senses",
+                "key": "sense.blindsight",
+                "value": 120
+              }
+            ]
+          },
+          {
+            "level": 2,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 1
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.killer-whale",
+                  "faces": 12,
+                  "fixedCount": 2,
+                  "fixedBaseHitPoints": 14
+                }
+              }
+            ]
+          },
+          {
+            "level": 3,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 2
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.killer-whale",
+                  "faces": 12,
+                  "fixedCount": 3,
+                  "fixedBaseHitPoints": 20
+                }
+              }
+            ]
+          },
+          {
+            "level": 4,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 3
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.killer-whale",
+                  "faces": 12,
+                  "fixedCount": 4,
+                  "fixedBaseHitPoints": 27
+                }
+              }
+            ]
+          },
+          {
+            "level": 5,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 4
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.killer-whale",
+                  "faces": 12,
+                  "fixedCount": 5,
+                  "fixedBaseHitPoints": 34
+                }
+              }
+            ]
+          },
+          {
+            "level": 6,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 5
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.killer-whale",
+                  "faces": 12,
+                  "fixedCount": 6,
+                  "fixedBaseHitPoints": 40
+                }
+              }
+            ]
+          },
+          {
+            "level": 7,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 6
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.killer-whale",
+                  "faces": 12,
+                  "fixedCount": 7,
+                  "fixedBaseHitPoints": 47
+                }
+              }
+            ]
+          },
+          {
+            "level": 8,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 7
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.killer-whale",
+                  "faces": 12,
+                  "fixedCount": 8,
+                  "fixedBaseHitPoints": 53
+                }
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "bite",
+                "value": {
+                  "id": "bite",
+                  "delivery": "melee",
+                  "governingAbility": "strength",
+                  "functionalAnatomyId": "jaw",
+                  "damageProfile": {
+                    "damageDice": [
+                      {
+                        "damageTypeId": "piercing",
+                        "count": 5,
+                        "faces": 6
+                      }
+                    ],
+                    "reachFeet": 5,
+                    "governingAbilityDamageGroupIndex": 0
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "level": 9,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 8
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.killer-whale",
+                  "faces": 12,
+                  "fixedCount": 9,
+                  "fixedBaseHitPoints": 60
+                }
+              }
+            ]
+          },
+          {
+            "level": 10,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 9
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.killer-whale",
+                  "faces": 12,
+                  "fixedCount": 10,
+                  "fixedBaseHitPoints": 66
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "creature-preset-set.killer-whale",
+      "name": "Killer Whale statblock presets",
+      "kind": "creaturePresetSet",
+      "presets": [
+        {
+          "id": "killer-whale",
+          "name": "Killer Whale",
+          "totalLevel": 10
+        }
+      ]
+    }
+  ]
+}

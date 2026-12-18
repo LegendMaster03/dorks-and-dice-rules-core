@@ -319,6 +319,38 @@ public sealed class NativePrivateReferenceApiTests
     }
 
     [Fact]
+    public async Task DragonReferenceIsSnapshotBoundAndReadOnly()
+    {
+        await using var host = await TestHost.StartAsync(new SiteHandler(_ => Identity()), foreign: true);
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root is not null && !File.Exists(Path.Combine(root.FullName, "RulesCore.slnx"))) root = root.Parent;
+        Assert.NotNull(root);
+        var catalog = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(
+            Path.Combine(root!.FullName, "data", "rulesets"), "first-party-001"));
+        host.App.Services.GetRequiredService<NativeCatalogRegistry>().GetStore("first-party-001").Publish(catalog);
+        const string route = "/api/private/rulesets/first-party-001/creature-reference/monster.dragon-gold";
+        string uri = route + "?fingerprint=" + catalog.Fingerprint + "&level=7";
+        using var valid = await host.Client.SendAsync(host.TicketRequest(uri));
+        Assert.Equal(HttpStatusCode.OK, valid.StatusCode);
+        Assert.True(valid.Headers.CacheControl?.NoStore);
+        var data = await valid.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(5, data.GetProperty("presets").GetArrayLength());
+        Assert.Equal(7, data.GetProperty("preview").GetProperty("creatureLevel").GetInt32());
+        Assert.Equal(HttpStatusCode.Unauthorized, (await host.Client.GetAsync(uri)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await host.Client.SendAsync(host.TicketRequest(
+            route + "?fingerprint=stale&level=7"))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await host.Client.SendAsync(host.TicketRequest(
+            uri + "&level=8"))).StatusCode);
+        using var wolf = await host.Client.SendAsync(host.TicketRequest(
+            "/api/private/rulesets/first-party-001/creature-reference/monster.wolf?fingerprint=" + catalog.Fingerprint));
+        Assert.Equal(HttpStatusCode.OK, wolf.StatusCode);
+        var wolfData = await wolf.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(1, wolfData.GetProperty("minimumLevel").GetInt32());
+        Assert.Equal(8, wolfData.GetProperty("maximumLevel").GetInt32());
+        Assert.Equal(2, wolfData.GetProperty("preview").GetProperty("creatureLevel").GetInt32());
+    }
+
+    [Fact]
     public async Task ClassReferenceCalculationsUseCurrentAuthorizedSnapshotWithoutCharacterAuthority()
     {
         await using var host = await TestHost.StartAsync(new SiteHandler(_ => Identity()), foreign: true);

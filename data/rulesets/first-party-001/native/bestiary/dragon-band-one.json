@@ -1,0 +1,154 @@
+{
+  "entries": [
+    {
+      "id": "monster.dragon-black",
+      "name": "Black Dragon (native progression)",
+      "kind": "monster",
+      "catalogReferences": [
+        "creature-progression.dragon-black",
+        "creature-preset-set.dragon-band-one"
+      ],
+      "definition": {
+        "progressionId": "creature-progression.dragon-black",
+        "minimumLevel": 1,
+        "maximumLevel": 20,
+        "presetSetId": "creature-preset-set.dragon-band-one"
+      }
+    },
+    {
+      "id": "monster.dragon-blue",
+      "name": "Blue Dragon (native progression)",
+      "kind": "monster",
+      "catalogReferences": [
+        "creature-progression.dragon-blue",
+        "creature-preset-set.dragon-band-one"
+      ],
+      "definition": {
+        "progressionId": "creature-progression.dragon-blue",
+        "minimumLevel": 1,
+        "maximumLevel": 20,
+        "presetSetId": "creature-preset-set.dragon-band-one"
+      }
+    },
+    {
+      "id": "monster.dragon-green",
+      "name": "Green Dragon (native progression)",
+      "kind": "monster",
+      "catalogReferences": [
+        "creature-progression.dragon-green",
+        "creature-preset-set.dragon-band-one"
+      ],
+      "definition": {
+        "progressionId": "creature-progression.dragon-green",
+        "minimumLevel": 1,
+        "maximumLevel": 20,
+        "presetSetId": "creature-preset-set.dragon-band-one"
+      }
+    },
+    {
+      "id": "monster.dragon-red",
+      "name": "Red Dragon (native progression)",
+      "kind": "monster",
+      "catalogReferences": [
+        "creature-progression.dragon-red",
+        "creature-preset-set.dragon-band-one"
+      ],
+      "definition": {
+        "progressionId": "creature-progression.dragon-red",
+        "minimumLevel": 1,
+        "maximumLevel": 20,
+        "presetSetId": "creature-preset-set.dragon-band-one"
+      }
+    },
+    {
+      "id": "monster.dragon-white",
+      "name": "White Dragon (native progression)",
+      "kind": "monster",
+      "catalogReferences": [
+        "creature-progression.dragon-white",
+        "creature-preset-set.dragon-band-one"
+      ],
+      "definition": {
+        "progressionId": "creature-progression.dragon-white",
+        "minimumLevel": 1,
+        "maximumLevel": 20,
+        "presetSetId": "creature-preset-set.dragon-band-one"
+      }
+    },
+    {
+      "id": "monster.dragon-brass",
+      "name": "Brass Dragon (native progression)",
+      "kind": "monster",
+      "catalogReferences": [
+        "creature-progression.dragon-brass",
+        "creature-preset-set.dragon-band-one"
+      ],
+      "definition": {
+        "progressionId": "creature-progression.dragon-brass",
+        "minimumLevel": 1,
+        "maximumLevel": 20,
+        "presetSetId": "creature-preset-set.dragon-band-one"
+      }
+    },
+    {
+      "id": "monster.dragon-bronze",
+      "name": "Bronze Dragon (native progression)",
+      "kind": "monster",
+      "catalogReferences": [
+        "creature-progression.dragon-bronze",
+        "creature-preset-set.dragon-band-one"
+      ],
+      "definition": {
+        "progressionId": "creature-progression.dragon-bronze",
+        "minimumLevel": 1,
+        "maximumLevel": 20,
+        "presetSetId": "creature-preset-set.dragon-band-one"
+      }
+    },
+    {
+      "id": "monster.dragon-copper",
+      "name": "Copper Dragon (native progression)",
+      "kind": "monster",
+      "catalogReferences": [
+        "creature-progression.dragon-copper",
+        "creature-preset-set.dragon-band-one"
+      ],
+      "definition": {
+        "progressionId": "creature-progression.dragon-copper",
+        "minimumLevel": 1,
+        "maximumLevel": 20,
+        "presetSetId": "creature-preset-set.dragon-band-one"
+      }
+    },
+    {
+      "id": "monster.dragon-gold",
+      "name": "Gold Dragon (native progression)",
+      "kind": "monster",
+      "catalogReferences": [
+        "creature-progression.dragon-gold",
+        "creature-preset-set.dragon-band-one"
+      ],
+      "definition": {
+        "progressionId": "creature-progression.dragon-gold",
+        "minimumLevel": 1,
+        "maximumLevel": 20,
+        "presetSetId": "creature-preset-set.dragon-band-one"
+      }
+    },
+    {
+      "id": "monster.dragon-silver",
+      "name": "Silver Dragon (native progression)",
+      "kind": "monster",
+      "catalogReferences": [
+        "creature-progression.dragon-silver",
+        "creature-preset-set.dragon-band-one"
+      ],
+      "definition": {
+        "progressionId": "creature-progression.dragon-silver",
+        "minimumLevel": 1,
+        "maximumLevel": 20,
+        "presetSetId": "creature-preset-set.dragon-band-one"
+      }
+    }
+  ]
+}

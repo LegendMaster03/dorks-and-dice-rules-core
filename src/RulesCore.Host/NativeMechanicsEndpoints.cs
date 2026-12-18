@@ -117,6 +117,7 @@ public static class NativeMechanicsEndpoints
                     nativeSkillSourceComposition = true,
                     nativeCompetencySourceComposition = true,
                     nativeCharacterActionProjection = "partial-authored-and-equipped",
+                    nativeCreatureLevelProjection = "catalog-definition-preview",
                     nativeSkillModifierComposition = true,
                     nativeOriginHitPointComposition = true,
                     nativeHitDieEntitlements = "class-occurrence-pools",
@@ -474,8 +475,64 @@ public static class NativeMechanicsEndpoints
             };
         });
 
-        group.MapGet("/creatures/{entityId}", (string entityId,
+        group.MapGet("/npc-presets/{presetId}", (string presetId, string? origin, int? level,
             NativeCatalogStore store, HttpContext context) =>
+        {
+            var catalog = store.Snapshot;
+            if (catalog is null) return Error(503, "native_catalog_unavailable");
+            if (context.Request.Query.Keys.Any(key => key is not ("origin" or "level")) ||
+                context.Request.Query.Any(item => item.Value.Count != 1))
+                return Error(400, "invalid_npc_preset_query");
+            var result = new NativeOriginNpcPresets(catalog).Preview(presetId, origin, level);
+            return result.Status switch
+            {
+                "preview" => Results.Ok(result),
+                "unavailable" => Results.NotFound(result),
+                "invalid" => Results.Json(result, statusCode: 400),
+                _ => Results.Json(result, statusCode: 422)
+            };
+        });
+
+        group.MapGet("/creatures/{entityId}/swarm", (string entityId, int? level, string? size,
+            string? formation, string? footprint, string? attack, int? maximumHitPoints, int? currentHitPoints,
+            NativeCatalogStore store, HttpContext context) =>
+        {
+            var catalog = store.Snapshot;
+            if (catalog is null) return Error(503, "native_catalog_unavailable");
+            if (entityId.Length is < 2 or > 160 || entityId.Any(c =>
+                !(char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c is '-' or '.')) ||
+                context.Request.Query.Any(q => q.Value.Count != 1 || q.Key is not
+                    ("level" or "size" or "formation" or "footprint" or "attack" or "maximumHitPoints" or "currentHitPoints")) ||
+                formation is not (null or "loose" or "cohesive") ||
+                (size is not null && NativeCombatSize.Index(size) is null) ||
+                (footprint is not null && NativeCombatSize.Index(footprint) is null) ||
+                attack is { Length: < 1 or > 160 } ||
+                maximumHitPoints is < 2 or > 1000000 || currentHitPoints is < 0 or > 1000000)
+                return Error(400, "invalid_swarm_preview");
+            if (!catalog.TryGetById(entityId, out var entry) || entry?.Category != "monster")
+                return Error(404, "native_monster_unavailable");
+            var options = new NativeSwarmBuildOptions(
+                formation == "loose" ? NativeSwarmFormation.Loose : NativeSwarmFormation.Cohesive,
+                FootprintSizeId: footprint, MemberAttackId: attack, MaximumHitPoints: maximumHitPoints);
+            var swarm = new NativeCreatureProjector(catalog).GenerateSwarm(
+                "swarm-preview", entityId, level, options, currentHitPoints, size);
+            return swarm.Status == "preview" ? Results.Ok(swarm) : Results.Json(swarm, statusCode: 422);
+        });
+
+        group.MapGet("/creatures/{entityId}/presets", (string entityId, NativeCatalogStore store) =>
+        {
+            var catalog = store.Snapshot;
+            if (catalog is null) return Error(503, "native_catalog_unavailable");
+            if (entityId.Length is < 2 or > 160 || entityId.Any(c =>
+                !(char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c is '-' or '.')))
+                return Error(400, "invalid_entity_id");
+            if (!catalog.TryGetById(entityId, out var record) || record?.Category != "monster")
+                return Error(404, "native_monster_unavailable");
+            return Results.Ok(new NativeCreatureProjector(catalog).ListLevelPresets(entityId));
+        });
+
+        group.MapGet("/creatures/{entityId}", (string entityId, int? level, bool? advanced, string? impairedComponent, string? preset,
+            string? size, NativeCatalogStore store, HttpContext context) =>
         {
             var start = Stopwatch.GetTimestamp();
             var catalog = store.Snapshot;
@@ -483,7 +540,32 @@ public static class NativeMechanicsEndpoints
             if (entityId.Length is < 2 or > 160 || entityId.Any(c =>
                 !(char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c is '-' or '.')))
                 return Error(400, "invalid_entity_id");
-            var result = new NativeCreatureProjector(catalog).Project(entityId);
+            var projector = new NativeCreatureProjector(catalog);
+            if (preset is not null)
+            {
+                var choice = projector.ListLevelPresets(entityId).FirstOrDefault(x => x.Id == preset);
+                if (choice is null) return Error(404, "creature_preset_unavailable");
+                level ??= choice.TotalLevel;
+                size ??= choice.SizeId;
+            }
+            if ((advanced == true || impairedComponent is not null) && level is null)
+                return Error(400, "creature_level_required");
+            if (impairedComponent is { Length: > 160 }) return Error(400, "invalid_component_id");
+            level ??= projector.DefaultPreviewLevel(entityId);
+            if (size is not null && NativeCombatSize.Index(size) is null) return Error(400, "invalid_creature_size");
+            if (size is not null && level is null) return Error(422, "creature_progression_required");
+            if (level is int chosenLevel)
+            {
+                var preview = projector.ProjectAtLevel(entityId, chosenLevel, advanced == true, impairedComponent, size);
+                Timing(context, "native-creature-level-project", start);
+                return preview.Status switch
+                {
+                    "unavailable" => Results.NotFound(preview),
+                    "unsupported" or "invalid" => Results.Json(preview, statusCode: 422),
+                    _ => Results.Ok(preview)
+                };
+            }
+            var result = projector.Project(entityId);
             Timing(context, "native-creature-project", start);
             return result.Status == "unavailable" ? Results.NotFound(result) : Results.Ok(result);
         });

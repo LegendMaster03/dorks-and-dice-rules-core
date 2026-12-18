@@ -1,0 +1,810 @@
+{
+  "entries": [
+    {
+      "id": "trait.creature.goat-sure-footed",
+      "name": "Sure-Footed",
+      "kind": "trait",
+      "description": "The goat has Advantage on Fortitude and Reflex saves against effects that would make it Prone.",
+      "catalogReferences": [
+        "condition.prone"
+      ]
+    },
+    {
+      "id": "trait.creature.goat-ram-run-up",
+      "name": "Ram Run-Up",
+      "kind": "trait",
+      "description": "If the goat moves at least 20 feet straight toward a target immediately before hitting it with Ram, the hit deals 1d4 bludgeoning damage instead of its ordinary damage."
+    },
+    {
+      "id": "trait.creature.goat-toppling-charge",
+      "name": "Toppling Charge",
+      "kind": "trait",
+      "description": "If the goat moves at least 20 feet straight toward a target immediately before hitting it with Ram, and the target is its current size or smaller, the hit deals an extra 2d4 bludgeoning damage and the target falls Prone.",
+      "catalogReferences": [
+        "condition.prone"
+      ]
+    },
+    {
+      "id": "trait.creature.elk-toppling-charge",
+      "name": "Toppling Charge",
+      "kind": "trait",
+      "description": "If the elk moves at least 20 feet straight toward a target immediately before hitting it with Ram, and the target is its current size or smaller, the hit deals an extra 1d6 bludgeoning damage and the target falls Prone.",
+      "catalogReferences": [
+        "condition.prone"
+      ]
+    },
+    {
+      "id": "trait.creature.warhorse-toppling-charge",
+      "name": "Toppling Charge",
+      "kind": "trait",
+      "description": "If the warhorse moves at least 20 feet straight toward a target immediately before hitting it with Hooves, and the target is its current size or smaller, the hit deals an extra 2d4 bludgeoning damage and the target falls Prone.",
+      "catalogReferences": [
+        "condition.prone"
+      ]
+    },
+    {
+      "id": "creature-progression.elk",
+      "name": "Elk progression",
+      "kind": "creatureProgression",
+      "catalogReferences": [
+        "creature-type.beast",
+        "trait.creature.elk-toppling-charge",
+        "skill.perception"
+      ],
+      "progression": {
+        "layer": "Creature",
+        "parentIds": [],
+        "changes": [
+          {
+            "level": 1,
+            "set": [
+              {
+                "section": "sizeId",
+                "value": "size.large"
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "walk",
+                "value": 50
+              },
+              {
+                "section": "defenseContributions",
+                "key": "size",
+                "value": -1
+              },
+              {
+                "section": "defenseContributions",
+                "key": "natural-armor",
+                "value": 0
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 0
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 2
+              },
+              {
+                "section": "resources",
+                "value": []
+              },
+              {
+                "section": "baseSaves",
+                "key": "fortitude",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "reflex",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "will",
+                "value": 0
+              },
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 16
+              },
+              {
+                "section": "abilityScores",
+                "key": "dexterity",
+                "value": 10
+              },
+              {
+                "section": "abilityScores",
+                "key": "constitution",
+                "value": 11
+              },
+              {
+                "section": "abilityScores",
+                "key": "intelligence",
+                "value": 2
+              },
+              {
+                "section": "abilityScores",
+                "key": "wisdom",
+                "value": 10
+              },
+              {
+                "section": "abilityScores",
+                "key": "charisma",
+                "value": 6
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.elk",
+                  "faces": 10,
+                  "fixedCount": 1,
+                  "fixedBaseHitPoints": 5
+                }
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "ram",
+                "value": {
+                  "id": "ram",
+                  "delivery": "melee",
+                  "governingAbility": "strength",
+                  "functionalAnatomyId": "head",
+                  "damageProfile": {
+                    "damageDice": [
+                      {
+                        "damageTypeId": "bludgeoning",
+                        "count": 1,
+                        "faces": 6
+                      }
+                    ],
+                    "reachFeet": 5,
+                    "governingAbilityDamageGroupIndex": 0
+                  }
+                }
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.elk-toppling-charge",
+                "value": true
+              },
+              {
+                "section": "creatureTypeIds",
+                "key": "creature-type.beast",
+                "value": true
+              },
+              {
+                "section": "functionalAnatomy",
+                "key": "head",
+                "value": true
+              },
+              {
+                "section": "senses",
+                "key": "sense.darkvision",
+                "value": 60
+              },
+              {
+                "section": "skills",
+                "key": "skill.perception",
+                "value": {
+                  "proficient": true
+                }
+              }
+            ]
+          },
+          {
+            "level": 2,
+            "set": [
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.elk",
+                  "faces": 10,
+                  "fixedCount": 2,
+                  "fixedBaseHitPoints": 11
+                }
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": 3,
+            "set": [
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.elk",
+                  "faces": 10,
+                  "fixedCount": 3,
+                  "fixedBaseHitPoints": 16
+                }
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 2
+              }
+            ]
+          },
+          {
+            "level": 4,
+            "set": [
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.elk",
+                  "faces": 10,
+                  "fixedCount": 4,
+                  "fixedBaseHitPoints": 22
+                }
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 3
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "creature-preset-set.elk",
+      "name": "Elk statblock presets",
+      "kind": "creaturePresetSet",
+      "presets": [
+        {
+          "id": "elk",
+          "name": "Elk",
+          "totalLevel": 2
+        }
+      ]
+    },
+    {
+      "id": "creature-progression.warhorse",
+      "name": "Warhorse progression",
+      "kind": "creatureProgression",
+      "catalogReferences": [
+        "creature-progression.equid",
+        "trait.creature.warhorse-toppling-charge"
+      ],
+      "progression": {
+        "layer": "Creature",
+        "parentIds": [
+          "creature-progression.equid"
+        ],
+        "changes": [
+          {
+            "level": 1,
+            "set": [
+              {
+                "section": "sizeId",
+                "value": "size.large"
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "walk",
+                "value": 60
+              },
+              {
+                "section": "defenseContributions",
+                "key": "size",
+                "value": -1
+              },
+              {
+                "section": "defenseContributions",
+                "key": "natural-armor",
+                "value": 0
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 0
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 2
+              },
+              {
+                "section": "resources",
+                "value": []
+              },
+              {
+                "section": "baseSaves",
+                "key": "fortitude",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "reflex",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "will",
+                "value": 0
+              },
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 18
+              },
+              {
+                "section": "abilityScores",
+                "key": "dexterity",
+                "value": 12
+              },
+              {
+                "section": "abilityScores",
+                "key": "constitution",
+                "value": 13
+              },
+              {
+                "section": "abilityScores",
+                "key": "intelligence",
+                "value": 2
+              },
+              {
+                "section": "abilityScores",
+                "key": "wisdom",
+                "value": 12
+              },
+              {
+                "section": "abilityScores",
+                "key": "charisma",
+                "value": 7
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.warhorse",
+                  "faces": 10,
+                  "fixedCount": 1,
+                  "fixedBaseHitPoints": 5
+                }
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "hooves",
+                "value": {
+                  "id": "hooves",
+                  "delivery": "melee",
+                  "governingAbility": "strength",
+                  "functionalAnatomyId": "hooves",
+                  "damageProfile": {
+                    "damageDice": [
+                      {
+                        "damageTypeId": "bludgeoning",
+                        "count": 1,
+                        "faces": 4
+                      }
+                    ],
+                    "reachFeet": 5,
+                    "governingAbilityDamageGroupIndex": 0
+                  }
+                }
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.warhorse-toppling-charge",
+                "value": true
+              }
+            ]
+          },
+          {
+            "level": 2,
+            "set": [
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.warhorse",
+                  "faces": 10,
+                  "fixedCount": 2,
+                  "fixedBaseHitPoints": 10
+                }
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": 3,
+            "set": [
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.warhorse",
+                  "faces": 10,
+                  "fixedCount": 3,
+                  "fixedBaseHitPoints": 16
+                }
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 2
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "hooves",
+                "value": {
+                  "id": "hooves",
+                  "delivery": "melee",
+                  "governingAbility": "strength",
+                  "functionalAnatomyId": "hooves",
+                  "damageProfile": {
+                    "damageDice": [
+                      {
+                        "damageTypeId": "bludgeoning",
+                        "count": 2,
+                        "faces": 4
+                      }
+                    ],
+                    "reachFeet": 5,
+                    "governingAbilityDamageGroupIndex": 0
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "level": 4,
+            "set": [
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.warhorse",
+                  "faces": 10,
+                  "fixedCount": 4,
+                  "fixedBaseHitPoints": 22
+                }
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 3
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "creature-preset-set.warhorse",
+      "name": "Warhorse statblock presets",
+      "kind": "creaturePresetSet",
+      "presets": [
+        {
+          "id": "warhorse",
+          "name": "Warhorse",
+          "totalLevel": 3
+        }
+      ]
+    },
+    {
+      "id": "creature-progression.goat",
+      "name": "Goat progression",
+      "kind": "creatureProgression",
+      "catalogReferences": [
+        "creature-type.beast",
+        "trait.creature.goat-sure-footed",
+        "trait.creature.goat-ram-run-up",
+        "skill.perception",
+        "trait.creature.goat-toppling-charge"
+      ],
+      "progression": {
+        "layer": "Creature",
+        "parentIds": [],
+        "changes": [
+          {
+            "level": 1,
+            "set": [
+              {
+                "section": "sizeId",
+                "value": "size.medium"
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "walk",
+                "value": 40
+              },
+              {
+                "section": "defenseContributions",
+                "key": "size",
+                "value": 0
+              },
+              {
+                "section": "defenseContributions",
+                "key": "natural-armor",
+                "value": 0
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 0
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 2
+              },
+              {
+                "section": "resources",
+                "value": []
+              },
+              {
+                "section": "baseSaves",
+                "key": "fortitude",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "reflex",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "will",
+                "value": 0
+              },
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 11
+              },
+              {
+                "section": "abilityScores",
+                "key": "dexterity",
+                "value": 10
+              },
+              {
+                "section": "abilityScores",
+                "key": "constitution",
+                "value": 11
+              },
+              {
+                "section": "abilityScores",
+                "key": "intelligence",
+                "value": 2
+              },
+              {
+                "section": "abilityScores",
+                "key": "wisdom",
+                "value": 10
+              },
+              {
+                "section": "abilityScores",
+                "key": "charisma",
+                "value": 5
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.goat",
+                  "faces": 8,
+                  "fixedCount": 1,
+                  "fixedBaseHitPoints": 4
+                }
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "ram",
+                "value": {
+                  "id": "ram",
+                  "delivery": "melee",
+                  "governingAbility": "strength",
+                  "functionalAnatomyId": "head",
+                  "damageProfile": {
+                    "damageDice": [
+                      {
+                        "damageTypeId": "bludgeoning",
+                        "count": 0,
+                        "faces": 0,
+                        "staticModifier": 1
+                      }
+                    ],
+                    "reachFeet": 5
+                  }
+                }
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.goat-sure-footed",
+                "value": true
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.goat-ram-run-up",
+                "value": true
+              },
+              {
+                "section": "creatureTypeIds",
+                "key": "creature-type.beast",
+                "value": true
+              },
+              {
+                "section": "functionalAnatomy",
+                "key": "head",
+                "value": true
+              },
+              {
+                "section": "senses",
+                "key": "sense.darkvision",
+                "value": 60
+              },
+              {
+                "section": "skills",
+                "key": "skill.perception",
+                "value": {
+                  "proficient": true
+                }
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "climb",
+                "value": 30
+              }
+            ]
+          },
+          {
+            "level": 2,
+            "set": [
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.goat",
+                  "faces": 8,
+                  "fixedCount": 2,
+                  "fixedBaseHitPoints": 9
+                }
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": 3,
+            "set": [
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.goat",
+                  "faces": 10,
+                  "fixedCount": 3,
+                  "fixedBaseHitPoints": 16
+                }
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 2
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "ram",
+                "value": {
+                  "id": "ram",
+                  "delivery": "melee",
+                  "governingAbility": "strength",
+                  "functionalAnatomyId": "head",
+                  "damageProfile": {
+                    "damageDice": [
+                      {
+                        "damageTypeId": "bludgeoning",
+                        "count": 1,
+                        "faces": 6
+                      }
+                    ],
+                    "reachFeet": 5,
+                    "governingAbilityDamageGroupIndex": 0
+                  }
+                }
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.goat-toppling-charge",
+                "value": true
+              },
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 17
+              },
+              {
+                "section": "abilityScores",
+                "key": "dexterity",
+                "value": 13
+              },
+              {
+                "section": "abilityScores",
+                "key": "constitution",
+                "value": 12
+              },
+              {
+                "section": "abilityScores",
+                "key": "intelligence",
+                "value": 3
+              },
+              {
+                "section": "abilityScores",
+                "key": "wisdom",
+                "value": 12
+              },
+              {
+                "section": "abilityScores",
+                "key": "charisma",
+                "value": 6
+              }
+            ],
+            "remove": [
+              {
+                "section": "referenceTraits",
+                "id": "trait.creature.goat-ram-run-up"
+              }
+            ]
+          },
+          {
+            "level": 4,
+            "set": [
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.goat",
+                  "faces": 10,
+                  "fixedCount": 4,
+                  "fixedBaseHitPoints": 22
+                }
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 3
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "creature-preset-set.goat",
+      "name": "Goat statblock presets",
+      "kind": "creaturePresetSet",
+      "presets": [
+        {
+          "id": "goat",
+          "name": "Goat",
+          "totalLevel": 1
+        },
+        {
+          "id": "giant-goat",
+          "name": "Giant Goat",
+          "totalLevel": 3,
+          "sizeId": "size.large"
+        }
+      ]
+    }
+  ]
+}

@@ -18,7 +18,7 @@ WORKING = PACKAGE / "working"
 MONSTERS = (
     "wolf", "baboon", "goblin-minion", "goblin-warrior", "goblin-boss",
     "hobgoblin-warrior", "hobgoblin-captain", "bugbear-stalker", "bugbear-warrior",
-    "weretiger", "brown-bear", "tiger", "priest", "aboleth", "lich", "adult-red-dragon",
+    "weretiger", "brown-bear", "tiger", "aboleth", "lich", "ancient-red-dragon",
 )
 def read(path):
     return json.loads(path.read_text(encoding="utf-8"))
@@ -49,6 +49,12 @@ class NativeContentRegressionTests(unittest.TestCase):
         for name in MONSTERS:
             self.assertIn("monster." + name, self.catalog)
         self.assertIn("class.warlock", self.catalog)
+        self.assertNotIn("monster.priest", self.catalog)
+        priest = self.catalog["npc-preset.priest"]
+        self.assertEqual("originNpcPreset", priest["kind"])
+        self.assertEqual("creature-advancement.origin-npc-magic-user", priest["definition"]["classId"])
+        self.assertIn("spell.spirit-guardians", priest["definition"]["spells"]["spellIds"])
+        self.assertNotIn("spellcastingResources", priest["definition"])
 
     def test_selected_monsters_preserve_stats_and_roles(self):
         for name in MONSTERS:
@@ -61,21 +67,18 @@ class NativeContentRegressionTests(unittest.TestCase):
                 self.assertEqual("retained-native-definition", source.pop("baselineStatus"))
                 selected_copy = deepcopy(selected)
                 selected_copy.pop("statBlockFoundationId")
+                if name in {"baboon", "brown-bear", "tiger"}:
+                    self.assertEqual("creature-progression." + name, selected["definition"]["progressionId"])
+                    self.assertNotIn("cr", selected["definition"])
+                    continue
                 if name == "wolf":
-                    self.assertEqual({
-                        "abilityScores": {
-                            "strength": 14, "dexterity": 15, "constitution": 12,
-                            "intelligence": 3, "wisdom": 12, "charisma": 6,
-                        },
-                        "movementSpeeds": {"walk": 40},
-                        "sizeId": "size.medium",
-                        "senses": {"sense.darkvision": 60},
-                        "creatureTypeId": "creature-type.beast",
-                        "challengeRating": 0.25,
-                        "hitDice": [{"poolId": "innate", "sourceId": "monster.wolf", "faces": 8,
-                                     "fixedCount": 2, "fixedBaseHitPoints": 9}],
-                        "resources": [],
-                    }, selected_copy["definition"].pop("nativeEffectiveProfile"))
+                    definition = selected["definition"]
+                    self.assertEqual("creature-progression.wolf", definition["progressionId"])
+                    self.assertEqual("creature-preset-set.wolf", definition["presetSetId"])
+                    self.assertNotIn("monster.dire-wolf", self.catalog)
+                    self.assertTrue((WORKING / "bestiary" / "dire-wolf.json").exists())
+                    self.assertNotIn("cr", definition)
+                    continue
                 self.assertEqual(source, selected_copy)
                 definition = selected["definition"]
                 self.assertTrue(definition["ac"])

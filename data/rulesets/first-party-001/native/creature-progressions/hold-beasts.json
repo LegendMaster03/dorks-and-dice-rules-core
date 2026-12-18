@@ -1,0 +1,2231 @@
+{
+  "entries": [
+    {
+      "id": "trait.creature.constrictor-coil-hold",
+      "name": "Constrict",
+      "kind": "trait",
+      "description": "Constrict (Action): Choose a creature of the snake’s current size or smaller within reach of its coils. Use native Grapple’s normal touch step with the coils. On a successful hold, the coils are occupied and the target takes the Constrict profile’s Bludgeoning damage. Constrict can not be used while the coils are occupied; the jaw remains free to Bite. Make the opposed check from native Grapple. The hold uses native Grapple for maintenance, escape, and release.",
+      "catalogReferences": [
+        "rule.grapple-procedure"
+      ]
+    },
+    {
+      "id": "trait.creature.constrictor-multiattack",
+      "name": "Multiattack",
+      "kind": "trait",
+      "description": "The snake can use one Bite and one Constrict as an Action. Having an occupied coil does not prevent Bite, but it prevents another Constrict."
+    },
+    {
+      "id": "creature-progression.constrictor-snake",
+      "name": "Constrictor Snake progression",
+      "kind": "creatureProgression",
+      "catalogReferences": [
+        "creature-type.beast",
+        "trait.creature.constrictor-coil-hold",
+        "trait.creature.constrictor-multiattack"
+      ],
+      "progression": {
+        "layer": "Creature",
+        "parentIds": [],
+        "changes": [
+          {
+            "level": 1,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 0
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 2
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.constrictor-snake",
+                  "faces": 10,
+                  "fixedCount": 1,
+                  "fixedBaseHitPoints": 5
+                }
+              },
+              {
+                "section": "creatureTypeIds",
+                "key": "creature-type.beast",
+                "value": true
+              },
+              {
+                "section": "sizeId",
+                "value": "size.large"
+              },
+              {
+                "section": "defenseContributions",
+                "key": "size",
+                "value": -1
+              },
+              {
+                "section": "defenseContributions",
+                "key": "natural-armor",
+                "value": 2
+              },
+              {
+                "section": "resources",
+                "value": []
+              },
+              {
+                "section": "baseSaves",
+                "key": "fortitude",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "reflex",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "will",
+                "value": 0
+              },
+              {
+                "section": "functionalAnatomy",
+                "key": "jaw",
+                "value": true
+              },
+              {
+                "section": "functionalAnatomy",
+                "key": "coils",
+                "value": true
+              },
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 15
+              },
+              {
+                "section": "abilityScores",
+                "key": "dexterity",
+                "value": 14
+              },
+              {
+                "section": "abilityScores",
+                "key": "constitution",
+                "value": 12
+              },
+              {
+                "section": "abilityScores",
+                "key": "intelligence",
+                "value": 1
+              },
+              {
+                "section": "abilityScores",
+                "key": "wisdom",
+                "value": 10
+              },
+              {
+                "section": "abilityScores",
+                "key": "charisma",
+                "value": 3
+              },
+              {
+                "section": "senses",
+                "key": "sense.blindsight",
+                "value": 10
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "walk",
+                "value": 30
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "swim",
+                "value": 30
+              },
+              {
+                "section": "skills",
+                "key": "skill.perception",
+                "value": {
+                  "proficient": true
+                }
+              },
+              {
+                "section": "skills",
+                "key": "skill.stealth",
+                "value": {
+                  "proficient": true
+                }
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "bite",
+                "value": {
+                  "id": "bite",
+                  "delivery": "melee",
+                  "governingAbility": "strength",
+                  "functionalAnatomyId": "jaw",
+                  "damageProfile": {
+                    "reachFeet": 5,
+                    "damageDice": [
+                      {
+                        "damageTypeId": "piercing",
+                        "count": 1,
+                        "faces": 6
+                      }
+                    ],
+                    "governingAbilityDamageGroupIndex": 0
+                  }
+                }
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "constrict",
+                "value": {
+                  "id": "constrict",
+                  "delivery": "melee",
+                  "governingAbility": "strength",
+                  "functionalAnatomyId": "coils",
+                  "damageProfile": {
+                    "reachFeet": 5,
+                    "damageDice": [
+                      {
+                        "damageTypeId": "bludgeoning",
+                        "count": 3,
+                        "faces": 4
+                      }
+                    ],
+                    "governingAbilityDamageGroupIndex": 0
+                  }
+                }
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.constrictor-coil-hold",
+                "value": true
+              }
+            ]
+          },
+          {
+            "level": 2,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 1
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 2
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.constrictor-snake",
+                  "faces": 10,
+                  "fixedCount": 2,
+                  "fixedBaseHitPoints": 11
+                }
+              }
+            ]
+          },
+          {
+            "level": 3,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 2
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 2
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.constrictor-snake",
+                  "faces": 10,
+                  "fixedCount": 3,
+                  "fixedBaseHitPoints": 16
+                }
+              }
+            ]
+          },
+          {
+            "level": 4,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 3
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 2
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.constrictor-snake",
+                  "faces": 10,
+                  "fixedCount": 4,
+                  "fixedBaseHitPoints": 23
+                }
+              },
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 17
+              }
+            ]
+          },
+          {
+            "level": 5,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 4
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 3
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.constrictor-snake",
+                  "faces": 10,
+                  "fixedCount": 5,
+                  "fixedBaseHitPoints": 29
+                }
+              }
+            ]
+          },
+          {
+            "level": 6,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 5
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 3
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.constrictor-snake",
+                  "faces": 10,
+                  "fixedCount": 6,
+                  "fixedBaseHitPoints": 36
+                }
+              }
+            ]
+          },
+          {
+            "level": 7,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 6
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 3
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.constrictor-snake",
+                  "faces": 10,
+                  "fixedCount": 7,
+                  "fixedBaseHitPoints": 43
+                }
+              },
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 19
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "bite",
+                "value": {
+                  "id": "bite",
+                  "delivery": "melee",
+                  "governingAbility": "strength",
+                  "functionalAnatomyId": "jaw",
+                  "damageProfile": {
+                    "reachFeet": 10,
+                    "damageDice": [
+                      {
+                        "damageTypeId": "piercing",
+                        "count": 2,
+                        "faces": 6
+                      }
+                    ],
+                    "governingAbilityDamageGroupIndex": 0
+                  }
+                }
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "constrict",
+                "value": {
+                  "id": "constrict",
+                  "delivery": "melee",
+                  "governingAbility": "strength",
+                  "functionalAnatomyId": "coils",
+                  "damageProfile": {
+                    "reachFeet": 10,
+                    "damageDice": [
+                      {
+                        "damageTypeId": "bludgeoning",
+                        "count": 2,
+                        "faces": 8
+                      }
+                    ],
+                    "governingAbilityDamageGroupIndex": 0
+                  }
+                }
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.constrictor-multiattack",
+                "value": true
+              }
+            ]
+          },
+          {
+            "level": 8,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 7
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 3
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.constrictor-snake",
+                  "faces": 10,
+                  "fixedCount": 8,
+                  "fixedBaseHitPoints": 52
+                }
+              }
+            ]
+          },
+          {
+            "level": 9,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 8
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 4
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.constrictor-snake",
+                  "faces": 10,
+                  "fixedCount": 9,
+                  "fixedBaseHitPoints": 60
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "creature-preset-set.constrictor-snake",
+      "name": "Constrictor Snake statblock presets",
+      "kind": "creaturePresetSet",
+      "presets": [
+        {
+          "id": "constrictor-snake",
+          "name": "Constrictor Snake",
+          "totalLevel": 2
+        },
+        {
+          "id": "giant-constrictor-snake",
+          "name": "Giant Constrictor Snake",
+          "totalLevel": 8,
+          "sizeId": "size.huge"
+        }
+      ]
+    },
+    {
+      "id": "trait.creature.crocodile-jaw-hold",
+      "name": "Jaw Hold",
+      "kind": "trait",
+      "description": "When Bite hits a creature of the crocodile’s current size or smaller, the hit supplies contact for a Grapple if the jaw is free. A successful hold occupies its single jaw; it can not Bite again while holding that target. The target is also Restrained by this particular hold, ending when the hold ends. Make the opposed check from native Grapple. The hold uses native Grapple for maintenance, escape, and release.",
+      "catalogReferences": [
+        "rule.grapple-procedure",
+        "condition.restrained"
+      ]
+    },
+    {
+      "id": "trait.creature.crocodile-tail-sweep",
+      "name": "Tail Sweep",
+      "kind": "trait",
+      "description": "Tail can not target the creature currently held in the crocodile’s jaw. On a Tail hit, a creature of the crocodile’s current size or smaller falls Prone.",
+      "catalogReferences": [
+        "rule.grapple-procedure",
+        "condition.prone"
+      ]
+    },
+    {
+      "id": "trait.creature.crocodile-multiattack",
+      "name": "Multiattack",
+      "kind": "trait",
+      "description": "The crocodile makes one Bite and one Tail attack as an Action when both are available. An occupied jaw does not prevent Tail against a legal target."
+    },
+    {
+      "id": "trait.creature.crocodilian-hold-breath",
+      "name": "Hold Breath",
+      "kind": "trait",
+      "description": "The crocodile can hold its breath for up to 1 hour."
+    },
+    {
+      "id": "creature-progression.crocodile",
+      "name": "Crocodile progression",
+      "kind": "creatureProgression",
+      "catalogReferences": [
+        "creature-type.beast",
+        "trait.creature.crocodile-jaw-hold",
+        "trait.creature.crocodile-tail-sweep",
+        "trait.creature.crocodile-multiattack",
+        "trait.creature.crocodilian-hold-breath"
+      ],
+      "progression": {
+        "layer": "Creature",
+        "parentIds": [],
+        "changes": [
+          {
+            "level": 1,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 0
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 2
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.crocodile",
+                  "faces": 10,
+                  "fixedCount": 1,
+                  "fixedBaseHitPoints": 5
+                }
+              },
+              {
+                "section": "creatureTypeIds",
+                "key": "creature-type.beast",
+                "value": true
+              },
+              {
+                "section": "sizeId",
+                "value": "size.large"
+              },
+              {
+                "section": "defenseContributions",
+                "key": "size",
+                "value": -1
+              },
+              {
+                "section": "defenseContributions",
+                "key": "natural-armor",
+                "value": 3
+              },
+              {
+                "section": "resources",
+                "value": []
+              },
+              {
+                "section": "baseSaves",
+                "key": "fortitude",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "reflex",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "will",
+                "value": 0
+              },
+              {
+                "section": "functionalAnatomy",
+                "key": "jaw",
+                "value": true
+              },
+              {
+                "section": "functionalAnatomy",
+                "key": "tail",
+                "value": true
+              },
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 15
+              },
+              {
+                "section": "abilityScores",
+                "key": "dexterity",
+                "value": 10
+              },
+              {
+                "section": "abilityScores",
+                "key": "constitution",
+                "value": 13
+              },
+              {
+                "section": "abilityScores",
+                "key": "intelligence",
+                "value": 2
+              },
+              {
+                "section": "abilityScores",
+                "key": "wisdom",
+                "value": 10
+              },
+              {
+                "section": "abilityScores",
+                "key": "charisma",
+                "value": 5
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "walk",
+                "value": 20
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "swim",
+                "value": 30
+              },
+              {
+                "section": "skills",
+                "key": "skill.stealth",
+                "value": {
+                  "proficient": true
+                }
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "bite",
+                "value": {
+                  "id": "bite",
+                  "delivery": "melee",
+                  "governingAbility": "strength",
+                  "functionalAnatomyId": "jaw",
+                  "damageProfile": {
+                    "reachFeet": 5,
+                    "damageDice": [
+                      {
+                        "damageTypeId": "piercing",
+                        "count": 1,
+                        "faces": 8
+                      }
+                    ],
+                    "governingAbilityDamageGroupIndex": 0
+                  }
+                }
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.crocodile-jaw-hold",
+                "value": true
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.crocodilian-hold-breath",
+                "value": true
+              }
+            ]
+          },
+          {
+            "level": 2,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 1
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 2
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.crocodile",
+                  "faces": 10,
+                  "fixedCount": 2,
+                  "fixedBaseHitPoints": 11
+                }
+              }
+            ]
+          },
+          {
+            "level": 3,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 2
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 2
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.crocodile",
+                  "faces": 10,
+                  "fixedCount": 3,
+                  "fixedBaseHitPoints": 16
+                }
+              }
+            ]
+          },
+          {
+            "level": 4,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 3
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 2
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.crocodile",
+                  "faces": 10,
+                  "fixedCount": 4,
+                  "fixedBaseHitPoints": 23
+                }
+              },
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 17
+              },
+              {
+                "section": "abilityScores",
+                "key": "constitution",
+                "value": 15
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "swim",
+                "value": 40
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "bite",
+                "value": {
+                  "id": "bite",
+                  "delivery": "melee",
+                  "governingAbility": "strength",
+                  "functionalAnatomyId": "jaw",
+                  "damageProfile": {
+                    "reachFeet": 5,
+                    "damageDice": [
+                      {
+                        "damageTypeId": "piercing",
+                        "count": 2,
+                        "faces": 8
+                      }
+                    ],
+                    "governingAbilityDamageGroupIndex": 0
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "level": 5,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 4
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 3
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.crocodile",
+                  "faces": 10,
+                  "fixedCount": 5,
+                  "fixedBaseHitPoints": 30
+                }
+              }
+            ]
+          },
+          {
+            "level": 6,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 5
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 3
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.crocodile",
+                  "faces": 10,
+                  "fixedCount": 6,
+                  "fixedBaseHitPoints": 39
+                }
+              }
+            ]
+          },
+          {
+            "level": 7,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 6
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 3
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.crocodile",
+                  "faces": 10,
+                  "fixedCount": 7,
+                  "fixedBaseHitPoints": 48
+                }
+              }
+            ]
+          },
+          {
+            "level": 8,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 7
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 3
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.crocodile",
+                  "faces": 10,
+                  "fixedCount": 8,
+                  "fixedBaseHitPoints": 58
+                }
+              },
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 21
+              },
+              {
+                "section": "abilityScores",
+                "key": "dexterity",
+                "value": 9
+              },
+              {
+                "section": "abilityScores",
+                "key": "constitution",
+                "value": 17
+              },
+              {
+                "section": "abilityScores",
+                "key": "charisma",
+                "value": 7
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "walk",
+                "value": 30
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "swim",
+                "value": 50
+              },
+              {
+                "section": "defenseContributions",
+                "key": "natural-armor",
+                "value": 5
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "bite",
+                "value": {
+                  "id": "bite",
+                  "delivery": "melee",
+                  "governingAbility": "strength",
+                  "functionalAnatomyId": "jaw",
+                  "damageProfile": {
+                    "reachFeet": 5,
+                    "damageDice": [
+                      {
+                        "damageTypeId": "piercing",
+                        "count": 3,
+                        "faces": 10
+                      }
+                    ],
+                    "governingAbilityDamageGroupIndex": 0
+                  }
+                }
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "tail",
+                "value": {
+                  "id": "tail",
+                  "delivery": "melee",
+                  "governingAbility": "strength",
+                  "functionalAnatomyId": "tail",
+                  "damageProfile": {
+                    "reachFeet": 10,
+                    "damageDice": [
+                      {
+                        "damageTypeId": "bludgeoning",
+                        "count": 3,
+                        "faces": 8
+                      }
+                    ],
+                    "governingAbilityDamageGroupIndex": 0
+                  }
+                }
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.crocodile-tail-sweep",
+                "value": true
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.crocodile-multiattack",
+                "value": true
+              }
+            ]
+          },
+          {
+            "level": 9,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 8
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 4
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.crocodile",
+                  "faces": 10,
+                  "fixedCount": 9,
+                  "fixedBaseHitPoints": 68
+                }
+              }
+            ]
+          },
+          {
+            "level": 10,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 9
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 4
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.crocodile",
+                  "faces": 10,
+                  "fixedCount": 10,
+                  "fixedBaseHitPoints": 75
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "creature-preset-set.crocodile",
+      "name": "Crocodile statblock presets",
+      "kind": "creaturePresetSet",
+      "presets": [
+        {
+          "id": "crocodile",
+          "name": "Crocodile",
+          "totalLevel": 2
+        },
+        {
+          "id": "giant-crocodile",
+          "name": "Giant Crocodile",
+          "totalLevel": 8,
+          "sizeId": "size.huge"
+        }
+      ]
+    },
+    {
+      "id": "trait.creature.independent-claw-holds",
+      "name": "Claw Holds",
+      "kind": "trait",
+      "description": "When a free left or right Claw hits a creature of the attacker’s current size or smaller, the hit supplies contact for a Grapple. A success occupies that one claw. The other claw may hold a separate target. An occupied claw can not make a Claw attack; unrelated attack anatomy stays available. Releasing or escaping one hold frees only its claw. Make the opposed check from native Grapple. The hold uses native Grapple for maintenance, escape, and release.",
+      "catalogReferences": [
+        "rule.grapple-procedure"
+      ]
+    },
+    {
+      "id": "trait.creature.giant-scorpion-multiattack",
+      "name": "Multiattack",
+      "kind": "trait",
+      "description": "As an Action, the scorpion may attack once with each free claw and once with its Stinger. Holding targets in its claws does not prevent the Sting, and Sting may target a held creature."
+    },
+    {
+      "id": "creature-progression.giant-crab",
+      "name": "Giant Crab progression",
+      "kind": "creatureProgression",
+      "catalogReferences": [
+        "creature-type.beast",
+        "trait.creature.amphibious",
+        "trait.creature.independent-claw-holds"
+      ],
+      "progression": {
+        "layer": "Creature",
+        "parentIds": [],
+        "changes": [
+          {
+            "level": 1,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 0
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 2
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.giant-crab",
+                  "faces": 8,
+                  "fixedCount": 1,
+                  "fixedBaseHitPoints": 4
+                }
+              },
+              {
+                "section": "creatureTypeIds",
+                "key": "creature-type.beast",
+                "value": true
+              },
+              {
+                "section": "sizeId",
+                "value": "size.medium"
+              },
+              {
+                "section": "defenseContributions",
+                "key": "size",
+                "value": 0
+              },
+              {
+                "section": "defenseContributions",
+                "key": "natural-armor",
+                "value": 4
+              },
+              {
+                "section": "resources",
+                "value": []
+              },
+              {
+                "section": "baseSaves",
+                "key": "fortitude",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "reflex",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "will",
+                "value": 0
+              },
+              {
+                "section": "functionalAnatomy",
+                "key": "left-claw",
+                "value": true
+              },
+              {
+                "section": "functionalAnatomy",
+                "key": "right-claw",
+                "value": true
+              },
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 13
+              },
+              {
+                "section": "abilityScores",
+                "key": "dexterity",
+                "value": 13
+              },
+              {
+                "section": "abilityScores",
+                "key": "constitution",
+                "value": 11
+              },
+              {
+                "section": "abilityScores",
+                "key": "intelligence",
+                "value": 1
+              },
+              {
+                "section": "abilityScores",
+                "key": "wisdom",
+                "value": 9
+              },
+              {
+                "section": "abilityScores",
+                "key": "charisma",
+                "value": 3
+              },
+              {
+                "section": "senses",
+                "key": "sense.blindsight",
+                "value": 30
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "walk",
+                "value": 30
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "swim",
+                "value": 30
+              },
+              {
+                "section": "skills",
+                "key": "skill.stealth",
+                "value": {
+                  "proficient": true
+                }
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "left-claw",
+                "value": {
+                  "id": "left-claw",
+                  "delivery": "melee",
+                  "governingAbility": "strength",
+                  "functionalAnatomyId": "left-claw",
+                  "damageProfile": {
+                    "reachFeet": 5,
+                    "damageDice": [
+                      {
+                        "damageTypeId": "bludgeoning",
+                        "count": 1,
+                        "faces": 6
+                      }
+                    ],
+                    "governingAbilityDamageGroupIndex": 0
+                  }
+                }
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "right-claw",
+                "value": {
+                  "id": "right-claw",
+                  "delivery": "melee",
+                  "governingAbility": "strength",
+                  "functionalAnatomyId": "right-claw",
+                  "damageProfile": {
+                    "reachFeet": 5,
+                    "damageDice": [
+                      {
+                        "damageTypeId": "bludgeoning",
+                        "count": 1,
+                        "faces": 6
+                      }
+                    ],
+                    "governingAbilityDamageGroupIndex": 0
+                  }
+                }
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.amphibious",
+                "value": true
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.independent-claw-holds",
+                "value": true
+              }
+            ]
+          },
+          {
+            "level": 2,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 1
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 2
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.giant-crab",
+                  "faces": 8,
+                  "fixedCount": 2,
+                  "fixedBaseHitPoints": 8
+                }
+              }
+            ]
+          },
+          {
+            "level": 3,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 2
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 2
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.giant-crab",
+                  "faces": 8,
+                  "fixedCount": 3,
+                  "fixedBaseHitPoints": 13
+                }
+              }
+            ]
+          },
+          {
+            "level": 4,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 3
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 2
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.giant-crab",
+                  "faces": 8,
+                  "fixedCount": 4,
+                  "fixedBaseHitPoints": 19
+                }
+              }
+            ]
+          },
+          {
+            "level": 5,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 4
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 3
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.giant-crab",
+                  "faces": 8,
+                  "fixedCount": 5,
+                  "fixedBaseHitPoints": 24
+                }
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "left-claw",
+                "value": {
+                  "id": "left-claw",
+                  "delivery": "melee",
+                  "governingAbility": "strength",
+                  "functionalAnatomyId": "left-claw",
+                  "damageProfile": {
+                    "reachFeet": 5,
+                    "damageDice": [
+                      {
+                        "damageTypeId": "bludgeoning",
+                        "count": 2,
+                        "faces": 4
+                      }
+                    ],
+                    "governingAbilityDamageGroupIndex": 0
+                  }
+                }
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "right-claw",
+                "value": {
+                  "id": "right-claw",
+                  "delivery": "melee",
+                  "governingAbility": "strength",
+                  "functionalAnatomyId": "right-claw",
+                  "damageProfile": {
+                    "reachFeet": 5,
+                    "damageDice": [
+                      {
+                        "damageTypeId": "bludgeoning",
+                        "count": 2,
+                        "faces": 4
+                      }
+                    ],
+                    "governingAbilityDamageGroupIndex": 0
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "level": 6,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 5
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 3
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.giant-crab",
+                  "faces": 8,
+                  "fixedCount": 6,
+                  "fixedBaseHitPoints": 31
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "creature-preset-set.giant-crab",
+      "name": "Giant Crab statblock presets",
+      "kind": "creaturePresetSet",
+      "presets": [
+        {
+          "id": "giant-crab",
+          "name": "Giant Crab",
+          "totalLevel": 3
+        }
+      ]
+    },
+    {
+      "id": "creature-progression.giant-scorpion",
+      "name": "Giant Scorpion progression",
+      "kind": "creatureProgression",
+      "catalogReferences": [
+        "creature-type.beast",
+        "trait.creature.independent-claw-holds",
+        "trait.creature.giant-scorpion-multiattack"
+      ],
+      "progression": {
+        "layer": "Creature",
+        "parentIds": [],
+        "changes": [
+          {
+            "level": 3,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 2
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 2
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.giant-scorpion",
+                  "faces": 10,
+                  "fixedCount": 3,
+                  "fixedBaseHitPoints": 20
+                }
+              },
+              {
+                "section": "creatureTypeIds",
+                "key": "creature-type.beast",
+                "value": true
+              },
+              {
+                "section": "sizeId",
+                "value": "size.large"
+              },
+              {
+                "section": "defenseContributions",
+                "key": "size",
+                "value": -1
+              },
+              {
+                "section": "defenseContributions",
+                "key": "natural-armor",
+                "value": 5
+              },
+              {
+                "section": "resources",
+                "value": []
+              },
+              {
+                "section": "baseSaves",
+                "key": "fortitude",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "reflex",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "will",
+                "value": 0
+              },
+              {
+                "section": "functionalAnatomy",
+                "key": "left-claw",
+                "value": true
+              },
+              {
+                "section": "functionalAnatomy",
+                "key": "right-claw",
+                "value": true
+              },
+              {
+                "section": "functionalAnatomy",
+                "key": "stinger",
+                "value": true
+              },
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 16
+              },
+              {
+                "section": "abilityScores",
+                "key": "dexterity",
+                "value": 13
+              },
+              {
+                "section": "abilityScores",
+                "key": "constitution",
+                "value": 15
+              },
+              {
+                "section": "abilityScores",
+                "key": "intelligence",
+                "value": 1
+              },
+              {
+                "section": "abilityScores",
+                "key": "wisdom",
+                "value": 9
+              },
+              {
+                "section": "abilityScores",
+                "key": "charisma",
+                "value": 3
+              },
+              {
+                "section": "senses",
+                "key": "sense.blindsight",
+                "value": 60
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "walk",
+                "value": 40
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "left-claw",
+                "value": {
+                  "id": "left-claw",
+                  "delivery": "melee",
+                  "governingAbility": "strength",
+                  "functionalAnatomyId": "left-claw",
+                  "damageProfile": {
+                    "reachFeet": 5,
+                    "damageDice": [
+                      {
+                        "damageTypeId": "bludgeoning",
+                        "count": 1,
+                        "faces": 6
+                      }
+                    ],
+                    "governingAbilityDamageGroupIndex": 0
+                  }
+                }
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "right-claw",
+                "value": {
+                  "id": "right-claw",
+                  "delivery": "melee",
+                  "governingAbility": "strength",
+                  "functionalAnatomyId": "right-claw",
+                  "damageProfile": {
+                    "reachFeet": 5,
+                    "damageDice": [
+                      {
+                        "damageTypeId": "bludgeoning",
+                        "count": 1,
+                        "faces": 6
+                      }
+                    ],
+                    "governingAbilityDamageGroupIndex": 0
+                  }
+                }
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "sting",
+                "value": {
+                  "id": "sting",
+                  "delivery": "melee",
+                  "governingAbility": "strength",
+                  "functionalAnatomyId": "stinger",
+                  "damageProfile": {
+                    "reachFeet": 5,
+                    "damageDice": [
+                      {
+                        "damageTypeId": "piercing",
+                        "count": 1,
+                        "faces": 8
+                      },
+                      {
+                        "damageTypeId": "poison",
+                        "count": 2,
+                        "faces": 8
+                      }
+                    ],
+                    "governingAbilityDamageGroupIndex": 0
+                  }
+                }
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.independent-claw-holds",
+                "value": true
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.giant-scorpion-multiattack",
+                "value": true
+              }
+            ]
+          },
+          {
+            "level": 4,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 3
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 2
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.giant-scorpion",
+                  "faces": 10,
+                  "fixedCount": 4,
+                  "fixedBaseHitPoints": 27
+                }
+              }
+            ]
+          },
+          {
+            "level": 5,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 4
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 3
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.giant-scorpion",
+                  "faces": 10,
+                  "fixedCount": 5,
+                  "fixedBaseHitPoints": 32
+                }
+              }
+            ]
+          },
+          {
+            "level": 6,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 5
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 3
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.giant-scorpion",
+                  "faces": 10,
+                  "fixedCount": 6,
+                  "fixedBaseHitPoints": 38
+                }
+              }
+            ]
+          },
+          {
+            "level": 7,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 6
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 3
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.giant-scorpion",
+                  "faces": 10,
+                  "fixedCount": 7,
+                  "fixedBaseHitPoints": 45
+                }
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "sting",
+                "value": {
+                  "id": "sting",
+                  "delivery": "melee",
+                  "governingAbility": "strength",
+                  "functionalAnatomyId": "stinger",
+                  "damageProfile": {
+                    "reachFeet": 5,
+                    "damageDice": [
+                      {
+                        "damageTypeId": "piercing",
+                        "count": 1,
+                        "faces": 8
+                      },
+                      {
+                        "damageTypeId": "poison",
+                        "count": 2,
+                        "faces": 10
+                      }
+                    ],
+                    "governingAbilityDamageGroupIndex": 0
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "level": 8,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 7
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 3
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.giant-scorpion",
+                  "faces": 10,
+                  "fixedCount": 8,
+                  "fixedBaseHitPoints": 52
+                }
+              }
+            ]
+          },
+          {
+            "level": 9,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 8
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 4
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.giant-scorpion",
+                  "faces": 10,
+                  "fixedCount": 9,
+                  "fixedBaseHitPoints": 59
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "creature-preset-set.giant-scorpion",
+      "name": "Giant Scorpion statblock presets",
+      "kind": "creaturePresetSet",
+      "presets": [
+        {
+          "id": "giant-scorpion",
+          "name": "Giant Scorpion",
+          "totalLevel": 7
+        }
+      ]
+    },
+    {
+      "id": "trait.creature.tyrannosaurus-jaw-hold",
+      "name": "Jaw Hold",
+      "kind": "trait",
+      "description": "When Bite hits a creature at least one size category smaller than the tyrannosaurus, the hit supplies contact for a Grapple if the jaw is free. A successful hold occupies its single jaw; it can not Bite again while holding that target. The target is also Restrained by this particular hold, ending when the hold ends. Make the opposed check from native Grapple. The hold uses native Grapple for maintenance, escape, and release.",
+      "catalogReferences": [
+        "rule.grapple-procedure",
+        "condition.restrained"
+      ]
+    },
+    {
+      "id": "trait.creature.tyrannosaurus-tail-sweep",
+      "name": "Tail Sweep",
+      "kind": "trait",
+      "description": "Tail can not target a creature currently held in the tyrannosaurus’s jaw. On a Tail hit, a creature of the tyrannosaurus’s current size or smaller falls Prone.",
+      "catalogReferences": [
+        "rule.grapple-procedure",
+        "condition.prone"
+      ]
+    },
+    {
+      "id": "trait.creature.tyrannosaurus-multiattack",
+      "name": "Multiattack",
+      "kind": "trait",
+      "description": "The tyrannosaurus makes one Bite and one Tail attack as an Action when both are available. An occupied jaw does not prevent Tail against a legal target."
+    },
+    {
+      "id": "creature-progression.tyrannosaurus-rex",
+      "name": "Tyrannosaurus Rex progression",
+      "kind": "creatureProgression",
+      "catalogReferences": [
+        "creature-type.beast",
+        "trait.creature.tyrannosaurus-jaw-hold",
+        "trait.creature.tyrannosaurus-tail-sweep",
+        "trait.creature.tyrannosaurus-multiattack"
+      ],
+      "progression": {
+        "layer": "Creature",
+        "parentIds": [],
+        "changes": [
+          {
+            "level": 8,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 7
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 3
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.tyrannosaurus-rex",
+                  "faces": 12,
+                  "fixedCount": 8,
+                  "fixedBaseHitPoints": 67
+                }
+              },
+              {
+                "section": "creatureTypeIds",
+                "key": "creature-type.beast",
+                "value": true
+              },
+              {
+                "section": "sizeId",
+                "value": "size.huge"
+              },
+              {
+                "section": "defenseContributions",
+                "key": "size",
+                "value": -2
+              },
+              {
+                "section": "defenseContributions",
+                "key": "natural-armor",
+                "value": 5
+              },
+              {
+                "section": "resources",
+                "value": []
+              },
+              {
+                "section": "baseSaves",
+                "key": "fortitude",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "reflex",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "will",
+                "value": 0
+              },
+              {
+                "section": "functionalAnatomy",
+                "key": "jaw",
+                "value": true
+              },
+              {
+                "section": "functionalAnatomy",
+                "key": "tail",
+                "value": true
+              },
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 23
+              },
+              {
+                "section": "abilityScores",
+                "key": "dexterity",
+                "value": 10
+              },
+              {
+                "section": "abilityScores",
+                "key": "constitution",
+                "value": 19
+              },
+              {
+                "section": "abilityScores",
+                "key": "intelligence",
+                "value": 2
+              },
+              {
+                "section": "abilityScores",
+                "key": "wisdom",
+                "value": 12
+              },
+              {
+                "section": "abilityScores",
+                "key": "charisma",
+                "value": 9
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "walk",
+                "value": 50
+              },
+              {
+                "section": "skills",
+                "key": "skill.perception",
+                "value": {
+                  "proficient": true
+                }
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "bite",
+                "value": {
+                  "id": "bite",
+                  "delivery": "melee",
+                  "governingAbility": "strength",
+                  "functionalAnatomyId": "jaw",
+                  "damageProfile": {
+                    "reachFeet": 10,
+                    "damageDice": [
+                      {
+                        "damageTypeId": "piercing",
+                        "count": 3,
+                        "faces": 10
+                      }
+                    ],
+                    "governingAbilityDamageGroupIndex": 0
+                  }
+                }
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "tail",
+                "value": {
+                  "id": "tail",
+                  "delivery": "melee",
+                  "governingAbility": "strength",
+                  "functionalAnatomyId": "tail",
+                  "damageProfile": {
+                    "reachFeet": 15,
+                    "damageDice": [
+                      {
+                        "damageTypeId": "bludgeoning",
+                        "count": 3,
+                        "faces": 8
+                      }
+                    ],
+                    "governingAbilityDamageGroupIndex": 0
+                  }
+                }
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.tyrannosaurus-jaw-hold",
+                "value": true
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.tyrannosaurus-tail-sweep",
+                "value": true
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.tyrannosaurus-multiattack",
+                "value": true
+              }
+            ]
+          },
+          {
+            "level": 9,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 8
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 4
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.tyrannosaurus-rex",
+                  "faces": 12,
+                  "fixedCount": 9,
+                  "fixedBaseHitPoints": 75
+                }
+              }
+            ]
+          },
+          {
+            "level": 10,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 9
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 4
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.tyrannosaurus-rex",
+                  "faces": 12,
+                  "fixedCount": 10,
+                  "fixedBaseHitPoints": 82
+                }
+              }
+            ]
+          },
+          {
+            "level": 11,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 10
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 4
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.tyrannosaurus-rex",
+                  "faces": 12,
+                  "fixedCount": 11,
+                  "fixedBaseHitPoints": 88
+                }
+              }
+            ]
+          },
+          {
+            "level": 12,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 11
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 4
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.tyrannosaurus-rex",
+                  "faces": 12,
+                  "fixedCount": 12,
+                  "fixedBaseHitPoints": 95
+                }
+              },
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 25
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "bite",
+                "value": {
+                  "id": "bite",
+                  "delivery": "melee",
+                  "governingAbility": "strength",
+                  "functionalAnatomyId": "jaw",
+                  "damageProfile": {
+                    "reachFeet": 10,
+                    "damageDice": [
+                      {
+                        "damageTypeId": "piercing",
+                        "count": 4,
+                        "faces": 12
+                      }
+                    ],
+                    "governingAbilityDamageGroupIndex": 0
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "level": 13,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 12
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 5
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.tyrannosaurus-rex",
+                  "faces": 12,
+                  "fixedCount": 13,
+                  "fixedBaseHitPoints": 104
+                }
+              }
+            ]
+          },
+          {
+            "level": 14,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 13
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 5
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.tyrannosaurus-rex",
+                  "faces": 12,
+                  "fixedCount": 14,
+                  "fixedBaseHitPoints": 112
+                }
+              }
+            ]
+          },
+          {
+            "level": 15,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 14
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 5
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.tyrannosaurus-rex",
+                  "faces": 12,
+                  "fixedCount": 15,
+                  "fixedBaseHitPoints": 123
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "creature-preset-set.tyrannosaurus-rex",
+      "name": "Tyrannosaurus Rex statblock presets",
+      "kind": "creaturePresetSet",
+      "presets": [
+        {
+          "id": "tyrannosaurus-rex",
+          "name": "Tyrannosaurus Rex",
+          "totalLevel": 12
+        }
+      ]
+    }
+  ]
+}

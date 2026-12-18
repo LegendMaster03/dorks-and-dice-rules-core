@@ -36,6 +36,16 @@
       "initiative": "The allowance belongs to each combatant under either standard initiative or optional Block Initiative, not a shared allied block pool.",
       "decisionDate": "2026-11-12"
     },
+    "legendaryAction": {
+      "category": "legendary-action",
+      "displayName": "Legendary Action",
+      "grant": "Only explicit features grant Legendary Actions and a separate budget. The source specifies the pool capacity, each option and its cost. Neither creature level nor the combatant setting grants one by itself.",
+      "timing": "Outside the actor's turn, at the end of another combatant's logical turn, before the next turn begins. One Legendary Action option per creature per such turn boundary. A Legendary Action is not a turn and does not change initiative.",
+      "eligibility": "An Incapacitated creature can not take Legendary Actions. Apply the option's own prerequisites and restrictions; the pool is not permission to ignore them.",
+      "refresh": "Start the encounter with the granted capacity. Refill at the start of the actor's own turn, not at the end of another turn or at an initiative block change.",
+      "payment": "Spend the option's authored cost from the Legendary Action pool. An Action, Bonus Action, Reaction or other ordinary allowance can not pay this cost or be paid with this pool.",
+      "implementationBoundary": "Rules Core can plan a verified spend in the shared activity economy. The encounter owner must verify the source, cost, eligibility and current logical turn boundary, then store the payment and effect together. This rule does not assign options to any monster or enable live combat by itself."
+    },
     "resourceSubstitution": {
       "decisionDate": "2026-12-03",
       "status": "owner reaffirmation; earlier exact approval not located",

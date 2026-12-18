@@ -1,0 +1,649 @@
+{
+  "entries": [
+    {
+      "id": "creature-progression.anuran",
+      "name": "Anuran",
+      "kind": "creatureProgression",
+      "catalogReferences": [
+        "creature-type.beast",
+        "trait.creature.amphibious"
+      ],
+      "progression": {
+        "layer": "Family",
+        "parentIds": [],
+        "changes": [
+          {
+            "level": 1,
+            "set": [
+              {
+                "section": "creatureTypeIds",
+                "key": "creature-type.beast",
+                "value": true
+              },
+              {
+                "section": "functionalAnatomy",
+                "key": "jaw",
+                "value": true
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "walk",
+                "value": 20
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.amphibious",
+                "value": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "creature-progression.frog",
+      "name": "Frog progression",
+      "kind": "creatureProgression",
+      "catalogReferences": [
+        "creature-progression.anuran",
+        "trait.creature.frog-standing-leap",
+        "trait.creature.swallow"
+      ],
+      "progression": {
+        "layer": "Creature",
+        "parentIds": [
+          "creature-progression.anuran"
+        ],
+        "changes": [
+          {
+            "level": 1,
+            "set": [
+              {
+                "section": "sizeId",
+                "value": "size.tiny"
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 0
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 2
+              },
+              {
+                "section": "defenseContributions",
+                "key": "size",
+                "value": 2
+              },
+              {
+                "section": "defenseContributions",
+                "key": "natural-armor",
+                "value": 0
+              },
+              {
+                "section": "senses",
+                "key": "sense.darkvision",
+                "value": 30
+              },
+              {
+                "section": "resources",
+                "value": []
+              },
+              {
+                "section": "baseSaves",
+                "key": "fortitude",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "reflex",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "will",
+                "value": 0
+              },
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 8
+              },
+              {
+                "section": "abilityScores",
+                "key": "dexterity",
+                "value": 13
+              },
+              {
+                "section": "abilityScores",
+                "key": "constitution",
+                "value": 8
+              },
+              {
+                "section": "abilityScores",
+                "key": "intelligence",
+                "value": 1
+              },
+              {
+                "section": "abilityScores",
+                "key": "wisdom",
+                "value": 8
+              },
+              {
+                "section": "abilityScores",
+                "key": "charisma",
+                "value": 3
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.frog",
+                  "faces": 4,
+                  "fixedCount": 1,
+                  "fixedBaseHitPoints": 3
+                }
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "bite",
+                "value": {
+                  "id": "bite",
+                  "delivery": "melee",
+                  "governingAbility": "strength",
+                  "functionalAnatomyId": "jaw",
+                  "damageProfile": {
+                    "damageDice": [
+                      {
+                        "damageTypeId": "piercing",
+                        "count": 1,
+                        "faces": 4
+                      }
+                    ],
+                    "reachFeet": 5
+                  }
+                }
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "swim",
+                "value": 20
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.frog-standing-leap",
+                "value": true
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.swallow",
+                "value": true
+              }
+            ]
+          },
+          {
+            "level": 2,
+            "set": [
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.frog",
+                  "faces": 4,
+                  "fixedCount": 2,
+                  "fixedBaseHitPoints": 7
+                }
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 1
+              },
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 10
+              }
+            ]
+          },
+          {
+            "level": 3,
+            "set": [
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.frog",
+                  "faces": 6,
+                  "fixedCount": 3,
+                  "fixedBaseHitPoints": 18
+                }
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 2
+              },
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 14
+              },
+              {
+                "section": "abilityScores",
+                "key": "constitution",
+                "value": 10
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "walk",
+                "value": 30
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "swim",
+                "value": 30
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "bite",
+                "value": {
+                  "id": "bite",
+                  "delivery": "melee",
+                  "governingAbility": "strength",
+                  "functionalAnatomyId": "jaw",
+                  "damageProfile": {
+                    "damageDice": [
+                      {
+                        "damageTypeId": "piercing",
+                        "count": 1,
+                        "faces": 6
+                      }
+                    ],
+                    "reachFeet": 5,
+                    "governingAbilityDamageGroupIndex": 0
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "level": 4,
+            "set": [
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.frog",
+                  "faces": 6,
+                  "fixedCount": 4,
+                  "fixedBaseHitPoints": 22
+                }
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 3
+              },
+              {
+                "section": "abilityScores",
+                "key": "constitution",
+                "value": 12
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "creature-preset-set.frog",
+      "name": "Frog statblock presets",
+      "kind": "creaturePresetSet",
+      "presets": [
+        {
+          "id": "frog",
+          "name": "Frog",
+          "totalLevel": 1
+        },
+        {
+          "id": "giant-frog",
+          "name": "Giant Frog",
+          "totalLevel": 3,
+          "sizeId": "size.medium"
+        }
+      ]
+    },
+    {
+      "id": "creature-progression.mustelid",
+      "name": "Mustelid",
+      "kind": "creatureProgression",
+      "catalogReferences": [
+        "creature-type.beast"
+      ],
+      "progression": {
+        "layer": "Family",
+        "parentIds": [],
+        "changes": [
+          {
+            "level": 1,
+            "set": [
+              {
+                "section": "creatureTypeIds",
+                "key": "creature-type.beast",
+                "value": true
+              },
+              {
+                "section": "functionalAnatomy",
+                "key": "jaw",
+                "value": true
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "walk",
+                "value": 20
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "creature-progression.badger",
+      "name": "Badger progression",
+      "kind": "creatureProgression",
+      "catalogReferences": [
+        "creature-progression.mustelid",
+        "trait.creature.keen-smell"
+      ],
+      "progression": {
+        "layer": "Creature",
+        "parentIds": [
+          "creature-progression.mustelid"
+        ],
+        "changes": [
+          {
+            "level": 1,
+            "set": [
+              {
+                "section": "sizeId",
+                "value": "size.tiny"
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 0
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 2
+              },
+              {
+                "section": "defenseContributions",
+                "key": "size",
+                "value": 2
+              },
+              {
+                "section": "defenseContributions",
+                "key": "natural-armor",
+                "value": 0
+              },
+              {
+                "section": "senses",
+                "key": "sense.darkvision",
+                "value": 30
+              },
+              {
+                "section": "resources",
+                "value": []
+              },
+              {
+                "section": "baseSaves",
+                "key": "fortitude",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "reflex",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "will",
+                "value": 0
+              },
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 10
+              },
+              {
+                "section": "abilityScores",
+                "key": "dexterity",
+                "value": 11
+              },
+              {
+                "section": "abilityScores",
+                "key": "constitution",
+                "value": 16
+              },
+              {
+                "section": "abilityScores",
+                "key": "intelligence",
+                "value": 2
+              },
+              {
+                "section": "abilityScores",
+                "key": "wisdom",
+                "value": 12
+              },
+              {
+                "section": "abilityScores",
+                "key": "charisma",
+                "value": 5
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.badger",
+                  "faces": 4,
+                  "fixedCount": 1,
+                  "fixedBaseHitPoints": 2
+                }
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "bite",
+                "value": {
+                  "id": "bite",
+                  "delivery": "melee",
+                  "governingAbility": "strength",
+                  "functionalAnatomyId": "jaw",
+                  "damageProfile": {
+                    "damageDice": [
+                      {
+                        "damageTypeId": "piercing",
+                        "count": 1,
+                        "faces": 4
+                      }
+                    ],
+                    "reachFeet": 5,
+                    "governingAbilityDamageGroupIndex": 0
+                  }
+                }
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "burrow",
+                "value": 5
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.keen-smell",
+                "value": true
+              }
+            ]
+          },
+          {
+            "level": 2,
+            "set": [
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.badger",
+                  "faces": 8,
+                  "fixedCount": 2,
+                  "fixedBaseHitPoints": 9
+                }
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 1
+              },
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 12
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "walk",
+                "value": 30
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "burrow",
+                "value": 10
+              },
+              {
+                "section": "senses",
+                "key": "sense.darkvision",
+                "value": 60
+              },
+              {
+                "section": "defenseContributions",
+                "key": "natural-armor",
+                "value": 1
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "bite",
+                "value": {
+                  "id": "bite",
+                  "delivery": "melee",
+                  "governingAbility": "strength",
+                  "functionalAnatomyId": "jaw",
+                  "damageProfile": {
+                    "damageDice": [
+                      {
+                        "damageTypeId": "piercing",
+                        "count": 2,
+                        "faces": 4
+                      }
+                    ],
+                    "reachFeet": 5,
+                    "governingAbilityDamageGroupIndex": 0
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "level": 3,
+            "set": [
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.badger",
+                  "faces": 8,
+                  "fixedCount": 3,
+                  "fixedBaseHitPoints": 13
+                }
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 2
+              },
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 14
+              }
+            ]
+          },
+          {
+            "level": 4,
+            "set": [
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.badger",
+                  "faces": 8,
+                  "fixedCount": 4,
+                  "fixedBaseHitPoints": 18
+                }
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 3
+              },
+              {
+                "section": "defenseContributions",
+                "key": "natural-armor",
+                "value": 2
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "creature-preset-set.badger",
+      "name": "Badger statblock presets",
+      "kind": "creaturePresetSet",
+      "presets": [
+        {
+          "id": "badger",
+          "name": "Badger",
+          "totalLevel": 1
+        },
+        {
+          "id": "giant-badger",
+          "name": "Giant Badger",
+          "totalLevel": 2,
+          "sizeId": "size.medium"
+        }
+      ]
+    },
+    {
+      "id": "trait.creature.frog-standing-leap",
+      "name": "Standing Leap",
+      "kind": "trait",
+      "description": "The frog can jump without a running start. Its long jump is up to half its walk Speed and its high jump is up to a quarter of that Speed, rounding down to a whole foot. The jump still uses movement."
+    },
+    {
+      "id": "trait.creature.keen-smell",
+      "name": "Keen Smell",
+      "kind": "trait",
+      "description": "The badger has Advantage on Perception checks that rely on smell."
+    },
+    {
+      "id": "trait.creature.swallow",
+      "name": "Swallow",
+      "kind": "trait",
+      "description": "Bite hold: On a successful Bite against a creature of the frog’s size or smaller, the frog may establish a jaw Grapple if its mouth is free. Use the ordinary rules to escape that hold. The hold occupies the jaw until released or replaced by Swallow. Swallow (Action): Choose a creature of the frog’s current size or smaller held in that exact jaw Grapple. End the jaw Grapple and mark the target swallowed. The target is Blinded and Restrained by Swallow and has Total Cover against effects outside the frog. The frog can not Bite or Swallow while it contains a target. Do not recheck size after the target is swallowed. At the end of the frog’s next turn, deal 2d4 acid damage to the target, then release it even if the damage defeats it. If the frog dies first, release the target immediately, with no acid damage. On either release, put the target Prone in the nearest space it can occupy (the DM breaks ties), end only the conditions and cover from this Swallow, and clear the frog’s occupied mouth.",
+      "catalogReferences": [
+        "condition.blinded",
+        "condition.restrained",
+        "condition.prone"
+      ]
+    }
+  ]
+}

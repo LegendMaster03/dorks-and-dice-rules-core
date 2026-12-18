@@ -1,0 +1,846 @@
+{
+  "entries": [
+    {
+      "id": "creature-origin-foundation.reference-npc",
+      "kind": "creatureOriginFoundation",
+      "name": "Origin NPC reference chassis",
+      "catalogReferences": [
+        "creature-progression.origin-npc-reference"
+      ],
+      "definition": {
+        "progressionId": "creature-progression.origin-npc-reference",
+        "minimumLevel": 1,
+        "maximumLevel": 20
+      }
+    },
+    {
+      "id": "creature-progression.origin-npc-reference",
+      "kind": "creatureProgression",
+      "name": "Origin NPC reference numerical progression",
+      "progression": {
+        "layer": "Creature",
+        "parentIds": [],
+        "changes": [
+          {
+            "level": 1,
+            "set": [
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 12
+              },
+              {
+                "section": "abilityScores",
+                "key": "dexterity",
+                "value": 12
+              },
+              {
+                "section": "abilityScores",
+                "key": "constitution",
+                "value": 12
+              },
+              {
+                "section": "abilityScores",
+                "key": "intelligence",
+                "value": 10
+              },
+              {
+                "section": "abilityScores",
+                "key": "wisdom",
+                "value": 10
+              },
+              {
+                "section": "abilityScores",
+                "key": "charisma",
+                "value": 10
+              },
+              {
+                "section": "baseSaves",
+                "key": "fortitude",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "reflex",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "will",
+                "value": 0
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 0
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 2
+              },
+              {
+                "section": "proficientSaves",
+                "value": []
+              },
+              {
+                "section": "resources",
+                "value": []
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.origin-npc-reference",
+                  "faces": 8,
+                  "fixedCount": 1,
+                  "fixedBaseHitPoints": 5
+                }
+              }
+            ]
+          },
+          {
+            "level": 2,
+            "set": [
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.origin-npc-reference",
+                  "faces": 8,
+                  "fixedCount": 2,
+                  "fixedBaseHitPoints": 9
+                }
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 1
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 2
+              },
+              {
+                "section": "baseSaves",
+                "key": "fortitude",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "reflex",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "will",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "level": 3,
+            "set": [
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.origin-npc-reference",
+                  "faces": 8,
+                  "fixedCount": 3,
+                  "fixedBaseHitPoints": 13
+                }
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 2
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 2
+              },
+              {
+                "section": "baseSaves",
+                "key": "fortitude",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "reflex",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "will",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "level": 4,
+            "set": [
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.origin-npc-reference",
+                  "faces": 8,
+                  "fixedCount": 4,
+                  "fixedBaseHitPoints": 17
+                }
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 3
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 2
+              },
+              {
+                "section": "baseSaves",
+                "key": "fortitude",
+                "value": 1
+              },
+              {
+                "section": "baseSaves",
+                "key": "reflex",
+                "value": 1
+              },
+              {
+                "section": "baseSaves",
+                "key": "will",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": 5,
+            "set": [
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.origin-npc-reference",
+                  "faces": 8,
+                  "fixedCount": 5,
+                  "fixedBaseHitPoints": 21
+                }
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 3
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 3
+              },
+              {
+                "section": "baseSaves",
+                "key": "fortitude",
+                "value": 1
+              },
+              {
+                "section": "baseSaves",
+                "key": "reflex",
+                "value": 1
+              },
+              {
+                "section": "baseSaves",
+                "key": "will",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": 6,
+            "set": [
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.origin-npc-reference",
+                  "faces": 8,
+                  "fixedCount": 6,
+                  "fixedBaseHitPoints": 25
+                }
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 4
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 3
+              },
+              {
+                "section": "baseSaves",
+                "key": "fortitude",
+                "value": 1
+              },
+              {
+                "section": "baseSaves",
+                "key": "reflex",
+                "value": 1
+              },
+              {
+                "section": "baseSaves",
+                "key": "will",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": 7,
+            "set": [
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.origin-npc-reference",
+                  "faces": 8,
+                  "fixedCount": 7,
+                  "fixedBaseHitPoints": 29
+                }
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 5
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 3
+              },
+              {
+                "section": "baseSaves",
+                "key": "fortitude",
+                "value": 2
+              },
+              {
+                "section": "baseSaves",
+                "key": "reflex",
+                "value": 2
+              },
+              {
+                "section": "baseSaves",
+                "key": "will",
+                "value": 2
+              }
+            ]
+          },
+          {
+            "level": 8,
+            "set": [
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.origin-npc-reference",
+                  "faces": 8,
+                  "fixedCount": 8,
+                  "fixedBaseHitPoints": 33
+                }
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 6
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 3
+              },
+              {
+                "section": "baseSaves",
+                "key": "fortitude",
+                "value": 2
+              },
+              {
+                "section": "baseSaves",
+                "key": "reflex",
+                "value": 2
+              },
+              {
+                "section": "baseSaves",
+                "key": "will",
+                "value": 2
+              }
+            ]
+          },
+          {
+            "level": 9,
+            "set": [
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.origin-npc-reference",
+                  "faces": 8,
+                  "fixedCount": 9,
+                  "fixedBaseHitPoints": 37
+                }
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 6
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 4
+              },
+              {
+                "section": "baseSaves",
+                "key": "fortitude",
+                "value": 2
+              },
+              {
+                "section": "baseSaves",
+                "key": "reflex",
+                "value": 2
+              },
+              {
+                "section": "baseSaves",
+                "key": "will",
+                "value": 2
+              }
+            ]
+          },
+          {
+            "level": 10,
+            "set": [
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.origin-npc-reference",
+                  "faces": 8,
+                  "fixedCount": 10,
+                  "fixedBaseHitPoints": 41
+                }
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 7
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 4
+              },
+              {
+                "section": "baseSaves",
+                "key": "fortitude",
+                "value": 3
+              },
+              {
+                "section": "baseSaves",
+                "key": "reflex",
+                "value": 3
+              },
+              {
+                "section": "baseSaves",
+                "key": "will",
+                "value": 3
+              }
+            ]
+          },
+          {
+            "level": 11,
+            "set": [
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.origin-npc-reference",
+                  "faces": 8,
+                  "fixedCount": 11,
+                  "fixedBaseHitPoints": 45
+                }
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 8
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 4
+              },
+              {
+                "section": "baseSaves",
+                "key": "fortitude",
+                "value": 3
+              },
+              {
+                "section": "baseSaves",
+                "key": "reflex",
+                "value": 3
+              },
+              {
+                "section": "baseSaves",
+                "key": "will",
+                "value": 3
+              }
+            ]
+          },
+          {
+            "level": 12,
+            "set": [
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.origin-npc-reference",
+                  "faces": 8,
+                  "fixedCount": 12,
+                  "fixedBaseHitPoints": 49
+                }
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 9
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 4
+              },
+              {
+                "section": "baseSaves",
+                "key": "fortitude",
+                "value": 3
+              },
+              {
+                "section": "baseSaves",
+                "key": "reflex",
+                "value": 3
+              },
+              {
+                "section": "baseSaves",
+                "key": "will",
+                "value": 3
+              }
+            ]
+          },
+          {
+            "level": 13,
+            "set": [
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.origin-npc-reference",
+                  "faces": 8,
+                  "fixedCount": 13,
+                  "fixedBaseHitPoints": 53
+                }
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 9
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 5
+              },
+              {
+                "section": "baseSaves",
+                "key": "fortitude",
+                "value": 4
+              },
+              {
+                "section": "baseSaves",
+                "key": "reflex",
+                "value": 4
+              },
+              {
+                "section": "baseSaves",
+                "key": "will",
+                "value": 4
+              }
+            ]
+          },
+          {
+            "level": 14,
+            "set": [
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.origin-npc-reference",
+                  "faces": 8,
+                  "fixedCount": 14,
+                  "fixedBaseHitPoints": 57
+                }
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 10
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 5
+              },
+              {
+                "section": "baseSaves",
+                "key": "fortitude",
+                "value": 4
+              },
+              {
+                "section": "baseSaves",
+                "key": "reflex",
+                "value": 4
+              },
+              {
+                "section": "baseSaves",
+                "key": "will",
+                "value": 4
+              }
+            ]
+          },
+          {
+            "level": 15,
+            "set": [
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.origin-npc-reference",
+                  "faces": 8,
+                  "fixedCount": 15,
+                  "fixedBaseHitPoints": 61
+                }
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 11
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 5
+              },
+              {
+                "section": "baseSaves",
+                "key": "fortitude",
+                "value": 4
+              },
+              {
+                "section": "baseSaves",
+                "key": "reflex",
+                "value": 4
+              },
+              {
+                "section": "baseSaves",
+                "key": "will",
+                "value": 4
+              }
+            ]
+          },
+          {
+            "level": 16,
+            "set": [
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.origin-npc-reference",
+                  "faces": 8,
+                  "fixedCount": 16,
+                  "fixedBaseHitPoints": 65
+                }
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 12
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 5
+              },
+              {
+                "section": "baseSaves",
+                "key": "fortitude",
+                "value": 5
+              },
+              {
+                "section": "baseSaves",
+                "key": "reflex",
+                "value": 5
+              },
+              {
+                "section": "baseSaves",
+                "key": "will",
+                "value": 5
+              }
+            ]
+          },
+          {
+            "level": 17,
+            "set": [
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.origin-npc-reference",
+                  "faces": 8,
+                  "fixedCount": 17,
+                  "fixedBaseHitPoints": 69
+                }
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 12
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 6
+              },
+              {
+                "section": "baseSaves",
+                "key": "fortitude",
+                "value": 5
+              },
+              {
+                "section": "baseSaves",
+                "key": "reflex",
+                "value": 5
+              },
+              {
+                "section": "baseSaves",
+                "key": "will",
+                "value": 5
+              }
+            ]
+          },
+          {
+            "level": 18,
+            "set": [
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.origin-npc-reference",
+                  "faces": 8,
+                  "fixedCount": 18,
+                  "fixedBaseHitPoints": 73
+                }
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 13
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 6
+              },
+              {
+                "section": "baseSaves",
+                "key": "fortitude",
+                "value": 5
+              },
+              {
+                "section": "baseSaves",
+                "key": "reflex",
+                "value": 5
+              },
+              {
+                "section": "baseSaves",
+                "key": "will",
+                "value": 5
+              }
+            ]
+          },
+          {
+            "level": 19,
+            "set": [
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.origin-npc-reference",
+                  "faces": 8,
+                  "fixedCount": 19,
+                  "fixedBaseHitPoints": 77
+                }
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 14
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 6
+              },
+              {
+                "section": "baseSaves",
+                "key": "fortitude",
+                "value": 6
+              },
+              {
+                "section": "baseSaves",
+                "key": "reflex",
+                "value": 6
+              },
+              {
+                "section": "baseSaves",
+                "key": "will",
+                "value": 6
+              }
+            ]
+          },
+          {
+            "level": 20,
+            "set": [
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.origin-npc-reference",
+                  "faces": 8,
+                  "fixedCount": 20,
+                  "fixedBaseHitPoints": 81
+                }
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 15
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 6
+              },
+              {
+                "section": "baseSaves",
+                "key": "fortitude",
+                "value": 6
+              },
+              {
+                "section": "baseSaves",
+                "key": "reflex",
+                "value": 6
+              },
+              {
+                "section": "baseSaves",
+                "key": "will",
+                "value": 6
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

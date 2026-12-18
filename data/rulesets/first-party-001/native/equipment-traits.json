@@ -5,6 +5,7 @@
     "kind": "trait",
     "traitCategory": "equipment-mastery",
     "description": "Once per own-turn refresh interval, draw accessible eligible weapon without spending ordinary Object Interaction, retaining timing and physical eligibility.",
+    "actionCostOverride": { "targetId": "activity.draw", "from": "object-interaction", "to": "free-activity" },
     "status": "approved-design; execution-pending"
   },
   {
@@ -540,6 +541,7 @@
     "kind": "trait",
     "traitCategory": "equipment-mastery",
     "description": "Eligible authored Action-cost reload instead costs Object Interaction, retaining resource and operating requirements.",
+    "actionCostOverride": { "targetId": "activity.reload", "from": "action", "to": "object-interaction" },
     "status": "approved-design; execution-pending"
   },
   {

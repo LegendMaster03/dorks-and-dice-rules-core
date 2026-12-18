@@ -17,10 +17,108 @@ public sealed record NativeCreatureProjection(
     IReadOnlyList<NativeIssue> Issues,
     string? ChallengeRating = null);
 
+/// <summary>An editable level suggestion, never a separate creature identity.</summary>
+public sealed record NativeCreatureLevelPreset(string Id, string Name, int TotalLevel,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition =
+        System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? SizeId = null);
+
 public sealed class NativeCreatureProjector(NativeCatalogSnapshot catalog)
 {
     public NativeEffectiveCreatureProjection ProjectEffective(NativeEffectiveCreatureRequest request) =>
         NativeEffectiveCreature.Resolve(catalog, request);
+
+    /// <summary>Preview a catalog definition at an authored creature level. The
+    /// result neither authorizes a live individual nor mutates any state.</summary>
+    public NativeEffectiveCreatureProjection ProjectAtLevel(string entityId, int level, bool includeAdvanced = false, string? impairedComponent = null,
+        string? sizeOverride = null) =>
+        NativeEffectiveCreature.Resolve(catalog, new(catalog.RulesetId, catalog.Fingerprint,
+            entityId, entityId, [], CreatureLevel: level), definitionPreview: true, includeAdvanced: includeAdvanced,
+            previewImpairedComponent: impairedComponent, previewSizeOverride: sizeOverride);
+
+    /// <summary>Alternative encounter procedure, never combined with the
+    /// Advanced definition preview. One native member profile supplies the
+    /// anatomy and attack inputs; the DM supplies the formation.</summary>
+    public NativeSwarmCombatantPreview ProjectSwarm(string groupId, string memberId, int memberLevel,
+        NativeSwarmDefinition definition, int currentHitPoints)
+    {
+        var member = ProjectAtLevel(memberId, memberLevel);
+        return NativeSwarmCombatant.Project(groupId, member, definition, currentHitPoints);
+    }
+
+    /// <summary>Select a creature directly for a read-only Swarm preview.
+    /// Fixed imports use their exact resolved ordinary attack and have no level;
+    /// native definitions use the same level projection as a Standard combatant.
+    /// The group has no separate Bestiary identity or live combat authority.</summary>
+    public NativeSwarmCombatantPreview GenerateSwarm(string groupId, string memberId, int? memberLevel = null,
+        NativeSwarmBuildOptions? options = null, int? currentHitPoints = null, string? memberSize = null)
+    {
+        NativeSwarmCombatantPreview Fail(string reason) => new("unresolved", groupId, memberId, Reason: reason);
+        if (!catalog.TryGetById(memberId, out var record) || record?.Category != "monster" ||
+            !TryObject(record.Definition, "definition", out var body) ||
+            TryObject(body, "type", out var type) && type.TryGetProperty("swarmSize", out _))
+            return Fail("Choose an individual member creature, not another Swarm.");
+
+        NativeEffectiveCreatureProjection member;
+        if (NativeCreatureLevelProgression.HasProgression(body))
+        {
+            int? selectedLevel = memberLevel ?? DefaultPreviewLevel(memberId);
+            if (selectedLevel is null)
+                return Fail("Select a level for this native member.");
+            member = ProjectAtLevel(memberId, selectedLevel.Value, sizeOverride: memberSize);
+        }
+        else
+        {
+            if (memberLevel is not null || memberSize is not null)
+                return Fail("A fixed member does not have an editable level or size.");
+            member = ProjectEffective(new(catalog.RulesetId, catalog.Fingerprint, memberId, memberId, []));
+        }
+
+        return NativeSwarmGeneration.Project(catalog, groupId, member, options ?? new(), currentHitPoints);
+    }
+
+    public (int Minimum, int Maximum)? AuthoredLevelRange(string entityId) =>
+        catalog.TryGetById(entityId, out var entity) && entity?.Category == "monster" &&
+        TryObject(entity.Definition, "definition", out var body) && NativeCreatureLevelProgression.HasProgression(body) &&
+        ReadNumber(body, "minimumLevel") is int minimum && ReadNumber(body, "maximumLevel") is int maximum &&
+        minimum >= 1 && maximum >= minimum && maximum <= 1000 ? (minimum, maximum) : null;
+
+    public int? DefaultPreviewLevel(string entityId) =>
+        catalog.TryGetById(entityId, out var entity) && entity?.Category == "monster" &&
+        TryObject(entity.Definition, "definition", out var body) &&
+        body.TryGetProperty("defaultPresetId", out var key) && key.ValueKind == JsonValueKind.String &&
+        key.GetString() is { } presetId ? ListLevelPresets(entityId).SingleOrDefault(p => p.Id == presetId)?.TotalLevel : null;
+
+    public IReadOnlyList<NativeCreatureLevelPreset> ListLevelPresets(string entityId)
+    {
+        if (!catalog.TryGetById(entityId, out var entity) || entity?.Category != "monster" ||
+            !TryObject(entity.Definition, "definition", out var body) ||
+            !body.TryGetProperty("presetSetId", out var reference) || reference.ValueKind != JsonValueKind.String ||
+            reference.GetString() is not { } id || !catalog.TryGetById(id, out var set) ||
+            set?.Category != "creaturePresetSet" || !set.Definition.TryGetProperty("presets", out var presets) ||
+            presets.ValueKind != JsonValueKind.Array || presets.GetArrayLength() > 20 ||
+            AuthoredLevelRange(entityId) is not { } range) return [];
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var list = new List<NativeCreatureLevelPreset>();
+        foreach (var row in presets.EnumerateArray())
+        {
+            if (row.ValueKind != JsonValueKind.Object ||
+                !row.TryGetProperty("id", out var key) || key.ValueKind != JsonValueKind.String ||
+                key.GetString() is not { Length: > 0 and <= 80 } presetId || !seen.Add(presetId) ||
+                !row.TryGetProperty("name", out var name) || name.ValueKind != JsonValueKind.String ||
+                name.GetString() is not { Length: > 0 and <= 160 } label ||
+                !row.TryGetProperty("totalLevel", out var level) || level.ValueKind != JsonValueKind.Number ||
+                !level.TryGetInt32(out var total) || total < range.Minimum || total > range.Maximum)
+                return [];
+            string? sizeId = null;
+            if (row.TryGetProperty("sizeId", out var size))
+            {
+                if (size.ValueKind != JsonValueKind.String ||
+                    NativeCombatSize.Index(sizeId = size.GetString()) is null) return [];
+            }
+            list.Add(new(presetId, label, total, sizeId));
+        }
+        return list.AsReadOnly();
+    }
 
     /// <summary>Read an established foundation from the trusted individual owner.
     /// Not a public client projection input or permission to create an individual.</summary>

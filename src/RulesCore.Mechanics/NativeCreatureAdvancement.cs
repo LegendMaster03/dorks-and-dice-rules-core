@@ -181,9 +181,12 @@ internal static class NativeCreatureAdvancement
         _ => true
     };
 
-    internal static NativeCreatureAdvancementDefinition? Read(NativeCatalogSnapshot catalog, string id)
+    internal static NativeCreatureAdvancementDefinition? Read(NativeCatalogSnapshot catalog, string id,
+        bool originNpcPreview = false)
     {
         if (!catalog.TryGetById(id, out var entity) || entity?.Category != "creature-advancement" ||
+            originNpcPreview != (entity.Definition.TryGetProperty("originNpcPreviewOnly", out var previewOnly) &&
+                previewOnly.ValueKind == JsonValueKind.True) ||
             !entity.Definition.TryGetProperty("definition", out var body) || body.ValueKind != JsonValueKind.Object ||
             !UniqueFields(body) || !body.TryGetProperty("authority", out var authority) ||
             authority.ValueKind != JsonValueKind.String) return null;
@@ -312,6 +315,10 @@ internal static class NativeCreatureAdvancement
             FixedCount: d.Count, FixedBaseHitPoints: d.Count * d.BaseHitPointGain)).ToArray();
         return pools.All(p => p.ValidGains) ? pools : null;
     }
+
+    internal static NativeCreatureDiePool[]? ProjectFoundationPools(string definitionId,
+        IReadOnlyList<NativeCreatureAdvancementDie> dice, int? inheritedFaces = null) =>
+        Pools(definitionId, dice, inheritedFaces, "foundation:");
 
     internal static IReadOnlyList<NativeHitDieEntitlement>? ElectiveDice(NativeCreatureFoundationScope scope,
         string definitionId, NativeCreatureElectiveReceipt receipt, NativeCreatureAdvancementRow row, int? inheritedFaces)
@@ -515,7 +522,7 @@ internal static class NativeCreatureAdvancement
             {
                 if (evidence.Establishment == NativeCreatureFoundationEstablishment.Ordinary)
                     return Fail("An existing ordinary individual cannot receive a replacement foundation.");
-                var pools = f.HitDice is null ? null : Pools(id, f.HitDice, inheritedFaces, "foundation:");
+                var pools = f.HitDice is null ? null : ProjectFoundationPools(id, f.HitDice, inheritedFaces);
                 if (f.HitDice is not null && pools is null)
                     return Fail("Authored or unambiguously inherited foundation die type and gains required.");
                 foundations.Add(new(key, pools, f.AbilityScores, f.BaseAttackBonus, f.ProficiencyBonus,
