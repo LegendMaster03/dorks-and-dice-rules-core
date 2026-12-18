@@ -9,6 +9,13 @@ public sealed class NativeCombatActivityResolutionTests
     {
         public bool Authorizes(NativeCombatActivityState state, NativeCombatActivityCommand command) => allowed;
     }
+    private sealed class EscapeArtistAuthority : INativeBonusDisengageActivityAuthority
+    {
+        public bool Authorizes(NativeCombatActivityState state, NativeCombatActivityCommand command) => true;
+        public bool AuthorizesBonusDisengage(NativeCombatActivityState state, NativeCombatActivityCommand command) =>
+            state.ActorId == "actor" && command.SourceId == "trait.npc-escape-artist";
+    }
+
     private static NativeCombatActivityState Initial(string policy = NativeActionBudgetExperiment.Independent) =>
         Assert.IsType<NativeCombatActivityState>(NativeCombatActivityResolution.Initialize("encounter", "actor", policy).State);
     private static NativeCombatActivityCommand Command(NativeCombatActivityState s, NativeCombatActivityKind kind,
@@ -46,6 +53,45 @@ public sealed class NativeCombatActivityResolutionTests
         Assert.False(s.Budget.BonusActionAvailable);
         Assert.Equal(policy == NativeActionBudgetExperiment.Independent, s.Budget.ReactionAvailable);
         Reject(s, Command(s, NativeCombatActivityKind.Action, NativeCombatPayment.PrimaryAction), "unavailable");
+    }
+
+    [Theory]
+    [InlineData(NativeActionBudgetExperiment.Independent)]
+    [InlineData(NativeActionBudgetExperiment.SharedEndTurn)]
+    public void VerifiedBonusDisengageUsesTheExistingPaymentAndOrdinaryDisengageState(string policy)
+    {
+        var s = Start(Initial(policy));
+        var c = Command(s, NativeCombatActivityKind.Disengage, NativeCombatPayment.BonusAction)
+            with { SourceId = "trait.npc-escape-artist" };
+        var authority = new EscapeArtistAuthority();
+        Reject(s, c, "invalid-payment"); // Ordinary activity verification alone does not prove the exception.
+        Assert.Equal("invalid-payment",
+            NativeCombatActivityResolution.Plan(s, c with { SourceId = "other-source" }, authority).Status);
+
+        var result = NativeCombatActivityResolution.Plan(s, c, authority);
+        Assert.Equal("resolved", result.Status);
+        var next = Assert.IsType<NativeCombatActivityState>(result.State);
+        Assert.True(next.Disengaged);
+        Assert.True(next.PrimaryActionAvailable);
+        Assert.False(next.Budget.BonusActionAvailable);
+        Assert.Equal(policy == NativeActionBudgetExperiment.Independent, next.Budget.ReactionAvailable);
+        Assert.Equal(NativeCombatTurnActivity.BonusAction, next.Activities);
+        Assert.Equal(s.MovementSpent, next.MovementSpent);
+        Assert.Equal(s.DashCount, next.DashCount);
+        Assert.Equal("stale-revision", NativeCombatActivityResolution.Plan(next, c, authority).Status);
+        Assert.Null(NativeCombatActivityResolution.Plan(next,
+            Command(next, NativeCombatActivityKind.Disengage, NativeCombatPayment.BonusAction)
+                with { SourceId = c.SourceId }, authority).State);
+        var offTurn = End(next);
+        Assert.False(offTurn.Disengaged);
+        Assert.Equal("invalid-timing", NativeCombatActivityResolution.Plan(offTurn,
+            Command(offTurn, NativeCombatActivityKind.Disengage, NativeCombatPayment.BonusAction)
+                with { SourceId = c.SourceId }, authority).Status);
+
+        var ordinary = Apply(s, Command(s, NativeCombatActivityKind.Disengage, NativeCombatPayment.PrimaryAction));
+        Assert.True(ordinary.Disengaged);
+        Assert.False(ordinary.PrimaryActionAvailable);
+        Assert.True(ordinary.Budget.BonusActionAvailable);
     }
 
     [Theory]
