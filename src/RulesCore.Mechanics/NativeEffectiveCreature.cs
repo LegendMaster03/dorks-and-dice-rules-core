@@ -243,7 +243,9 @@ public sealed record NativeEffectiveCreatureProjection(string RulesetId, string 
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     IReadOnlyList<NativeCreatureLevelAbility>? LevelAbilities = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    IReadOnlyList<NativeCreatureAdvancedComponent>? AdvancedComponents = null);
+    IReadOnlyList<NativeCreatureAdvancedComponent>? AdvancedComponents = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<NativeCreatureTypeMembership>? TypeMemberships = null);
 
 internal static class NativeEffectiveCreature
 {
@@ -321,7 +323,8 @@ internal static class NativeEffectiveCreature
                 ? Array.AsReadOnly(defenses.ToArray()) : null,
             CreatureLevel: levelInputs is null ? null : request.CreatureLevel,
             LevelAbilities: levelInputs?.Abilities,
-            AdvancedComponents: includeAdvanced ? levelInputs?.AdvancedComponents : null);
+            AdvancedComponents: includeAdvanced ? levelInputs?.AdvancedComponents : null,
+            TypeMemberships: definitionPreview ? levelInputs?.TypeMemberships : null);
         if (!Id(request.DefinitionId) || !Id(request.OccurrenceId) ||
             request.RulesetId != catalog.RulesetId || request.Fingerprint != catalog.Fingerprint ||
             request.ConditionIds is null || request.ConditionIds.Count > 100 ||
@@ -373,6 +376,12 @@ internal static class NativeEffectiveCreature
                 if (!NativeCreatureLevelProgression.TryResolve(catalog, body, level, out levelInputs, out var error))
                 {
                     Issue("creature-progression-unresolved", request.DefinitionId, error);
+                    return Result("unsupported");
+                }
+                if (!definitionPreview && levelInputs!.TypeMemberships is not null)
+                {
+                    Issue("creature-type-receiving-unavailable", request.DefinitionId,
+                        "Set-based Type membership is only verified for definition previews.");
                     return Result("unsupported");
                 }
                 body = levelInputs!.Profile;

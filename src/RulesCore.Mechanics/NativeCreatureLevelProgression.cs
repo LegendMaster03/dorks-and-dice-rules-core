@@ -16,7 +16,8 @@ public sealed record NativeCreatureAdvancedComponent(string Id, string FunctionI
 
 internal sealed record NativeCreatureLevelInputs(JsonElement Profile, IReadOnlyList<string> FunctionalAnatomy,
     IReadOnlyList<NativeCreatureLevelAbility> Abilities,
-    IReadOnlyList<NativeCreatureAdvancedComponent> AdvancedComponents);
+    IReadOnlyList<NativeCreatureAdvancedComponent> AdvancedComponents,
+    IReadOnlyList<NativeCreatureTypeMembership>? TypeMemberships = null);
 
 /// <summary>Level selects each fragment's local snapshot, then the shared static
 /// compositor resolves the graph. It owns neither derived statistics nor earned
@@ -64,6 +65,21 @@ internal static class NativeCreatureLevelProgression
         {
             var fragments = new Dictionary<string, NativeCreatureDefinitionFragment>(StringComparer.Ordinal);
             var pending = new Queue<string>();
+            var typeDefaults = new Dictionary<string, string>(StringComparer.Ordinal);
+            bool KnownType(string id) => catalog.TryGetById(id, out var item) && item?.Category == "creatureType";
+            if (body.TryGetProperty("typeDefaultProgressionIds", out var defaults))
+            {
+                if (defaults.ValueKind != JsonValueKind.Object ||
+                    defaults.EnumerateObject().Count() is < 1 or > 32) return false;
+                foreach (var entry in defaults.EnumerateObject())
+                {
+                    if (!KnownType(entry.Name) || entry.Value.ValueKind != JsonValueKind.String ||
+                        entry.Value.GetString() is not { Length: > 0 and <= 160 } fragmentId ||
+                        !typeDefaults.TryAdd(entry.Name, fragmentId)) return false;
+                    pending.Enqueue(fragmentId);
+                }
+            }
+            bool keyedClassification = typeDefaults.Count > 0;
             pending.Enqueue(target);
             while (pending.TryDequeue(out var id))
             {
@@ -93,6 +109,10 @@ internal static class NativeCreatureLevelProgression
                     var remove = (step.Remove ?? []).Select(x => new NativeCreatureCharacteristicKey(x.Section, x.Id)).ToArray();
                     if (set.Distinct().Count() != set.Length || remove.Distinct().Count() != remove.Length ||
                         set.Intersect(remove).Any()) return false;
+                    bool declaresMembership = set.Concat(remove).Any(k => k.Section == NativeCreatureClassification.Section) ||
+                        (step.ClearSections ?? []).Contains(NativeCreatureClassification.Section, StringComparer.Ordinal);
+                    if (declaresMembership && layer == NativeCreatureDefinitionLayer.Type) return false;
+                    keyedClassification |= declaresMembership;
                     if (step.Level > level) continue;
 
                     foreach (var section in step.ClearSections ?? [])
@@ -117,6 +137,12 @@ internal static class NativeCreatureLevelProgression
                 foreach (var parent in f.ParentIds) pending.Enqueue(parent);
             }
             if (fragments[target].Layer != NativeCreatureDefinitionLayer.Creature) return false;
+            IReadOnlyList<NativeCreatureTypeMembership>? memberships = null;
+            if (keyedClassification)
+            {
+                if (originFoundation || !TryComposeTypeDefaults(fragments, target, typeDefaults, KnownType, out memberships, out error))
+                    return false;
+            }
             var composed = NativeCreatureDefinitionComposition.Resolve(fragments.Values.ToArray(), target);
             if (!composed.Resolved)
             {
@@ -182,11 +208,19 @@ internal static class NativeCreatureLevelProgression
                     abilities.Count != 0 || components.Count != 0)
                     return false;
             }
+            else if (memberships is not null)
+            {
+                if (raw.ContainsKey("creatureTypeId"))
+                {
+                    error = "Do not combine scalar and set-based Type classification.";
+                    return false;
+                }
+                if (memberships.Count == 1) raw["creatureTypeId"] = memberships[0].TypeId;
+            }
             else if (raw.GetValueOrDefault("creatureTypeId") is not JsonElement { ValueKind: JsonValueKind.String } type ||
-                type.GetString() is not { } typeId || !catalog.TryGetById(typeId, out var typeEntity) ||
-                typeEntity?.Category != "creatureType") return false;
+                type.GetString() is not { } typeId || !KnownType(typeId)) return false;
             result = new(JsonSerializer.SerializeToElement(raw), anatomy.AsReadOnly(), abilities.AsReadOnly(),
-                components.AsReadOnly());
+                components.AsReadOnly(), memberships);
             return true;
         }
         catch (Exception exc) when (exc is JsonException or InvalidOperationException)
@@ -195,10 +229,52 @@ internal static class NativeCreatureLevelProgression
         }
     }
 
+    private static bool TryComposeTypeDefaults(Dictionary<string, NativeCreatureDefinitionFragment> fragments,
+        string target, IReadOnlyDictionary<string, string> defaults, Func<string, bool> knownType,
+        out IReadOnlyList<NativeCreatureTypeMembership>? members, out string error)
+    {
+        members = null;
+        error = "Keyed Type previews use Family edges and mapped, standalone Type defaults.";
+        var graph = fragments.Values.Where(f => f.Layer != NativeCreatureDefinitionLayer.Type).ToArray();
+        var types = fragments.Values.Where(f => f.Layer == NativeCreatureDefinitionLayer.Type).ToArray();
+        // Do not let an explicit mechanical path retain a removed Type's
+        // defaults. Existing explicit Type-parent definitions (e.g. Dragon)
+        // use the separate scalar path; combining both needs its own contract.
+        if (graph.Any(f => f.ParentIds.Any(p => !fragments.TryGetValue(p, out var parent) ||
+                parent.Layer != NativeCreatureDefinitionLayer.Family)) ||
+            types.Any(t => t.ParentIds.Count != 0) ||
+            defaults.Values.Any(id => !fragments.TryGetValue(id, out var node) ||
+                node.Layer != NativeCreatureDefinitionLayer.Type))
+            return false;
+        var taxonomy = graph.SelectMany(f => f.Characteristics.Select(c => c.Identity).Concat(f.Remove ?? []))
+            .Where(k => k.Section == NativeCreatureClassification.Section).Select(k => k.Key!)
+            .Concat(defaults.Keys).Where(knownType).ToHashSet(StringComparer.Ordinal);
+        var classified = NativeCreatureClassification.Resolve(graph, target, taxonomy);
+        if (!classified.Resolved || classified.Memberships.Count == 0)
+        {
+            error = classified.Errors.FirstOrDefault() ?? "At least one authored Type membership is required.";
+            return false;
+        }
+        foreach (var node in graph)
+            fragments[node.Id] = node with
+            {
+                Characteristics = node.Characteristics.Where(c => c.Identity.Section != NativeCreatureClassification.Section).ToArray(),
+                Remove = (node.Remove ?? []).Where(k => k.Section != NativeCreatureClassification.Section).ToArray(),
+                ClearSections = (node.ClearSections ?? []).Where(s => s != NativeCreatureClassification.Section).ToArray()
+            };
+        var selected = classified.Memberships.Select(m => defaults.GetValueOrDefault(m.TypeId))
+            .OfType<string>().Distinct(StringComparer.Ordinal).ToArray();
+        var creature = fragments[target];
+        fragments[target] = creature with { ParentIds = creature.ParentIds.Concat(selected).ToArray() };
+        members = classified.Memberships;
+        error = "Invalid native mechanical progression after Type membership resolution.";
+        return true;
+    }
+
     private static bool Valid(string section, string? key) => !string.IsNullOrWhiteSpace(section) &&
         (Scalars.Contains(section) ? key is null
         : !string.IsNullOrWhiteSpace(key) && (Maps.Contains(section) || Lists.Contains(section) ||
-            section is "functionalAnatomy" or "advancedComponents" ||
+            section is "functionalAnatomy" or "advancedComponents" or NativeCreatureClassification.Section ||
             section.StartsWith("ability.", StringComparison.Ordinal) && section.Length > 8));
 
     private static bool ValidAbility(AbilityInput x) =>
