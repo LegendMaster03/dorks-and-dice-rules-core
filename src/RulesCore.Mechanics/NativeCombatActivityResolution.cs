@@ -12,12 +12,12 @@ public enum NativeCombatActivityKind
 {
     StartTurn, EndTurn, Action, BonusActivity, Reaction, BeginAttackAction,
     IndividualAttack, ReplaceAttack, FullTurnAction, Move, Dash, ObjectInteraction, FreeActivity, Disengage,
-    PartialDefense, TotalDefense, ExpireDefense, ExpireChargeExposure
+    PartialDefense, TotalDefense, ExpireDefense, ExpireChargeExposure, LegendaryAction
 }
 
 public enum NativeCombatPayment
 {
-    None, PrimaryAction, BonusAction, Reaction, AttackSlot, ObjectInteraction, GrantedAction, GrantedReaction
+    None, PrimaryAction, BonusAction, Reaction, AttackSlot, ObjectInteraction, GrantedAction, GrantedReaction, LegendaryAction
 }
 
 /// <summary>Remaining records unspent opportunities, not fabricated attacks.
@@ -46,7 +46,8 @@ public sealed record NativeCombatActivityState(string EncounterId, string ActorI
     NativeCombatTurnActivity Activities, NativeCombatTurnActivity? FullTurnAllowed,
     IReadOnlyList<NativeCombatAttackSequence> AttackSequences, bool Disengaged = false,
     NativeDefensePosture? DefensePosture = null, bool AttackAttemptedThisTurn = false,
-    NativeOffensiveFullTurnOccurrence? OffensiveFullTurn = null, NativeChargeExposure? ChargeExposure = null);
+    NativeOffensiveFullTurnOccurrence? OffensiveFullTurn = null, NativeChargeExposure? ChargeExposure = null,
+    NativeLegendaryActionPool? LegendaryActions = null);
 
 /// <summary>Exact authorized activity and payment, not a client entitlement.
 /// AttackCapacityGrants are the verified applicable occurrences for this
@@ -72,7 +73,8 @@ public sealed record NativeCombatActivityCommand(string EventId, long ExpectedRe
     NativeOffensiveFullTurnDeclaration? OffensiveDeclaration = null,
     string? OffensiveProcedureId = null, string? OffensiveTargetId = null,
     NativeChargeApproach? ChargeApproach = null, NativeEffectBoundary? ChargeExposureDeadline = null,
-    IReadOnlyList<string>? AttackOpportunityIds = null, string? GrantedReactionId = null);
+    IReadOnlyList<string>? AttackOpportunityIds = null, string? GrantedReactionId = null,
+    NativeLegendaryActionSpend? LegendarySpend = null);
 
 public interface INativeCombatActivityAuthority
 {
@@ -115,15 +117,19 @@ public static class NativeCombatActivityResolution
 
     // Initialization is a candidate only; the host verifies encounter creation,
     // identity, and the same selected policy for every combatant.
-    public static NativeCombatActivityPlan Initialize(string encounterId, string actorId, string policyId)
+    public static NativeCombatActivityPlan Initialize(string encounterId, string actorId, string policyId,
+        int? legendaryActionCapacity = null)
     {
         if (!Id(encounterId) || !Id(actorId))
             return Fail("invalid-input", "Encounter and combatant identity are required.");
+        if (legendaryActionCapacity is <= 0 or > Bound)
+            return Fail("invalid-input", "A verified Legendary Action capacity must be positive and supported.");
         var budget = NativeActionBudgetExperiment.Resolve(policyId, NativeActionBudgetExperiment.Initialize);
         if (budget.State is not { } initial || budget.Status != "resolved")
             return Fail(budget.Status, budget.Reason ?? "Invalid resource policy.");
         return new("resolved", new(encounterId, actorId, 0, initial, null, false, false,
-            0, 0, NativeCombatTurnActivity.None, null, Array.Empty<NativeCombatAttackSequence>()));
+            0, 0, NativeCombatTurnActivity.None, null, Array.Empty<NativeCombatAttackSequence>(),
+            LegendaryActions: legendaryActionCapacity is int capacity ? new(capacity, capacity) : null));
     }
 
     /// <summary>Compose already verified applicable grants, never infer
@@ -158,6 +164,7 @@ public static class NativeCombatActivityResolution
 
     internal static bool Valid(NativeCombatActivityState s) =>
         Id(s.EncounterId) && Id(s.ActorId) && s.Revision >= 0 && s.Revision < long.MaxValue &&
+        ValidLegendaryPool(s.LegendaryActions, s.ActorId) &&
         s.Budget is not null &&
         (s.Budget.PolicyId is NativeActionBudgetExperiment.Independent or NativeActionBudgetExperiment.SharedEndTurn) &&
         (s.Budget.PolicyId != NativeActionBudgetExperiment.SharedEndTurn ||
@@ -177,6 +184,15 @@ public static class NativeCombatActivityResolution
             s.TurnId is null && !s.PrimaryActionAvailable && !s.ObjectInteractionAvailable &&
             s.MovementSpent == 0 && s.DashCount == 0 && s.Activities == NativeCombatTurnActivity.None &&
             s.FullTurnAllowed is null && s.AttackSequences.Count == 0 && !s.Disengaged && !s.AttackAttemptedThisTurn);
+
+    private static bool ValidLegendaryWindow(NativeEffectBoundary? boundary, string actorId) =>
+        boundary is { Phase: NativeEffectBoundaryPhase.End } && Id(boundary.ActorId) &&
+        boundary.ActorId != actorId && Id(boundary.OccurrenceId);
+
+    private static bool ValidLegendaryPool(NativeLegendaryActionPool? pool, string actorId) =>
+        pool is null || pool.Capacity is > 0 and <= Bound && pool.Remaining >= 0 &&
+        pool.Remaining <= pool.Capacity &&
+        (pool.LastUsedWindow is null || ValidLegendaryWindow(pool.LastUsedWindow, actorId));
 
     public static NativeCombatActivityPlan Plan(NativeCombatActivityState state,
         NativeCombatActivityCommand command, INativeCombatActivityAuthority authority)
@@ -214,6 +230,10 @@ public static class NativeCombatActivityResolution
             (c.Payment == NativeCombatPayment.GrantedReaction
                 ? !Id(c.GrantedReactionId) || c.GrantedReactionId == c.EventId
                 : c.GrantedReactionId is not null) ||
+            (c.Kind == NativeCombatActivityKind.LegendaryAction && c.Payment == NativeCombatPayment.LegendaryAction
+                ? c.LegendarySpend is not { Cost: > 0 and <= Bound } suppliedSpend ||
+                    !ValidLegendaryWindow(suppliedSpend.Window, state.ActorId) || suppliedSpend.Window.OccurrenceId == c.EventId
+                : c.LegendarySpend is not null) ||
             (c.Kind == NativeCombatActivityKind.Move
                 ? c.MovementCost is <= 0 or > Bound || c.MovementLimit is < 0 or > Bound
                 : c.MovementCost != 0 || c.MovementLimit != 0))
@@ -264,7 +284,9 @@ public static class NativeCombatActivityResolution
                 NativeActionBudgetExperiment.StartTurn, state.Budget);
             return result.Status == "resolved" && result.State is { } started
                 ? Commit(state with { Budget = started, TurnId = c.TurnId,
-                    PrimaryActionAvailable = true, ObjectInteractionAvailable = true })
+                    PrimaryActionAvailable = true, ObjectInteractionAvailable = true,
+                    LegendaryActions = state.LegendaryActions is { } refreshing
+                        ? refreshing with { Remaining = refreshing.Capacity } : null })
                 : Fail(result.Status, result.Reason ?? "Start turn rejected.");
         }
         if (c.TurnId != state.TurnId)
@@ -281,6 +303,26 @@ public static class NativeCombatActivityResolution
                     Activities = NativeCombatTurnActivity.None, FullTurnAllowed = null, Disengaged = false, AttackAttemptedThisTurn = false, OffensiveFullTurn = null,
                     AttackSequences = Array.Empty<NativeCombatAttackSequence>() })
                 : Fail(result.Status, result.Reason ?? "End turn rejected.");
+        }
+
+        // A Legendary Action is neither a Reaction nor a turn. An encounter
+        // owner validates the current logical window and the authored cost.
+        if (c.Kind == NativeCombatActivityKind.LegendaryAction || c.Payment == NativeCombatPayment.LegendaryAction)
+        {
+            if (c.Kind != NativeCombatActivityKind.LegendaryAction || c.Payment != NativeCombatPayment.LegendaryAction)
+                return Fail("invalid-payment", "Legendary Action payment is not interchangeable with other action types.");
+            if (state.Budget.OnTurn)
+                return Fail("invalid-timing", "A Legendary Action takes place after another combatant's turn.");
+            var spend = c.LegendarySpend!;
+            if (authority is not INativeLegendaryActionAuthority legendary ||
+                !legendary.AuthorizesLegendaryAction(state, c, spend))
+                return Fail("unauthorized", "The owner must verify the action, cost and open end-of-turn window.");
+            if (state.LegendaryActions is not { } pool || spend.Cost > pool.Remaining)
+                return Fail("unavailable", "Insufficient Legendary Action capacity.");
+            if (pool.LastUsedWindow == spend.Window)
+                return Fail("unavailable", "Already used a Legendary Action at this turn boundary.");
+            return Commit(state with { LegendaryActions = pool with
+                { Remaining = pool.Remaining - spend.Cost, LastUsedWindow = spend.Window } });
         }
 
         bool attackAttempt = c.Kind is NativeCombatActivityKind.IndividualAttack or NativeCombatActivityKind.ReplaceAttack;
