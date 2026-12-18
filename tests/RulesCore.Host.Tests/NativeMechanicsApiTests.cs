@@ -89,6 +89,27 @@ public sealed class NativeMechanicsApiTests
         Assert.Equal(HttpStatusCode.Unauthorized, unauthenticated.StatusCode);
     }
 
+    [Theory]
+    [InlineData("spy", "bonus-disengage")]
+    [InlineData("assassin", "opening-weapon-advantage")]
+    public async Task OriginNpcTalentPreviewExposesProcedureWithoutGrantingCombatExecution(string role, string procedure)
+    {
+        await using var fixture = new Fixture();
+        await fixture.StartAsync("PublicOnly", "character-sheet", ordinary: true, realNativeContent: true);
+        string path = "/api/mechanics/v1/npc-presets/npc-preset." + role + "?origin=species.dwarf&level=12";
+        using var request = fixture.Authenticated(HttpMethod.Get, path);
+        using var response = await fixture.Client.SendAsync(request);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.True(response.StatusCode == HttpStatusCode.OK, body.GetRawText());
+        Assert.Equal(12, body.GetProperty("level").GetInt32());
+        Assert.False(body.GetProperty("liveCombatReady").GetBoolean());
+        var talent = body.GetProperty("preview").GetProperty("encounterTalent");
+        Assert.Equal(procedure, talent.GetProperty("procedure").GetString());
+        Assert.False(talent.GetProperty("executable").GetBoolean());
+        if (role == "spy")
+            Assert.Equal("background.spy", body.GetProperty("suggestedBackgroundId").GetString());
+    }
+
     private sealed class SiteHandler(string source, bool ordinary = false,
         bool dm = false, bool validActor = false) : HttpMessageHandler
     {

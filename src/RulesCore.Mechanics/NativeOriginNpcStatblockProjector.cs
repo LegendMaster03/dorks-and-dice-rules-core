@@ -18,7 +18,8 @@ public sealed record NativeOriginNpcStatblockPreview(
     IReadOnlyList<string> Reasons,
     IReadOnlyList<NativeOriginNpcTraitBinding>? OriginTraitBindings = null,
     NativeOriginNpcClassSelection? ClassSelection = null,
-    NativeOriginNpcClassSpellPreview? ClassSpells = null);
+    NativeOriginNpcClassSpellPreview? ClassSpells = null,
+    NativeOriginNpcTalentPreview? EncounterTalent = null);
 
 public sealed record NativeOriginNpcClassSelection(string ClassId, string? TalentTraitId = null,
     NativeOriginNpcSpellSelection? Spells = null);
@@ -284,7 +285,8 @@ public sealed class NativeOriginNpcStatblockProjector(NativeCatalogSnapshot cata
             DefenseContributions = coverage.AbilityScores && coverage.Defenses ? result.DefenseContributions : null
         };
         return new("preview", id, level, result, traits, vision?.LowLightVision, spells,
-            reasons.Distinct(StringComparer.Ordinal).ToArray(), bindings, npcClass, classPreview?.Casting);
+            reasons.Distinct(StringComparer.Ordinal).ToArray(), bindings, npcClass, classPreview?.Casting,
+            classPreview?.EncounterTalent);
     }
 
     // Retain the existing verified binding and its occurrence, not a new

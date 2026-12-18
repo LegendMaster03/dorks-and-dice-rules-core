@@ -6,7 +6,8 @@ namespace RulesCore.Mechanics;
 // Catalog-backed definition preview only. This does not mint the owner
 // evidence needed to acquire an NPC class or use any action in an encounter.
 internal sealed record NativeOriginNpcClassPreviewLayer(NativeCreatureLevelInputs Foundation,
-    IReadOnlyDictionary<string, int>? SkillModifiers, NativeOriginNpcClassSpellPreview? Casting)
+    IReadOnlyDictionary<string, int>? SkillModifiers, NativeOriginNpcClassSpellPreview? Casting,
+    NativeOriginNpcTalentPreview? EncounterTalent)
 {
     internal const string Warrior = "creature-advancement.origin-npc-warrior";
     internal const string MagicUser = "creature-advancement.origin-npc-magic-user";
@@ -37,21 +38,40 @@ internal sealed record NativeOriginNpcClassPreviewLayer(NativeCreatureLevelInput
             f.DefenseContributions, HitDice = pools, Resources = Array.Empty<NativeResource>()
         }, Json);
         IReadOnlyDictionary<string, int>? modifiers = null;
+        NativeOriginNpcTalentPreview? encounterTalent = null;
         if (choice.TalentTraitId is not null)
         {
-            if (native.ElectiveOpportunities?.Any(o => o.MinimumMilestone <= level &&
-                    o.OptionIds.Contains(choice.TalentTraitId, StringComparer.Ordinal)) != true ||
-                native.ElectiveOptions?.SingleOrDefault(o => o.Id == choice.TalentTraitId) is not
-                    { PrerequisiteOptionIds: null, Repeatable: false } option ||
-                option.Contribution is not { SkillModifiers: { } authored } ||
-                option.Contribution != new NativeCreatureAdvancementRow(1, SkillModifiers: authored) ||
-                !catalog.TryGetById(choice.TalentTraitId, out var trait) || trait?.Category != "trait" ||
-                !trait.Definition.TryGetProperty("skillBonuses", out var bonuses) ||
-                bonuses.ValueKind != JsonValueKind.Object || bonuses.EnumerateObject().Count() != authored.Count ||
-                !authored.All(p => bonuses.TryGetProperty(p.Key, out var value) &&
-                    value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out int n) && n == p.Value))
+            if (!catalog.TryGetById(choice.TalentTraitId, out var trait) || trait?.Category != "trait")
                 return false;
-            modifiers = authored;
+            // One selected Talent. Encounter procedures are preview-only and
+            // are not additive creature progression rows or live grants.
+            if (trait.Definition.TryGetProperty("npcEncounterProcedure", out _))
+            {
+                if (choice.ClassId != Warrior ||
+                    !catalog.TryGetById(choice.ClassId, out var classEntry) || classEntry is null ||
+                    !classEntry.Definition.TryGetProperty("previewEncounterTalentTraitIds", out var ids) ||
+                    ids.ValueKind != JsonValueKind.Array ||
+                    !ids.EnumerateArray().Any(id => id.ValueKind == JsonValueKind.String &&
+                        id.GetString() == choice.TalentTraitId) ||
+                    !NativeOriginNpcTalentPreview.TryRead(choice.TalentTraitId, trait.Definition, out encounterTalent))
+                    return false;
+            }
+            else
+            {
+                if (native.ElectiveOpportunities?.Any(o => o.MinimumMilestone <= level &&
+                        o.OptionIds.Contains(choice.TalentTraitId, StringComparer.Ordinal)) != true ||
+                    native.ElectiveOptions?.SingleOrDefault(o => o.Id == choice.TalentTraitId) is not
+                        { PrerequisiteOptionIds: null, Repeatable: false } option)
+                    return false;
+                if (option.Contribution is not { SkillModifiers: { } authored } ||
+                    option.Contribution != new NativeCreatureAdvancementRow(1, SkillModifiers: authored) ||
+                    !trait.Definition.TryGetProperty("skillBonuses", out var bonuses) ||
+                    bonuses.ValueKind != JsonValueKind.Object || bonuses.EnumerateObject().Count() != authored.Count ||
+                    !authored.All(p => bonuses.TryGetProperty(p.Key, out var value) &&
+                        value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out int n) && n == p.Value))
+                    return false;
+                modifiers = authored;
+            }
         }
         NativeOriginNpcClassSpellPreview? casting = null;
         if (choice.ClassId == MagicUser)
@@ -61,7 +81,7 @@ internal sealed record NativeOriginNpcClassPreviewLayer(NativeCreatureLevelInput
         }
         else if (choice.Spells is not null)
             return false;
-        layer = new(new(profile, [], [], []), modifiers, casting);
+        layer = new(new(profile, [], [], []), modifiers, casting, encounterTalent);
         return true;
     }
 

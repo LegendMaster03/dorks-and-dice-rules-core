@@ -208,6 +208,65 @@ public sealed class NativeOriginNpcRosterTests
             Assert.Equal(before[key].Value + 1, after[key].Value);
     }
 
+    [Theory]
+    [InlineData("spy", "trait.npc-escape-artist", "bonus-disengage", "background.spy")]
+    [InlineData("assassin", "trait.npc-ambush", "opening-weapon-advantage", null)]
+    public void ExperimentalWarriorsUseOneTalentAcrossBandOneAndDoNotReplaceExistingEntries(
+        string role, string talent, string procedure, string? suggestedBackground)
+    {
+        var catalog = Catalog.Value;
+        Assert.True(catalog.TryGetById("monster." + role, out _));
+        var owner = new NativeOriginNpcPresets(catalog);
+        Assert.Equal("preview", owner.Preview("npc-preset." + role).Status);
+        foreach (var origin in new[] { "species.elf", "ancestry.dragonborn.gold" })
+        foreach (var level in Enumerable.Range(1, 20))
+        {
+            var preview = owner.Preview("npc-preset." + role, origin, level);
+            Assert.True(preview.Status == "preview", preview.Reason);
+            var block = preview.Preview!;
+            Assert.Equal(new NativeOriginNpcClassSelection(Warrior, talent), block.ClassSelection);
+            Assert.Equal(level, Assert.Single(block.Statblock!.HitDice).Maximum);
+            Assert.Empty(block.Statblock.Resources);
+            Assert.Null(block.Statblock.SourceCombat);
+            Assert.False(preview.LiveCombatReady);
+            var selected = Assert.IsType<NativeOriginNpcTalentPreview>(block.EncounterTalent);
+            Assert.Equal(talent, selected.TraitId);
+            Assert.Equal(procedure, selected.Procedure);
+            Assert.False(selected.Executable);
+            Assert.Equal(suggestedBackground, preview.SuggestedBackgroundId);
+            Assert.DoesNotContain(preview.Loadout!, item => item.ItemId.Contains("poison", StringComparison.Ordinal));
+            Assert.Contains(preview.Loadout!, item => item.ItemId == "baseitem.crossbow-bolt" && item.Quantity == 20);
+            var ordinary = new NativeOriginNpcStatblockProjector(catalog).PreviewClassedDirect(level, Direct(origin), new(Warrior));
+            var ordinarySpot = ordinary.Statblock!.Values.GetValueOrDefault("skill.spot.total");
+            var talentSpot = block.Statblock.Values.GetValueOrDefault("skill.spot.total");
+            Assert.Equal(ordinarySpot, talentSpot);
+        }
+    }
+
+    [Fact]
+    public void EscapeAndOpeningAttackAffordancesAreDistinctAndBounded()
+    {
+        var owner = new NativeOriginNpcPresets(Catalog.Value);
+        var spy = owner.Preview("npc-preset.spy").Preview!.EncounterTalent!;
+        var assassin = owner.Preview("npc-preset.assassin").Preview!.EncounterTalent!;
+        var guard = owner.Preview("npc-preset.guard").Preview!;
+        Assert.Null(guard.EncounterTalent);
+        Assert.True(spy.CouldOfferDisengage(true, true, true));
+        Assert.False(spy.CouldOfferDisengage(false, true, true)); // another actor's turn
+        Assert.False(spy.CouldOfferDisengage(true, false, true)); // budget spent
+        Assert.False(spy.CouldOfferDisengage(true, true, false)); // ordinary Disengage blocked
+        Assert.False(assassin.CouldOfferDisengage(true, true, true));
+        Assert.Null(spy.PreviewAttackRollMode(true, false, true, false));
+        Assert.Equal(NativeRollMode.Advantage, assassin.PreviewAttackRollMode(true, false, true, false));
+        Assert.Null(assassin.PreviewAttackRollMode(false, false, true, false)); // later turn
+        Assert.Null(assassin.PreviewAttackRollMode(true, true, true, false)); // target beat it to initiative
+        Assert.Null(assassin.PreviewAttackRollMode(true, false, false, false)); // not an ordinary weapon attack
+        Assert.Null(assassin.PreviewAttackRollMode(true, false, true, true)); // another attack after spending the use
+        var projector = new NativeOriginNpcStatblockProjector(Catalog.Value);
+        Assert.Null(projector.PreviewClassedDirect(10, Direct("species.dwarf"),
+            new(MagicUser, "trait.npc-ambush")).Statblock);
+    }
+
     [Fact]
     public void LifeExperienceRolesAreNotCreaturesAndAssassinAndSpyRemain()
     {

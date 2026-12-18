@@ -75,8 +75,10 @@ class NativeBestiaryMirrorTests(unittest.TestCase):
         historical_swarms = json.loads((ROOT / "tests/fixtures/swarm-existing-roster.json").read_text())
         historical_npcs = json.loads((ROOT / "tests/fixtures/origin-npc-roster.json").read_text())
         npc_presets = json.loads((NATIVE.parent / "origin-npc-encounter-presets.json").read_text())["entries"]
-        self.assertEqual({"npc-preset." + row["sourceId"].removeprefix("monster.") for row in historical_npcs},
-                         {row["id"] for row in npc_presets})
+        migrated_presets = {"npc-preset." + row["sourceId"].removeprefix("monster.") for row in historical_npcs}
+        parallel_prototypes = {"npc-preset.assassin", "npc-preset.spy"}
+        self.assertTrue(migrated_presets.isdisjoint(parallel_prototypes))
+        self.assertEqual(migrated_presets | parallel_prototypes, {row["id"] for row in npc_presets})
         self.assertTrue(all(row["kind"] == "originNpcPreset" for row in npc_presets))
         retired = (retired_bestiary_ids() | {row["sourceId"] for row in historical_swarms}
                    | {row["sourceId"] for row in historical_npcs}

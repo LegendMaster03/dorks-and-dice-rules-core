@@ -8,7 +8,7 @@ public sealed record NativeOriginNpcLoadoutItem(string ItemId, string Name, int 
 public sealed record NativeOriginNpcPresetResult(string Status, string PresetId, string? Name = null,
     string? OriginId = null, int? Level = null, NativeOriginNpcStatblockPreview? Preview = null,
     IReadOnlyList<NativeOriginNpcLoadoutItem>? Loadout = null, string? Tactics = null,
-    IReadOnlyList<string>? Unmodeled = null, string? Reason = null)
+    IReadOnlyList<string>? Unmodeled = null, string? Reason = null, string? SuggestedBackgroundId = null)
 {
     public bool LiveCombatReady => false;
 }
@@ -20,7 +20,7 @@ public sealed class NativeOriginNpcPresets(NativeCatalogSnapshot catalog)
     private sealed record Item(string ItemId, int Quantity);
     private sealed record Preset(string DefaultOriginId, int DefaultLevel, string ClassId,
         Item[] Loadout, string Tactics, string[] Unmodeled,
-        string? TalentTraitId = null, NativeOriginNpcSpellSelection? Spells = null);
+        string? TalentTraitId = null, NativeOriginNpcSpellSelection? Spells = null, string? SuggestedBackgroundId = null);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
         { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow };
 
@@ -47,6 +47,10 @@ public sealed class NativeOriginNpcPresets(NativeCatalogSnapshot catalog)
             !NativeCreatureAdvancement.Id(chosen) || !catalog.TryGetById(chosen, out var origin) ||
             origin?.Category is not ("species" or "ancestry"))
             return Fail("invalid", "A selected native Species or Ancestry and a level from 1 to 20 are required.");
+        if (preset.SuggestedBackgroundId is { } backgroundId &&
+            (!NativeCreatureAdvancement.Id(backgroundId) || !catalog.TryGetById(backgroundId, out var background) ||
+                background?.Category != "background"))
+            return Fail("invalid", "The suggested native Background is unavailable.");
         var kit = new List<NativeOriginNpcLoadoutItem>();
         var ids = new HashSet<string>(StringComparer.Ordinal);
         string? armorId = null;
@@ -83,6 +87,6 @@ public sealed class NativeOriginNpcPresets(NativeCatalogSnapshot catalog)
         var displayName = entry.Definition.GetProperty("name").GetString();
         return new(preview.Statblock is null ? "unresolved" : "preview", presetId, displayName, chosen,
             chosenLevel, preview, kit.AsReadOnly(), preset.Tactics, Array.AsReadOnly(preset.Unmodeled),
-            preview.Statblock is null ? string.Join("; ", preview.Reasons) : null);
+            preview.Statblock is null ? string.Join("; ", preview.Reasons) : null, preset.SuggestedBackgroundId);
     }
 }

@@ -5,7 +5,8 @@
       "kind": "creature-advancement",
       "name": "Warrior (Origin-built NPC reference progression)",
       "originNpcPreviewOnly": true,
-      "catalogReferences": ["trait.npc-watchful"],
+      "previewEncounterTalentTraitIds": ["trait.npc-escape-artist", "trait.npc-ambush"],
+      "catalogReferences": ["trait.npc-watchful", "trait.npc-escape-artist", "trait.npc-ambush"],
       "definition": {
         "authority": "independentCreature",
         "authoritySourceId": "creature-advancement.origin-npc-warrior",
@@ -45,6 +46,20 @@
       "name": "Watchful",
       "description": "Gain +2 Spot.",
       "skillBonuses": { "skill.spot": 2 }
+    },
+    {
+      "id": "trait.npc-escape-artist",
+      "kind": "trait",
+      "name": "Escape Artist",
+      "description": "On your turn, you can take the ordinary Disengage activity as a Bonus Action instead of an Action. This does not grant movement or automatically end a hold.",
+      "npcEncounterProcedure": "bonus-disengage"
+    },
+    {
+      "id": "trait.npc-ambush",
+      "kind": "trait",
+      "name": "Ambush",
+      "description": "Once per encounter, before rolling an ordinary weapon attack on your first turn against a target that has not yet started its first turn, you can give that one attack Advantage. Declare before rolling and mark the use spent even on a miss. This grants no extra attack or damage.",
+      "npcEncounterProcedure": "opening-weapon-advantage"
     }
   ]
 }
