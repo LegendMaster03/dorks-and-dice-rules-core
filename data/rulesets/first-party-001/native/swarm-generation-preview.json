@@ -1,0 +1,12 @@
+{
+  "id": "rule.swarm-generation-preview",
+  "name": "Swarm generation preview",
+  "kind": "rule",
+  "description": "Shared test defaults for generating one Swarm combatant from a resolved ordinary member. These multipliers are not a headcount or approved balance.",
+  "previewDefaults": {
+    "hitPointMultiplier": 2,
+    "fullStrengthDiceMultiplier": 2,
+    "bloodiedNumerator": 1,
+    "bloodiedDenominator": 2
+  }
+}

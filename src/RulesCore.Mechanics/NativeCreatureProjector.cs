@@ -42,6 +42,13 @@ public sealed class NativeCreatureProjector(NativeCatalogSnapshot catalog)
         return NativeSwarmCombatant.Project(groupId, member, definition, currentHitPoints);
     }
 
+    /// <summary>Generate a Swarm without a separate creature entry or
+    /// hand-authored group stats. Preview only, like ProjectAtLevel.</summary>
+    public NativeSwarmCombatantPreview GenerateSwarm(string groupId, string memberId, int memberLevel,
+        NativeSwarmBuildOptions? options = null, int? currentHitPoints = null) =>
+        NativeSwarmGeneration.Project(catalog, groupId, ProjectAtLevel(memberId, memberLevel),
+            options ?? new(), currentHitPoints);
+
     public IReadOnlyList<NativeCreatureLevelPreset> ListLevelPresets(string entityId)
     {
         if (!catalog.TryGetById(entityId, out var entity) || entity?.Category != "monster" ||

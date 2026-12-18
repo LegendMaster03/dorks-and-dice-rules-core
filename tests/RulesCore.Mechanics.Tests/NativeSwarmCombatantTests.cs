@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using RulesCore.Content;
 using RulesCore.Mechanics;
 using Xunit;
@@ -40,7 +41,8 @@ public sealed class NativeSwarmCombatantTests
         throw new InvalidOperationException("Rules Core checkout not found.");
     }
 
-    private static void WithCatalog(Action<NativeCreatureProjector> check, ExistingSwarm? baseline = null)
+    private static void WithCatalog(Action<NativeCreatureProjector> check, ExistingSwarm? baseline = null,
+        bool addSecondOwlAttack = false)
     {
         string repo = FindRepository();
         var root = Path.Combine(Path.GetTempPath(), "rc-swarm-" + Guid.NewGuid().ToString("N"));
@@ -55,6 +57,21 @@ public sealed class NativeSwarmCombatantTests
                 File.Copy(Path.Combine(repo, "tests", "fixtures", name), Path.Combine(native, name));
             File.Copy(Path.Combine(repo, "data", "rulesets", "first-party-001", "native", "creature-types.json"),
                 Path.Combine(native, "creature-types.json"));
+            File.Copy(Path.Combine(repo, "data", "rulesets", "first-party-001", "native", "swarm-generation-preview.json"),
+                Path.Combine(native, "swarm-generation-preview.json"));
+            if (addSecondOwlAttack)
+            {
+                var path = Path.Combine(native, "fragmented-beast-progression.json");
+                var document = JsonNode.Parse(File.ReadAllText(path))!;
+                var owl = document["entries"]!.AsArray().Single(n =>
+                    n!["id"]!.GetValue<string>() == "creature-progression.beast-probe-owl")!;
+                var changes = owl["progression"]!["changes"]![0]!["set"]!.AsArray();
+                var second = changes.Single(c => c!["section"]!.GetValue<string>() == "naturalAttacks")!.DeepClone();
+                second["key"] = "beak";
+                second["value"]!["id"] = "beak";
+                changes.Add(second);
+                File.WriteAllText(path, document.ToJsonString());
+            }
             if (baseline is not null)
                 WriteMemberFixture(native, baseline);
             check(new(NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(root, "first-party-001"))));
@@ -161,6 +178,72 @@ public sealed class NativeSwarmCombatantTests
             Assert.Equal(sample.Bloodied.ToArray(), weak.Attack.DamageDice.ToArray());
             Assert.Equal("bloodied", weak.Strength);
         }, sample);
+    }
+
+    [Theory]
+    [MemberData(nameof(ExistingIds))]
+    public void ExistingSourcesExerciseTheSharedGeneratorWithoutAnyPerCreatureSwarmDefinition(string sourceId)
+    {
+        var sample = Roster().Single(r => r.SourceId == sourceId);
+        WithCatalog(projector =>
+        {
+            var generated = projector.GenerateSwarm("generated-one", sample.MemberFixtureId, 1);
+            Assert.True(generated.Status == "preview", generated.Reason);
+            Assert.Equal("swarm", generated.CombatantType);
+            Assert.Equal(4, generated.MaximumHitPoints); // Twice the fixture member's two HP, not the imported swarm HP.
+            Assert.Equal(4, generated.CurrentHitPoints);
+            Assert.Equal("size.small", generated.FootprintSizeId);
+            var weak = projector.GenerateSwarm("generated-one", sample.MemberFixtureId, 1, currentHitPoints: 2);
+            Assert.Equal("bloodied", weak.Strength);
+            Assert.Equal(generated.Attack!.AttackBonus, weak.Attack!.AttackBonus);
+            Assert.Equal(sample.Full[0], Assert.Single(weak.Attack.DamageDice));
+            Assert.Equal(sample.Full[0].Count * 2, Assert.Single(generated.Attack.DamageDice).Count);
+        }, sample);
+    }
+
+    [Fact]
+    public void GeneratesANewFormationFromAnOrdinaryOwlWithoutChangingItsStandardDefinition()
+    {
+        WithCatalog(projector =>
+        {
+            const string owl = "monster.beast-probe-owl";
+            var standard = projector.ProjectAtLevel(owl, 4);
+            var cohesive = projector.GenerateSwarm("owl-group", owl, 4);
+            var loose = projector.GenerateSwarm("owl-group", owl, 4,
+                new(NativeSwarmFormation.Loose, FootprintSizeId: "size.medium", MaximumHitPoints: 20), currentHitPoints: 10);
+            Assert.True(cohesive.Status == "preview", cohesive.Reason);
+            Assert.True(loose.Status == "preview", loose.Reason);
+            Assert.Equal(8, standard.Values["hit-points.maximum"].Value);
+            Assert.Equal(16, cohesive.MaximumHitPoints);
+            Assert.Equal(20, loose.MaximumHitPoints);
+            Assert.Equal("bloodied", loose.Strength);
+            Assert.Equal(70, cohesive.MovementSpeeds!["fly"]);
+            Assert.Equal("talons", cohesive.Attack!.ProfileId);
+            Assert.Equal(2, Assert.Single(cohesive.Attack.DamageDice).Count);
+            Assert.Equal(1, Assert.Single(loose.Attack!.DamageDice).Count);
+            Assert.False(cohesive.ShareOccupiedSpace);
+            Assert.False(cohesive.FlowThroughMemberClearance);
+            Assert.True(loose.ShareOccupiedSpace);
+            Assert.True(loose.FlowThroughMemberClearance);
+            Assert.Equal("size.tiny", projector.ProjectAtLevel(owl, 4).SizeId);
+        });
+    }
+
+    [Fact]
+    public void MultipleAttacksRequireAChoiceButNoNewCreatureOrCombatRule()
+    {
+        WithCatalog(projector =>
+        {
+            const string owl = "monster.beast-probe-owl";
+            var unselected = projector.GenerateSwarm("owl-group", owl, 1);
+            Assert.Equal("unresolved", unselected.Status);
+            Assert.Contains("Select one", unselected.Reason);
+            var selected = projector.GenerateSwarm("owl-group", owl, 1, new(MemberAttackId: "beak"));
+            Assert.Equal("preview", selected.Status);
+            Assert.Equal("beak", selected.Attack!.ProfileId);
+            Assert.Equal("unresolved", projector.GenerateSwarm("owl-group", owl, 1,
+                new(MemberAttackId: "not-authored")).Status);
+        }, addSecondOwlAttack: true);
     }
 
     private static NativeSwarmCombatantPreview Preview(NativeCreatureProjector projector, string source,
