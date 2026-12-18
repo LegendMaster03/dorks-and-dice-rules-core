@@ -73,14 +73,16 @@ public sealed class NativeDragonProgressionTests
             Assert.Equal("not-integrated", primary.ExecutionStatus);
             Assert.Equal(1, primary.UsesPerEncounter);
             Assert.Equal(level >= 7 && shape == "line", primary.LingeringDamageDieFaces is not null);
-            if (level >= 7 && shape == "cone")
+            if (level >= 3 && shape == "cone")
             {
                 var secondary = p.LevelAbilities!.Single(a => a.Id == "secondary-breath");
                 Assert.Equal(primary.UsageGroupId, secondary.UsageGroupId);
                 Assert.Null(secondary.DamageTypeId);
+                Assert.Equal(level < 7 ? 1 : (int?)null, secondary.MaximumTargets);
+                Assert.Null(primary.MaximumTargets);
                 if (species == "bronze")
                 {
-                    Assert.Equal(10, secondary.PushFeet);
+                    Assert.Equal(level < 7 ? 5 : 10, secondary.PushFeet);
                     Assert.Null(secondary.Control);
                 }
                 else

@@ -61,6 +61,8 @@ public static class NativeCreatureBreathResolution
             return Fail("unauthorized", "Current area, capability, action and spend evidence not verified.");
         if (r.PreviouslySpent >= ability.UsesPerEncounter)
             return Fail("usage-exhausted", "The shared breath use is exhausted.");
+        if (ability.MaximumTargets is int limit && r.Targets.Count > limit)
+            return Fail("target-limit-exceeded", "Choose only the authored number of eligible creatures in the breath's area.");
         var controlAuthority = authority as INativeCreatureBreathControlAuthority;
         if (ability.Control is not null && controlAuthority is null)
             return Fail("not-integrated", "Control breath requires a receiver for the entire effect and its expiry.");

@@ -93,13 +93,13 @@
     "sourceId": "monster.brass-dragon-wyrmling",
     "replacementId": "monster.dragon-brass",
     "presetId": "wyrmling",
-    "disposition": "retain-distinct-metallic-breath"
+    "disposition": "replaced"
   },
   {
     "sourceId": "monster.young-brass-dragon",
     "replacementId": "monster.dragon-brass",
     "presetId": "young",
-    "disposition": "retain-distinct-metallic-breath"
+    "disposition": "replaced"
   },
   {
     "sourceId": "monster.adult-brass-dragon",
@@ -111,13 +111,13 @@
     "sourceId": "monster.bronze-dragon-wyrmling",
     "replacementId": "monster.dragon-bronze",
     "presetId": "wyrmling",
-    "disposition": "retain-distinct-metallic-breath"
+    "disposition": "replaced"
   },
   {
     "sourceId": "monster.young-bronze-dragon",
     "replacementId": "monster.dragon-bronze",
     "presetId": "young",
-    "disposition": "retain-distinct-metallic-breath"
+    "disposition": "replaced"
   },
   {
     "sourceId": "monster.adult-bronze-dragon",
@@ -129,13 +129,13 @@
     "sourceId": "monster.copper-dragon-wyrmling",
     "replacementId": "monster.dragon-copper",
     "presetId": "wyrmling",
-    "disposition": "retain-distinct-metallic-breath"
+    "disposition": "replaced"
   },
   {
     "sourceId": "monster.young-copper-dragon",
     "replacementId": "monster.dragon-copper",
     "presetId": "young",
-    "disposition": "retain-distinct-metallic-breath"
+    "disposition": "replaced"
   },
   {
     "sourceId": "monster.adult-copper-dragon",
@@ -147,13 +147,13 @@
     "sourceId": "monster.gold-dragon-wyrmling",
     "replacementId": "monster.dragon-gold",
     "presetId": "wyrmling",
-    "disposition": "retain-distinct-metallic-breath"
+    "disposition": "replaced"
   },
   {
     "sourceId": "monster.young-gold-dragon",
     "replacementId": "monster.dragon-gold",
     "presetId": "young",
-    "disposition": "retain-distinct-metallic-breath"
+    "disposition": "replaced"
   },
   {
     "sourceId": "monster.adult-gold-dragon",
@@ -165,13 +165,13 @@
     "sourceId": "monster.silver-dragon-wyrmling",
     "replacementId": "monster.dragon-silver",
     "presetId": "wyrmling",
-    "disposition": "retain-distinct-metallic-breath"
+    "disposition": "replaced"
   },
   {
     "sourceId": "monster.young-silver-dragon",
     "replacementId": "monster.dragon-silver",
     "presetId": "young",
-    "disposition": "retain-distinct-metallic-breath"
+    "disposition": "replaced"
   },
   {
     "sourceId": "monster.adult-silver-dragon",

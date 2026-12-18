@@ -42,7 +42,12 @@ public sealed class NativeMechanicsApiTests
         Assert.Equal("Amphibious", wyrmling.Body.GetProperty("referenceTraits")[0].GetProperty("name").GetString());
         Assert.Equal(HttpStatusCode.NotFound, (await Get("monster.black-dragon-wyrmling")).Code);
         Assert.Equal(HttpStatusCode.NotFound, (await Get("monster.young-red-dragon")).Code);
-        Assert.Equal(HttpStatusCode.OK, (await Get("monster.young-gold-dragon")).Code);
+        Assert.Equal(HttpStatusCode.NotFound, (await Get("monster.young-gold-dragon")).Code);
+        var young = await Get("monster.dragon-gold?preset=young");
+        var control = Assert.Single(young.Body.GetProperty("levelAbilities").EnumerateArray(),
+            ability => ability.GetProperty("id").GetString() == "secondary-breath");
+        Assert.Equal(1, control.GetProperty("maximumTargets").GetInt32());
+        Assert.Equal("weaken", control.GetProperty("control").GetProperty("kind").GetString());
         var adult = await Get("monster.dragon-gold?preset=adult");
         Assert.Equal(10, adult.Body.GetProperty("creatureLevel").GetInt32());
         var customized = await Get("monster.dragon-gold?preset=adult&level=7");

@@ -31,16 +31,16 @@ public sealed class NativeMetallicBreathControlTests
             NativeMovementSpeedRequest r) => true;
     }
 
-    private static NativeCreatureBreathRequest Request(string species)
+    private static NativeCreatureBreathRequest Request(string species, int level = 7)
     {
         var c = Catalog.Value;
         string id = "monster.dragon-" + species;
-        var ability = new NativeCreatureProjector(c).ProjectAtLevel(id, 7).LevelAbilities!.Single(a => a.Id == "secondary-breath");
+        var ability = new NativeCreatureProjector(c).ProjectAtLevel(id, level).LevelAbilities!.Single(a => a.Id == "secondary-breath");
         var save = new NativeVerifiedSavingThrowRequest("encounter", "breath", "target",
             "creature-ability.secondary-breath", c.RulesetId, c.Fingerprint, ability.SaveId, ability.SaveDc,
             new(ability.SaveId == "will" ? "wisdom" : "constitution", 0, 0, ExtendedSaveModifier: 0), 3, null, false, []);
         return new("encounter", "breath", "cone", ability.Id,
-            new(c.RulesetId, c.Fingerprint, id, "dragon", [], CreatureLevel: 7),
+            new(c.RulesetId, c.Fingerprint, id, "dragon", [], CreatureLevel: level),
             "action", "shared-breath", 1, 0, [],
             [new("target", save, ControlEvidence: new("control", new("target", "next-end", NativeEffectBoundaryPhase.End))),
              new("saved", save with { ActorId = "saved", FirstDie = 20 })], 100m);
@@ -126,6 +126,40 @@ public sealed class NativeMetallicBreathControlTests
             Assert.False(roll.AppliesTo(NativeCombatAttackSourceKind.Spell, "strength"));
             Assert.False(roll.AppliesTo(NativeCombatAttackSourceKind.Natural, "strength"));
         }
+    }
+
+    [Theory]
+    [InlineData("brass")]
+    [InlineData("bronze")]
+    [InlineData("copper")]
+    [InlineData("gold")]
+    [InlineData("silver")]
+    public void EarlySignatureBreathCanAffectOneTargetWithoutAddingAUse(string species)
+    {
+        var c = Catalog.Value;
+        var request = Request(species, 3);
+        var owner = new Owner();
+        if (species == "bronze")
+        {
+            request = request with { ControlActivatedAtSeconds = null,
+                Targets = [request.Targets[0] with { ControlEvidence = null, ClearPushFeet = 5 }, request.Targets[1]] };
+        }
+        var two = NativeCreatureBreathResolution.Plan(c, request, owner);
+        Assert.Equal("target-limit-exceeded", two.Status);
+        Assert.Null(two.NextSpent);
+        Assert.Null(two.Targets);
+        var one = NativeCreatureBreathResolution.Plan(c, request with { Targets = [request.Targets[0]] }, owner);
+        Assert.True(one.Status == "planned", one.Reason);
+        Assert.Equal(1, one.NextSpent);
+        Assert.Equal("dragon-breath", one.UsageGroupId);
+        var affected = Assert.Single(one.Targets!);
+        if (species == "bronze") Assert.Equal(5m, affected.Displacement!.Distance);
+        else Assert.Equal("planned", affected.Control!.Status);
+        var primary = new NativeCreatureProjector(c).ProjectAtLevel(request.Creature.DefinitionId, 3)
+            .LevelAbilities!.Single(a => a.Id == "primary-breath");
+        Assert.Equal(primary.UsageGroupId, one.UsageGroupId);
+        Assert.Equal("usage-exhausted", NativeCreatureBreathResolution.Plan(c,
+            request with { AbilityId = primary.Id, PreviouslySpent = 1, Targets = [] }, owner).Status);
     }
 
     [Fact]

@@ -1025,6 +1025,46 @@
             ]
           },
           {
+            "level": 3,
+            "set": [
+              {
+                "section": "ability.secondary-breath",
+                "key": "shape",
+                "value": "cone"
+              },
+              {
+                "section": "ability.secondary-breath",
+                "key": "lengthFeet",
+                "value": 15
+              },
+              {
+                "section": "ability.secondary-breath",
+                "key": "saveId",
+                "value": "fortitude"
+              },
+              {
+                "section": "ability.secondary-breath",
+                "key": "usageGroupId",
+                "value": "dragon-breath"
+              },
+              {
+                "section": "ability.secondary-breath",
+                "key": "usesPerEncounter",
+                "value": 1
+              },
+              {
+                "section": "ability.secondary-breath",
+                "key": "pushFeet",
+                "value": 5
+              },
+              {
+                "section": "ability.secondary-breath",
+                "key": "maximumTargets",
+                "value": 1
+              }
+            ]
+          },
+          {
             "level": 6,
             "set": [
               {
@@ -1081,6 +1121,12 @@
                 "section": "ability.secondary-breath",
                 "key": "pushFeet",
                 "value": 10
+              }
+            ],
+            "remove": [
+              {
+                "section": "ability.secondary-breath",
+                "id": "maximumTargets"
               }
             ]
           },
@@ -1556,22 +1602,7 @@
                 "section": "movementSpeeds",
                 "key": "burrow",
                 "value": 15
-              }
-            ]
-          },
-          {
-            "level": 6,
-            "set": [
-              {
-                "section": "movementSpeeds",
-                "key": "burrow",
-                "value": 20
-              }
-            ]
-          },
-          {
-            "level": 7,
-            "set": [
+              },
               {
                 "section": "ability.secondary-breath",
                 "key": "control",
@@ -1591,6 +1622,16 @@
               {
                 "section": "ability.secondary-breath",
                 "id": "pushFeet"
+              }
+            ]
+          },
+          {
+            "level": 6,
+            "set": [
+              {
+                "section": "movementSpeeds",
+                "key": "burrow",
+                "value": 20
               }
             ]
           },
@@ -1708,22 +1749,7 @@
                 "section": "movementSpeeds",
                 "key": "climb",
                 "value": 25
-              }
-            ]
-          },
-          {
-            "level": 6,
-            "set": [
-              {
-                "section": "movementSpeeds",
-                "key": "climb",
-                "value": 30
-              }
-            ]
-          },
-          {
-            "level": 7,
-            "set": [
+              },
               {
                 "section": "ability.secondary-breath",
                 "key": "control",
@@ -1743,6 +1769,16 @@
               {
                 "section": "ability.secondary-breath",
                 "id": "pushFeet"
+              }
+            ]
+          },
+          {
+            "level": 6,
+            "set": [
+              {
+                "section": "movementSpeeds",
+                "key": "climb",
+                "value": 30
               }
             ]
           },
@@ -1800,22 +1836,7 @@
                 "section": "movementSpeeds",
                 "key": "swim",
                 "value": 25
-              }
-            ]
-          },
-          {
-            "level": 6,
-            "set": [
-              {
-                "section": "movementSpeeds",
-                "key": "swim",
-                "value": 35
-              }
-            ]
-          },
-          {
-            "level": 7,
-            "set": [
+              },
               {
                 "section": "ability.secondary-breath",
                 "key": "control",
@@ -1835,6 +1856,16 @@
               {
                 "section": "ability.secondary-breath",
                 "id": "pushFeet"
+              }
+            ]
+          },
+          {
+            "level": 6,
+            "set": [
+              {
+                "section": "movementSpeeds",
+                "key": "swim",
+                "value": 35
               }
             ]
           },
@@ -1879,7 +1910,7 @@
             ]
           },
           {
-            "level": 7,
+            "level": 3,
             "set": [
               {
                 "section": "ability.secondary-breath",

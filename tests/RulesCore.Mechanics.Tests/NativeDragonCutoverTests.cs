@@ -60,18 +60,21 @@ public sealed class NativeDragonCutoverTests
                 foreach (var trait in traits.EnumerateArray())
                     Assert.Contains(preview.ReferenceTraits!, t => t.Name == trait.GetProperty("name").GetString());
         }
-        if (retired) return;
-        if (disposition == "retain-adult-encounter")
+        if (retired)
         {
-            Assert.Equal("adult", presetId);
-            Assert.NotEmpty(source.GetProperty("legendary").EnumerateArray());
+            var signature = actions.SingleOrDefault(a => a.EndsWith(" Breath", StringComparison.Ordinal));
+            if (signature is not null)
+            {
+                var secondary = Assert.Single(preview.LevelAbilities!, a => a.Id == "secondary-breath");
+                Assert.Equal(1, secondary.MaximumTargets);
+                Assert.Equal(breath.UsageGroupId, secondary.UsageGroupId);
+                Assert.Equal(signature, secondary.Control?.Name ??
+                    (secondary.PushFeet > 0 ? "Repulsion Breath" : null));
+            }
+            return;
         }
-        else
-        {
-            Assert.Equal("retain-distinct-metallic-breath", disposition);
-            Assert.NotEqual("adult", presetId);
-            Assert.Contains(actions, a => a.EndsWith(" Breath", StringComparison.Ordinal));
-            Assert.DoesNotContain(preview.LevelAbilities!, a => a.Id == "secondary-breath");
-        }
+        Assert.Equal("retain-adult-encounter", disposition);
+        Assert.Equal("adult", presetId);
+        Assert.NotEmpty(source.GetProperty("legendary").EnumerateArray());
     }
 }

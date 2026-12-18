@@ -9,7 +9,8 @@ public sealed record NativeCreatureLevelAbility(string Id, string Shape, int Len
     string SaveId, int SaveDc, string UsageGroupId, int UsesPerEncounter,
     string? DamageTypeId = null, int? DamageDice = null, int? DamageDieFaces = null,
     int? PushFeet = null, int? LingeringDamageDieFaces = null, string ExecutionStatus = "not-integrated",
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] NativeCreatureBreathControl? Control = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] NativeCreatureBreathControl? Control = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? MaximumTargets = null);
 
 /// <summary>A failed-save control definition for table use and verified receiving.
 /// Exact application and expiry require the relevant encounter and effect owners.</summary>
@@ -40,7 +41,7 @@ internal static class NativeCreatureLevelProgression
     private sealed record AbilityInput(string Shape, int LengthFeet, string SaveId, string UsageGroupId,
         int UsesPerEncounter, int? WidthFeet = null, string? DamageTypeId = null, int? DamageDice = null,
         int? DamageDieFaces = null, int? PushFeet = null, int? LingeringDamageDieFaces = null,
-        NativeCreatureBreathControl? Control = null);
+        NativeCreatureBreathControl? Control = null, int? MaximumTargets = null);
     private sealed record ComponentInput(string FunctionId, string MovementMode, int ImpairedSpeedPercent);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow };
@@ -210,7 +211,7 @@ internal static class NativeCreatureLevelProgression
                     abilities.Add(new(group.Key[8..], input.Shape, input.LengthFeet, input.WidthFeet,
                         input.SaveId, dc, input.UsageGroupId, input.UsesPerEncounter, input.DamageTypeId,
                         input.DamageDice, input.DamageDieFaces, input.PushFeet, input.LingeringDamageDieFaces,
-                        Control: input.Control));
+                        Control: input.Control, MaximumTargets: input.MaximumTargets));
                 }
                 else
                 {
@@ -308,6 +309,7 @@ internal static class NativeCreatureLevelProgression
         (x.Shape == "line" && x.WidthFeet is >= 1 and <= 200 || x.Shape == "cone" && x.WidthFeet is null) &&
         x.LengthFeet is >= 1 and <= 1000 && x.SaveId is "fortitude" or "reflex" or "will" &&
         !string.IsNullOrWhiteSpace(x.UsageGroupId) && x.UsesPerEncounter is >= 1 and <= 10 &&
+        x.MaximumTargets is null or (>= 1 and <= 100) &&
         (x.DamageTypeId is "acid" or "cold" or "fire" or "lightning" or "poison" &&
             x.DamageDice is >= 1 and <= 100 && x.DamageDieFaces is >= 2 and <= 100 &&
             x.PushFeet is null && x.Control is null ||
