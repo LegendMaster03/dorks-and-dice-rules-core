@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
@@ -461,11 +462,22 @@ public sealed class NativeMechanicsApiTests
             if (syntheticOpenChoiceCatalog)
             {
                 var fixtureNative = Path.Combine(package, "native");
-                // This test explicitly controls the open-choice spell list.
-                // Remove the published spell references only in the fixture
-                // so synthetic Prestidigitation never duplicates a real ID.
+                // Keep the test's open-choice spell list isolated without removing
+                // records referenced by the real NPC presets in the fixture catalog.
                 var publishedSpells = Path.Combine(fixtureNative, "spells");
-                if (Directory.Exists(publishedSpells)) Directory.Delete(publishedSpells, recursive: true);
+                foreach (var file in Directory.EnumerateFiles(publishedSpells, "*.json", SearchOption.AllDirectories))
+                {
+                    var spells = JsonNode.Parse(File.ReadAllText(file))!.AsArray();
+                    for (int i = spells.Count - 1; i >= 0; i--)
+                    {
+                        var spell = spells[i]!.AsObject();
+                        if (spell["id"]!.GetValue<string>() == "spell.prestidigitation")
+                            spells.RemoveAt(i); // Replaced by the standalone test spell below.
+                        else
+                            spell["selectable"] = false;
+                    }
+                    File.WriteAllText(file, spells.ToJsonString());
+                }
                 File.WriteAllText(Path.Combine(fixtureNative, "synthetic-open-choice-catalog.json"), """
                     [
                       {"id":"spell.fixture-cantrip-a","kind":"spell","name":"Fixture Cantrip A",
