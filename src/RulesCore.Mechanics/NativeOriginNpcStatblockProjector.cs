@@ -16,17 +16,22 @@ public sealed record NativeOriginNpcStatblockPreview(
     NativeOriginVisionProjector.GrantedVision? LowLightVision,
     NativeOriginInnateSpellProgressionProjector.View? OriginSpells,
     IReadOnlyList<string> Reasons,
-    IReadOnlyList<NativeOriginNpcTraitBinding>? OriginTraitBindings = null);
+    IReadOnlyList<NativeOriginNpcTraitBinding>? OriginTraitBindings = null,
+    int? TotalLevel = null,
+    NativeOriginNpcClassSelection? ClassSelection = null);
+
+public sealed record NativeOriginNpcClassSelection(string ClassId, int ClassLevel, string? TalentTraitId = null);
 
 /// <summary>Combines fresh, already evaluated Origin facts with an explicitly
 /// selected numerical creature foundation, then runs the ordinary creature
-/// projection. No class, persistence, automatic ancestry selection, or
-/// authority to execute any Origin activity.</summary>
+/// projection. The direct biological preview supports a bounded NPC class
+/// selection. No persistence or authority to execute any activity.</summary>
 public sealed class NativeOriginNpcStatblockProjector(NativeCatalogSnapshot catalog)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    public NativeOriginNpcStatblockPreview PreviewDirect(string foundationId, int level, NativeOriginProposal proposal)
+    public NativeOriginNpcStatblockPreview PreviewDirect(string foundationId, int level, NativeOriginProposal proposal,
+        NativeOriginNpcClassSelection? npcClass = null)
     {
         ArgumentNullException.ThrowIfNull(proposal);
         if (proposal.Intent != NativeOriginIntent.Direct ||
@@ -34,7 +39,7 @@ public sealed class NativeOriginNpcStatblockProjector(NativeCatalogSnapshot cata
             proposal.Contributors is not { Count: 0 } || proposal.Candidates is not { Count: 0 })
             return Fail(foundationId, level, "initial-native-direct-origin-required");
         var result = new NativeOriginFirstPartyChoiceEvaluator(catalog).Evaluate(proposal);
-        return ProjectBiological(foundationId, level, result, false);
+        return ProjectBiological(foundationId, level, result, false, npcClass);
     }
 
     public NativeOriginNpcStatblockPreview PreviewVerifiedMixed(string foundationId, int level,
@@ -69,7 +74,7 @@ public sealed class NativeOriginNpcStatblockProjector(NativeCatalogSnapshot cata
     }
 
     private NativeOriginNpcStatblockPreview ProjectBiological(string id, int level,
-        NativeOriginConstructionResult result, bool mixed)
+        NativeOriginConstructionResult result, bool mixed, NativeOriginNpcClassSelection? npcClass = null)
     {
         if (!result.IsMechanicallyAuthorized || result.Profile is not { } profile)
             return Fail(id, level, "complete-native-biological-origin-required", result.Issues.Select(i => i.Code));
@@ -102,7 +107,7 @@ public sealed class NativeOriginNpcStatblockProjector(NativeCatalogSnapshot cata
         // owner; a fresh preview must not substitute the direct receiver.
         return Project(id, level, intrinsics, movement, coverage,
             NativeOriginTraitPresentation.Project(profile), Bindings(profile.Current.InherentGrants),
-            vision, darkvision, skills, passive, defenses, hp.MaximumHitPointBonus, spells);
+            vision, darkvision, skills, passive, defenses, hp.MaximumHitPointBonus, spells, npcClass);
     }
 
     private NativeOriginNpcStatblockPreview Project(string id, int level,
@@ -111,15 +116,26 @@ public sealed class NativeOriginNpcStatblockProjector(NativeCatalogSnapshot cata
         IReadOnlyList<NativeOriginNpcTraitBinding> bindings, NativeOriginVisionProjector.View? vision, NativeOriginDarkvisionProjector.View? darkvision,
         NativeOriginSkillProficiencyProjector.View? skills, NativeOriginPassiveEntitlementProjector.View? passive,
         IReadOnlyList<NativeCreatureDamageDefense>? defenses,
-        int? hp, NativeOriginInnateSpellProgressionProjector.View? spells)
+        int? hp, NativeOriginInnateSpellProgressionProjector.View? spells,
+        NativeOriginNpcClassSelection? npcClass = null)
     {
+        int baseLevel = level;
+        NativeOriginNpcClassPreviewLayer? classPreview = null;
+        if (npcClass is not null)
+        {
+            if (level is < 1 or > 20 || npcClass.ClassLevel < 1 || npcClass.ClassLevel >= level)
+                return Fail(id, level, "npc-class-allocation-unavailable");
+            if (!NativeOriginNpcClassPreviewLayer.TryRead(catalog, npcClass, out classPreview))
+                return Fail(id, level, "npc-class-or-talent-unavailable");
+            baseLevel = level - npcClass.ClassLevel;
+        }
         if (level is < 1 or > 20 || string.IsNullOrWhiteSpace(id) || id.Length > 160 ||
             catalog.RulesetId != "first-party-001" || !catalog.TryGetById(id, out var foundation) ||
             foundation?.Category != "creatureOriginFoundation" ||
             !foundation.Definition.TryGetProperty("definition", out var body) ||
             body.ValueKind != JsonValueKind.Object)
             return Fail(id, level, "native-origin-creature-foundation-unavailable");
-        if (!NativeCreatureLevelProgression.TryResolve(catalog, body, level, out var basis, out var reason,
+        if (!NativeCreatureLevelProgression.TryResolve(catalog, body, baseLevel, out var basis, out var reason,
             originFoundation: true))
             return Fail(id, level, reason);
         if (intrinsics.Size?.Value is not { } rawSize || intrinsics.CreatureType?.Value is not { } rawType)
@@ -163,6 +179,9 @@ public sealed class NativeOriginNpcStatblockProjector(NativeCatalogSnapshot cata
         var bonuses = trainingKnown ? passive!.Traits.SelectMany(g => g.SkillBonuses.Select(b =>
             new NativeCharacterSkillModifierGrant(g.SourceId, TrainingKey("modifier", g.GrantId, b.SkillId),
                 b.SkillId, b.Amount))).ToArray() : null;
+        if (trainingKnown && classPreview?.SkillModifiers is { Count: > 0 } npcTraining)
+            bonuses = bonuses!.Concat(npcTraining.Select(b => new NativeCharacterSkillModifierGrant(
+                npcClass!.TalentTraitId!, TrainingKey("npc-talent", npcClass.ClassId, b.Key), b.Key, b.Value))).ToArray();
         fields["damageDefenses"] = defenses;
         if (defenses is null) reasons.Add("origin-configured-resistance-requires-authority");
         if (vision?.Status == "unresolved") reasons.AddRange(vision.UnresolvedReasons);
@@ -177,9 +196,10 @@ public sealed class NativeOriginNpcStatblockProjector(NativeCatalogSnapshot cata
         fields["defenseContributions"] = coverage.Defenses ? ac : null;
 
         var request = new NativeEffectiveCreatureRequest(catalog.RulesetId, catalog.Fingerprint, id, id, [],
-            CreatureLevel: level, Permanent: hp is > 0 ? new(AdditionalHitPoints: hp.Value) : null,
+            CreatureLevel: baseLevel, Permanent: hp is > 0 ? new(AdditionalHitPoints: hp.Value) : null,
             ApplicableRecipientOccurrenceId: id, SkillProficiencyGrants: proficiencies, SkillModifierGrants: bonuses);
-        var result = NativeEffectiveCreature.Resolve(catalog, request, definitionPreview: true,
+        var result = NativeEffectiveCreature.Resolve(catalog, request,
+            recipientLayers: classPreview?.Statistics is { } classStats ? [classStats] : null, definitionPreview: true,
             originPreview: basis with { Profile = JsonSerializer.SerializeToElement(fields, Json) });
         if (result.Status is "unsupported" or "invalid" or "unavailable")
             return Fail(id, level, "native-creature-statblock-unresolved", result.Issues.Select(i => i.Code));
@@ -212,8 +232,8 @@ public sealed class NativeOriginNpcStatblockProjector(NativeCatalogSnapshot cata
             SavingThrowBases = coverage.AbilityScores && coverage.SavingThrows ? result.SavingThrowBases : null,
             DefenseContributions = coverage.AbilityScores && coverage.Defenses ? result.DefenseContributions : null
         };
-        return new("preview", id, level, result, traits, vision?.LowLightVision, spells,
-            reasons.Distinct(StringComparer.Ordinal).ToArray(), bindings);
+        return new("preview", id, baseLevel, result, traits, vision?.LowLightVision, spells,
+            reasons.Distinct(StringComparer.Ordinal).ToArray(), bindings, level, npcClass);
     }
 
     // Retain the existing verified binding and its occurrence, not a new

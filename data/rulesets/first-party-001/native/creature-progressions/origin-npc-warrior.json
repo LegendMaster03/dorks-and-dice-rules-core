@@ -1,0 +1,32 @@
+{
+  "entries": [
+    {
+      "id": "creature-advancement.origin-npc-warrior",
+      "kind": "creature-advancement",
+      "name": "Warrior (Origin-built NPC reference progression)",
+      "catalogReferences": ["trait.npc-watchful"],
+      "definition": {
+        "authority": "independentCreature",
+        "authoritySourceId": "creature-advancement.origin-npc-warrior",
+        "progression": [
+          { "milestone": 1, "additionalHitDice": [{ "poolId": "warrior", "count": 1, "baseHitPointGain": 6, "faces": 10 }] },
+          { "milestone": 2, "additionalHitDice": [{ "poolId": "warrior", "count": 2, "baseHitPointGain": 6, "faces": 10 }] },
+          { "milestone": 3, "additionalHitDice": [{ "poolId": "warrior", "count": 3, "baseHitPointGain": 6, "faces": 10 }] }
+        ],
+        "electiveOpportunities": [
+          { "id": "npc-warrior-talent-1", "minimumMilestone": 1, "optionIds": ["trait.npc-watchful"] }
+        ],
+        "electiveOptions": [
+          { "id": "trait.npc-watchful", "contribution": { "milestone": 1, "skillModifiers": { "skill.spot": 2 } } }
+        ]
+      }
+    },
+    {
+      "id": "trait.npc-watchful",
+      "kind": "trait",
+      "name": "Watchful",
+      "description": "Gain +2 Spot.",
+      "skillBonuses": { "skill.spot": 2 }
+    }
+  ]
+}
