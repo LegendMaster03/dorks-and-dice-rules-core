@@ -32,6 +32,16 @@ public sealed class NativeCreatureProjector(NativeCatalogSnapshot catalog)
             entityId, entityId, [], CreatureLevel: level), definitionPreview: true, includeAdvanced: includeAdvanced,
             previewImpairedComponent: impairedComponent);
 
+    /// <summary>Alternative encounter procedure, never combined with the
+    /// Advanced definition preview. One native member profile supplies the
+    /// anatomy and attack inputs; the DM supplies the formation.</summary>
+    public NativeSwarmCombatantPreview ProjectSwarm(string groupId, string memberId, int memberLevel,
+        NativeSwarmDefinition definition, int currentHitPoints)
+    {
+        var member = ProjectAtLevel(memberId, memberLevel);
+        return NativeSwarmCombatant.Project(groupId, member, definition, currentHitPoints);
+    }
+
     public IReadOnlyList<NativeCreatureLevelPreset> ListLevelPresets(string entityId)
     {
         if (!catalog.TryGetById(entityId, out var entity) || entity?.Category != "monster" ||
