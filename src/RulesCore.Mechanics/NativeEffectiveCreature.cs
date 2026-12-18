@@ -288,7 +288,7 @@ internal static class NativeEffectiveCreature
         NativeCreatureFoundationEvidence? foundation = null,
         IReadOnlyList<NativeCreatureCapabilityContribution>? capabilityRules = null,
         bool definitionPreview = false, bool includeAdvanced = false, string? previewImpairedComponent = null,
-        NativeCreatureLevelInputs? originPreview = null)
+        NativeCreatureLevelInputs? originPreview = null, string? previewSizeOverride = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         var values = new Dictionary<string, NativeNumeric>(StringComparer.Ordinal);
@@ -423,6 +423,32 @@ internal static class NativeEffectiveCreature
                     "Conflicting or invalid progression-governed foundation contributions.");
                 return Result("invalid");
             }
+        }
+        if (previewSizeOverride is not null)
+        {
+            if (!definitionPreview || originPreview is not null || levelInputs is null ||
+                NativeCombatSize.Index(innate.SizeId) is not int originalSize ||
+                NativeCombatSize.Index(previewSizeOverride) is not int selectedSize)
+            {
+                Issue("invalid-creature-size-preview", request.DefinitionId,
+                    "Select a valid size for a native creature progression.");
+                return Result("unsupported");
+            }
+
+            // Change only geometric Size and the existing size term of defense.
+            // Retain any authored offset; no levels, anatomy, dice or speeds are inferred.
+            if (innate.DefenseContributions is { } defenseBasis && defenseBasis.TryGetValue("size", out var sizeTerm))
+            {
+                long updated = (long)sizeTerm + originalSize - selectedSize;
+                if (updated is < -1000000 or > 1000000)
+                {
+                    Issue("invalid-creature-size-defense", request.DefinitionId, "Size defense contribution is out of range.");
+                    return Result("unsupported");
+                }
+                var resized = new Dictionary<string, int>(defenseBasis, StringComparer.Ordinal) { ["size"] = (int)updated };
+                innate = innate with { DefenseContributions = resized };
+            }
+            innate = innate with { SizeId = NativeCombatSize.Id(selectedSize) };
         }
         if (previewImpairedComponent is not null)
         {

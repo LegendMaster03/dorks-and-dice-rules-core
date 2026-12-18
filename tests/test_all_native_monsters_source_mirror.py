@@ -56,9 +56,10 @@ class NativeBestiaryMirrorTests(unittest.TestCase):
                         self.assertEqual("monster", entry["kind"])
                         self.assertTrue(entry["definition"]["progressionId"])
                     continue
-                if selected["id"] == "monster.wolf":
-                    self.assertEqual("creature-progression.wolf", selected["definition"]["progressionId"])
-                    self.assertEqual("wolf", selected["definition"]["defaultPresetId"])
+                if selected["id"] in {"monster.wolf", "monster.frog", "monster.badger"}:
+                    key = selected["id"].removeprefix("monster.")
+                    self.assertEqual("creature-progression." + key, selected["definition"]["progressionId"])
+                    self.assertEqual(key, selected["definition"]["defaultPresetId"])
                     self.assertNotIn("nativeEffectiveProfile", selected["definition"])
                     continue
                 historical=json.loads((WORKING/p.name).read_text(encoding="utf-8"))
@@ -92,7 +93,8 @@ class NativeBestiaryMirrorTests(unittest.TestCase):
         retired = (retired_bestiary_ids() | {row["sourceId"] for row in historical_swarms}
                    | {row["sourceId"] for row in historical_npcs}
                    | {row["sourceId"] for row in dragon_cutover if row["disposition"] == "replaced"}
-                   | {"monster.commoner", "monster.cultist", "monster.noble", "monster.dire-wolf"})
+                   | {"monster.commoner", "monster.cultist", "monster.noble", "monster.dire-wolf",
+                      "monster.giant-frog", "monster.giant-badger"})
         self.assertFalse(native_ids & retired, "Relocated IDs must not appear in the active Bestiary")
         for source_path in sorted(WORKING.glob("*.json")):
             source = json.loads(source_path.read_text(encoding="utf-8"))

@@ -18,7 +18,9 @@ public sealed record NativeCreatureProjection(
     string? ChallengeRating = null);
 
 /// <summary>An editable level suggestion, never a separate creature identity.</summary>
-public sealed record NativeCreatureLevelPreset(string Id, string Name, int TotalLevel);
+public sealed record NativeCreatureLevelPreset(string Id, string Name, int TotalLevel,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition =
+        System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? SizeId = null);
 
 public sealed class NativeCreatureProjector(NativeCatalogSnapshot catalog)
 {
@@ -27,10 +29,11 @@ public sealed class NativeCreatureProjector(NativeCatalogSnapshot catalog)
 
     /// <summary>Preview a catalog definition at an authored creature level. The
     /// result neither authorizes a live individual nor mutates any state.</summary>
-    public NativeEffectiveCreatureProjection ProjectAtLevel(string entityId, int level, bool includeAdvanced = false, string? impairedComponent = null) =>
+    public NativeEffectiveCreatureProjection ProjectAtLevel(string entityId, int level, bool includeAdvanced = false, string? impairedComponent = null,
+        string? sizeOverride = null) =>
         NativeEffectiveCreature.Resolve(catalog, new(catalog.RulesetId, catalog.Fingerprint,
             entityId, entityId, [], CreatureLevel: level), definitionPreview: true, includeAdvanced: includeAdvanced,
-            previewImpairedComponent: impairedComponent);
+            previewImpairedComponent: impairedComponent, previewSizeOverride: sizeOverride);
 
     /// <summary>Alternative encounter procedure, never combined with the
     /// Advanced definition preview. One native member profile supplies the
@@ -114,7 +117,13 @@ public sealed class NativeCreatureProjector(NativeCatalogSnapshot catalog)
                 !row.TryGetProperty("totalLevel", out var level) || level.ValueKind != JsonValueKind.Number ||
                 !level.TryGetInt32(out var total) || total < range.Minimum || total > range.Maximum)
                 return [];
-            list.Add(new(presetId, label, total));
+            string? sizeId = null;
+            if (row.TryGetProperty("sizeId", out var size))
+            {
+                if (size.ValueKind != JsonValueKind.String ||
+                    NativeCombatSize.Index(sizeId = size.GetString()) is null) return [];
+            }
+            list.Add(new(presetId, label, total, sizeId));
         }
         return list.AsReadOnly();
     }

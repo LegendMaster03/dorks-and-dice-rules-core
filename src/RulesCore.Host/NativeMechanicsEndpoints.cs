@@ -519,7 +519,7 @@ public static class NativeMechanicsEndpoints
         });
 
         group.MapGet("/creatures/{entityId}", (string entityId, int? level, bool? advanced, string? impairedComponent, string? preset,
-            NativeCatalogStore store, HttpContext context) =>
+            string? size, NativeCatalogStore store, HttpContext context) =>
         {
             var start = Stopwatch.GetTimestamp();
             var catalog = store.Snapshot;
@@ -533,14 +533,17 @@ public static class NativeMechanicsEndpoints
                 var choice = projector.ListLevelPresets(entityId).FirstOrDefault(x => x.Id == preset);
                 if (choice is null) return Error(404, "creature_preset_unavailable");
                 level ??= choice.TotalLevel;
+                size ??= choice.SizeId;
             }
             if ((advanced == true || impairedComponent is not null) && level is null)
                 return Error(400, "creature_level_required");
             if (impairedComponent is { Length: > 160 }) return Error(400, "invalid_component_id");
             level ??= projector.DefaultPreviewLevel(entityId);
+            if (size is not null && NativeCombatSize.Index(size) is null) return Error(400, "invalid_creature_size");
+            if (size is not null && level is null) return Error(422, "creature_progression_required");
             if (level is int chosenLevel)
             {
-                var preview = projector.ProjectAtLevel(entityId, chosenLevel, advanced == true, impairedComponent);
+                var preview = projector.ProjectAtLevel(entityId, chosenLevel, advanced == true, impairedComponent, size);
                 Timing(context, "native-creature-level-project", start);
                 return preview.Status switch
                 {

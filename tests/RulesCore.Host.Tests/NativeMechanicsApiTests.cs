@@ -66,6 +66,40 @@ public sealed class NativeMechanicsApiTests
     }
 
     [Fact]
+    public async Task GiantBeastPresetsEditLevelAndSizeIndependently()
+    {
+        await using var fixture = new Fixture();
+        await fixture.StartAsync("PublicOnly", "character-sheet", ordinary: true, realNativeContent: true);
+        const string endpoint = "/api/mechanics/v1/creatures/";
+        async Task<(HttpStatusCode Code, JsonElement Body)> Get(string suffix)
+        {
+            using var request = fixture.Authenticated(HttpMethod.Get, endpoint + suffix);
+            using var response = await fixture.Client.SendAsync(request);
+            return (response.StatusCode, await response.Content.ReadFromJsonAsync<JsonElement>());
+        }
+        foreach (var (species, level) in new[] { ("frog", 3), ("badger", 2) })
+        {
+            string creature = "monster." + species;
+            var presets = await Get(creature + "/presets");
+            Assert.Equal(HttpStatusCode.OK, presets.Code);
+            var giant = Assert.Single(presets.Body.EnumerateArray(), row => row.GetProperty("id").GetString() == "giant-" + species);
+            Assert.Equal(level, giant.GetProperty("totalLevel").GetInt32());
+            Assert.Equal("size.medium", giant.GetProperty("sizeId").GetString());
+            var before = await Get(creature + "?preset=giant-" + species);
+            Assert.Equal(HttpStatusCode.OK, before.Code);
+            Assert.Equal(level, before.Body.GetProperty("creatureLevel").GetInt32());
+            Assert.Equal("size.medium", before.Body.GetProperty("sizeId").GetString());
+            var edited = await Get(creature + "?preset=giant-" + species + "&level=1&size=size.small");
+            Assert.Equal(HttpStatusCode.OK, edited.Code);
+            Assert.Equal(1, edited.Body.GetProperty("creatureLevel").GetInt32());
+            Assert.Equal("size.small", edited.Body.GetProperty("sizeId").GetString());
+            Assert.Equal(HttpStatusCode.NotFound, (await Get("monster.giant-" + species)).Code);
+        }
+        Assert.Equal(HttpStatusCode.BadRequest, (await Get("monster.frog?size=banana")).Code);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Get("monster.giant-toad?size=size.small")).Code);
+    }
+
+    [Fact]
     public async Task WolfPresetsUseOneNativeIdentityAndHonestLevelLimits()
     {
         await using var fixture = new Fixture();
