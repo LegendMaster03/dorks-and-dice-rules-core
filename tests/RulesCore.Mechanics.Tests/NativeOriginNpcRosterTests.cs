@@ -143,6 +143,27 @@ public sealed class NativeOriginNpcRosterTests
         Assert.Equal(10, Assert.Single(edited.Preview.Statblock!.HitDice).Maximum);
         Assert.Contains(edited.Preview.OriginTraitBindings!, x => x.TraitId == "trait.breath-weapon");
         Assert.All(edited.Loadout!, item => Assert.False(string.IsNullOrWhiteSpace(item.Name)));
+        Assert.Equal(baseline.Loadout!.ToArray(), edited.Loadout!.ToArray());
+        foreach (var (weaponId, ammoId, quantity) in new[]
+        {
+            ("baseitem.light-crossbow", "baseitem.crossbow-bolt", 20),
+            ("baseitem.heavy-crossbow", "baseitem.crossbow-bolt", 20),
+            ("baseitem.longbow", "baseitem.arrow", 20),
+            ("baseitem.pistol", "baseitem.firearm-bullet", 10),
+        })
+        {
+            if (edited.Loadout!.Any(item => item.ItemId == weaponId))
+                Assert.Equal(quantity, Assert.Single(edited.Loadout!, item => item.ItemId == ammoId).Quantity);
+        }
+        var focusId = sourceId switch
+        {
+            "monster.archmage" or "monster.mage" => "baseitem.wand",
+            "monster.druid" => "item.sprig-of-mistletoe",
+            "monster.cultist-fanatic" or "monster.priest" or "monster.priest-acolyte" => "item.emblem",
+            _ => null,
+        };
+        if (focusId is not null)
+            Assert.Equal(1, Assert.Single(edited.Loadout!, item => item.ItemId == focusId).Quantity);
         Assert.False(edited.LiveCombatReady);
         Assert.NotEmpty(edited.Unmodeled!);
         if (fixture.ClassId == MagicUser)
