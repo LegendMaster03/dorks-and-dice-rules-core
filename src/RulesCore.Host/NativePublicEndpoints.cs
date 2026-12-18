@@ -1,12 +1,16 @@
 using System.Globalization;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using RulesCore.Content;
+using RulesCore.Mechanics;
 
 namespace RulesCore.Host;
 
 // Explicit transport DTOs; no internal NativeRuleEntity (including SourcePath) is serialized.
-public sealed record PublicRulesetCapabilities(bool Read, bool Write);
+public sealed record PublicRulesetCapabilities(bool Read, bool Write,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? CreatureReferenceContractVersion = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? NpcReferenceContractVersion = null);
 public sealed record PublicRulesetSummary(string Id, int EntityCount, string Fingerprint,
     PublicRulesetCapabilities Capabilities, NativePackageMetadata? Metadata = null);
 public sealed record PublicRulesetsResponse(PublicRulesetSummary[] Rulesets);
@@ -66,7 +70,9 @@ public static class NativePublicEndpoints
             if (request.Query.Count != 0) return Results.BadRequest(new { error = "invalid_query" });
             var visible = snapshots.Where(snapshot => MayRead(snapshot, policy, referenceAccess, authenticated))
                 .Select(snapshot => new PublicRulesetSummary(snapshot.RulesetId, snapshot.Count,
-                    snapshot.Fingerprint, new PublicRulesetCapabilities(true, false), snapshot.Metadata)).ToArray();
+                    snapshot.Fingerprint, authenticated && snapshot.RulesetId == "first-party-001"
+                        ? new PublicRulesetCapabilities(true, false, 1, 1)
+                        : new PublicRulesetCapabilities(true, false), snapshot.Metadata)).ToArray();
             return Results.Ok(new PublicRulesetsResponse(visible));
         });
 
@@ -113,6 +119,73 @@ public static class NativePublicEndpoints
             return Results.Ok(new PublicRuleResponse(snapshot.RulesetId, snapshot.Fingerprint,
                 new PublicRuleDetail(rule.Id, rule.Name, rule.Category, rule.Definition)));
         });
+        if (authenticated)
+        {
+            group.MapGet("/{rulesetId}/creature-reference/{ruleId}",
+                (string rulesetId, string ruleId, HttpRequest request, NativeCatalogRegistry registry,
+                    NativePublicDistributionPolicy policy, NativeReferenceAccessPolicy access) =>
+                        ProjectReference(rulesetId, ruleId, request, registry, policy, access, npc: false));
+            group.MapGet("/{rulesetId}/npc-reference/{ruleId}",
+                (string rulesetId, string ruleId, HttpRequest request, NativeCatalogRegistry registry,
+                    NativePublicDistributionPolicy policy, NativeReferenceAccessPolicy access) =>
+                        ProjectReference(rulesetId, ruleId, request, registry, policy, access, npc: true));
+        }
+    }
+
+    private static IResult ProjectReference(string rulesetId, string ruleId, HttpRequest request,
+        NativeCatalogRegistry registry, NativePublicDistributionPolicy policy, NativeReferenceAccessPolicy access,
+        bool npc)
+    {
+        if (rulesetId != "first-party-001") return NotFound();
+        var snapshot = SelectSnapshot(rulesetId, registry);
+        if (snapshot is null) return Unavailable();
+        if (!Matches(snapshot, policy, access, rulesetId, authenticated: true)) return NotFound();
+
+        var selectionKey = npc ? "origin" : "preset";
+        if (ruleId.Length > 160 || !SafeRuleId.IsMatch(ruleId) ||
+            request.Query.Keys.Any(key => key != "fingerprint" && key != "level" && key != selectionKey) ||
+            !ReadQuery(request, "fingerprint", out var fingerprint) || string.IsNullOrWhiteSpace(fingerprint) ||
+            fingerprint.Length > 160 || !ReadQuery(request, "level", out var rawLevel) ||
+            !PageNumber(rawLevel, 1, 1, 1000, out var level) || !ReadQuery(request, selectionKey, out var selection) ||
+            selection is { Length: 0 or > 160 })
+            return Results.BadRequest(new { error = "invalid_query" });
+        if (!string.Equals(fingerprint, snapshot.Fingerprint, StringComparison.Ordinal))
+            return Results.Json(new { error = "ruleset_version_mismatch" }, statusCode: 409);
+        if (!snapshot.TryGetById(ruleId, out var entry) ||
+            !string.Equals(ruleId, entry?.Id, StringComparison.Ordinal) ||
+            entry?.Category != (npc ? "originNpcPreset" : "monster"))
+            return Results.NotFound(new { error = "rule_not_found" });
+
+        if (npc)
+        {
+            const int minimumLevel = 1, maximumLevel = 20;
+            if (level > maximumLevel)
+                return Results.Json(new { error = "level_outside_authored_range" }, statusCode: 422);
+            var result = new NativeOriginNpcPresets(snapshot).Preview(ruleId, selection, rawLevel is null ? null : level);
+            return result.Status == "preview"
+                ? Results.Ok(new { contractVersion = 1, rulesetId, fingerprint, ruleId, minimumLevel, maximumLevel, result })
+                : Results.Json(result, statusCode: result.Status == "invalid" ? 400 : 422);
+        }
+
+        var projector = new NativeCreatureProjector(snapshot);
+        if (projector.AuthoredLevelRange(ruleId) is not { } range)
+            return Results.NotFound(new { error = "creature_progression_unavailable" });
+        var presets = projector.ListLevelPresets(ruleId);
+        var preset = selection is null ? null : presets.SingleOrDefault(x => x.Id == selection);
+        if (selection is not null && preset is null)
+            return Results.NotFound(new { error = "creature_preset_not_found" });
+        if (selection is null && rawLevel is null &&
+            entry.Definition.TryGetProperty("definition", out var body) && body.ValueKind == JsonValueKind.Object &&
+            body.TryGetProperty("defaultPresetId", out var defaultId) && defaultId.ValueKind == JsonValueKind.String)
+            preset = presets.SingleOrDefault(x => x.Id == defaultId.GetString());
+        if (rawLevel is null) level = preset?.TotalLevel ?? range.Minimum;
+        if (level < range.Minimum || level > range.Maximum)
+            return Results.Json(new { error = "level_outside_authored_range" }, statusCode: 422);
+        var preview = projector.ProjectAtLevel(ruleId, level, sizeOverride: preset?.SizeId);
+        return preview.Status is "resolved" or "partial"
+            ? Results.Ok(new { contractVersion = 1, rulesetId, fingerprint, ruleId,
+                minimumLevel = range.Minimum, maximumLevel = range.Maximum, selectedPresetId = preset?.Id, presets, preview })
+            : Results.Json(preview, statusCode: 422);
     }
 
     private static NativeCatalogSnapshot? SelectSnapshot(string rulesetId, NativeCatalogRegistry registry) =>

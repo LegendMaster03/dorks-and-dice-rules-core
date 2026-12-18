@@ -334,6 +334,66 @@ public sealed class NativeAuthenticatedApiTests
     }
 
     [Fact]
+    public async Task ConsumerStatblockReferencesArePinnedEditableAndAuthenticated()
+    {
+        await using var f = await Fixture.StartAsync();
+        DirectoryInfo? checkout = new(AppContext.BaseDirectory);
+        while (checkout is not null && !File.Exists(Path.Combine(checkout.FullName, "RulesCore.slnx")))
+            checkout = checkout.Parent;
+        Assert.NotNull(checkout);
+        var snapshot = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(
+            Path.Combine(checkout.FullName, "data", "rulesets"), Ruleset));
+        f.Store.Publish(snapshot);
+        const string prefix = Catalog + "/" + Ruleset;
+        const string creature = prefix + "/creature-reference/monster.frog";
+        const string npc = prefix + "/npc-reference/npc-preset.guard";
+        var pinned = "?fingerprint=" + snapshot.Fingerprint;
+        Assert.Equal(HttpStatusCode.Unauthorized, (await f.Client.GetAsync(creature + pinned)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await f.Client.GetAsync(npc + pinned)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await f.Client.GetAsync(
+            "/api/rulesets/" + Ruleset + "/creature-reference/monster.frog" + pinned)).StatusCode);
+
+        async Task<JsonElement> Get(string url, HttpStatusCode status = HttpStatusCode.OK)
+        {
+            using var response = await f.Client.SendAsync(f.Authorized(url));
+            Assert.Equal(status, response.StatusCode);
+            Assert.True(response.Headers.CacheControl?.NoStore);
+            return await response.Content.ReadFromJsonAsync<JsonElement>();
+        }
+
+        var capabilities = (await Get(Catalog)).GetProperty("rulesets")[0].GetProperty("capabilities");
+        Assert.Equal(1, capabilities.GetProperty("creatureReferenceContractVersion").GetInt32());
+        Assert.Equal(1, capabilities.GetProperty("npcReferenceContractVersion").GetInt32());
+        var ordinary = await Get(creature + pinned);
+        Assert.Equal("frog", ordinary.GetProperty("selectedPresetId").GetString());
+        Assert.Equal("monster.frog", ordinary.GetProperty("ruleId").GetString());
+        Assert.Equal(snapshot.Fingerprint, ordinary.GetProperty("fingerprint").GetString());
+        Assert.Equal(1, ordinary.GetProperty("preview").GetProperty("creatureLevel").GetInt32());
+        var giant = await Get(creature + pinned + "&preset=giant-frog");
+        Assert.Equal("giant-frog", giant.GetProperty("selectedPresetId").GetString());
+        Assert.Equal(3, giant.GetProperty("preview").GetProperty("creatureLevel").GetInt32());
+        var edited = await Get(creature + pinned + "&preset=giant-frog&level=2");
+        Assert.Equal(2, edited.GetProperty("preview").GetProperty("creatureLevel").GetInt32());
+        Assert.Equal("size.medium", edited.GetProperty("preview").GetProperty("sizeId").GetString());
+        await Get(creature + pinned + "&level=5", HttpStatusCode.UnprocessableEntity);
+        await Get(creature + "?fingerprint=stale", HttpStatusCode.Conflict);
+        await Get(creature + pinned + "&level=2&level=3", HttpStatusCode.BadRequest);
+        await Get(creature + pinned + "&preset=unknown", HttpStatusCode.NotFound);
+
+        var guard = await Get(npc + pinned);
+        Assert.Equal("npc-preset.guard", guard.GetProperty("ruleId").GetString());
+        Assert.Equal(20, guard.GetProperty("maximumLevel").GetInt32());
+        Assert.Equal(2, guard.GetProperty("result").GetProperty("level").GetInt32());
+        Assert.False(guard.GetProperty("result").GetProperty("liveCombatReady").GetBoolean());
+        var alternative = await Get(npc + pinned + "&level=4&origin=ancestry.dwarf.hill");
+        Assert.Equal(4, alternative.GetProperty("result").GetProperty("level").GetInt32());
+        Assert.Equal("ancestry.dwarf.hill", alternative.GetProperty("result").GetProperty("originId").GetString());
+        await Get(npc + "?fingerprint=stale", HttpStatusCode.Conflict);
+        await Get(npc + pinned + "&level=21", HttpStatusCode.UnprocessableEntity);
+        await Get(npc + pinned + "&origin=monster.frog", HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
     public async Task ApprovedMixedEvaluationRequiresSiteDelegatedDmRoleAndValidatedRequest()
     {
         const string path = "/api/mechanics/v1/origins/evaluate-approved-mixed";
