@@ -43,7 +43,15 @@
     "monster.mammoth",
     "monster.rhinoceros",
     "monster.hippopotamus",
-    "monster.triceratops"
+    "monster.triceratops",
+    "monster.boar",
+    "monster.spider",
+    "monster.giant-wolf-spider",
+    "monster.scorpion",
+    "monster.crab",
+    "monster.elk",
+    "monster.goat",
+    "monster.warhorse"
   ],
   "retired": [
     {
@@ -65,6 +73,20 @@
       "sourceId": "monster.giant-venomous-snake",
       "replacementId": "monster.venomous-snake",
       "presetId": "giant-venomous-snake"
+    },
+    {
+      "sourceId": "monster.giant-boar",
+      "replacementId": "monster.boar",
+      "presetId": "giant-boar"
+    },
+    {
+      "sourceId": "monster.giant-goat",
+      "replacementId": "monster.goat",
+      "presetId": "giant-goat"
     }
-  ]
+  ],
+  "convertedOtherTypes": {
+    "monster.awakened-shrub": "creature-type.plant",
+    "monster.awakened-tree": "creature-type.plant"
+  }
 }

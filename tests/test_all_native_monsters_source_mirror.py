@@ -46,7 +46,8 @@ def assert_native_profile_preserved(test, selected, historical):
 
 class NativeBestiaryMirrorTests(unittest.TestCase):
     def test_every_native_monster_preserves_selected_definition(self):
-        routine = set(json.loads(ROUTINE.read_text())["converted"])
+        routine_data = json.loads(ROUTINE.read_text())
+        routine = set(routine_data["converted"]) | set(routine_data["convertedOtherTypes"])
         for p in sorted(NATIVE.glob("*.json")):
             with self.subTest(monster=p.stem):
                 selected=json.loads(p.read_text(encoding="utf-8"))

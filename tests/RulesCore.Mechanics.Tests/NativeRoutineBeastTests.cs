@@ -21,12 +21,14 @@ public sealed class NativeRoutineBeastTests
     {
         using var f = JsonDocument.Parse(File.ReadAllText(Path.Combine(Root.FullName, "tests", "fixtures", "routine-beast-cutover.json")));
         foreach (var row in f.RootElement.GetProperty("converted").EnumerateArray())
-            yield return [row.GetString()!];
+            yield return [row.GetString()!, "creature-type.beast"];
+        foreach (var plant in f.RootElement.GetProperty("convertedOtherTypes").EnumerateObject())
+            yield return [plant.Name, plant.Value.GetString()!];
     }
 
     [Theory]
     [MemberData(nameof(Creatures))]
-    public void AuthoredBeastsProjectAtEveryLevelWithWorkingAttacksAndHealth(string id)
+    public void AuthoredCreaturesProjectAtEveryLevelWithWorkingAttacksAndHealth(string id, string creatureType)
     {
         var p = new NativeCreatureProjector(Catalog.Value);
         var range = p.AuthoredLevelRange(id);
@@ -38,7 +40,7 @@ public sealed class NativeRoutineBeastTests
         {
             var x = p.ProjectAtLevel(id, level);
             Assert.True(x.Status == "partial", string.Join("; ", x.Issues.Select(i => i.Detail)));
-            Assert.Equal("creature-type.beast", x.CreatureTypeId);
+            Assert.Equal(creatureType, x.CreatureTypeId);
             Assert.Null(x.SourceCombat);
             Assert.Null(x.ChallengeRating);
             Assert.NotEmpty(x.NaturalAttackProfiles!);
@@ -91,4 +93,42 @@ public sealed class NativeRoutineBeastTests
         Assert.Contains(p.ProjectAtLevel("monster.hunter-shark", 6).ReferenceTraits!, t => t.Name == "Blood Frenzy");
         Assert.Contains(p.ProjectAtLevel("monster.giant-shark", 8).ReferenceTraits!, t => t.Name == "Double Bite");
     }
+    [Fact]
+    public void BoarAndArachnidsPreserveTheirDistinctCombatProcedures()
+    {
+        var p = new NativeCreatureProjector(Catalog.Value);
+        Assert.False(Catalog.Value.TryGetById("monster.giant-boar", out _));
+        Assert.True(Catalog.Value.TryGetById("monster.giant-crab", out _));
+        var lower = p.ProjectAtLevel("monster.boar", 2, sizeOverride: "size.large");
+        var higher = p.ProjectAtLevel("monster.boar", 5, sizeOverride: "size.medium");
+        Assert.Contains("7 damage", Assert.Single(lower.ReferenceTraits!, t => t.Name == "Relentless").Description);
+        Assert.Contains("10 damage", Assert.Single(higher.ReferenceTraits!, t => t.Name == "Relentless").Description);
+        Assert.Contains("20 feet straight", Assert.Single(higher.ReferenceTraits!, t => t.Name == "Charging Gore").Description);
+        Assert.Contains("2d6 Piercing", Assert.Single(higher.ReferenceTraits!, t => t.Name == "Charging Gore").Description);
+        var spider = p.ProjectAtLevel("monster.giant-wolf-spider", 2);
+        Assert.Equal(40, spider.Values["movement.climb"].Value);
+        Assert.Contains(spider.ReferenceTraits!, t => t.Name == "Web Sense");
+        Assert.Equal(2, Assert.Single(Assert.Single(spider.NaturalAttackProfiles!).DamageDice, d => d.DamageTypeId == "poison").Count);
+        Assert.Equal("sting", Assert.Single(p.ProjectAtLevel("monster.scorpion", 1).NaturalAttackProfiles!).ProfileId);
+        Assert.Null(p.AuthoredLevelRange("monster.giant-spider"));
+        Assert.Null(p.AuthoredLevelRange("monster.giant-scorpion"));
+    }
+
+    [Fact]
+    public void AwakenedPlantsShareDisguiseAndFireVulnerabilityNotAllDefenses()
+    {
+        var p = new NativeCreatureProjector(Catalog.Value);
+        var shrub = p.ProjectAtLevel("monster.awakened-shrub", 3);
+        var tree = p.ProjectAtLevel("monster.awakened-tree", 7);
+        foreach (var projection in new[] { shrub, tree })
+        {
+            Assert.Contains(projection.ReferenceTraits!, t => t.Name == "False Appearance");
+            Assert.Contains(projection.DamageDefenses!, d => d.Kind == "vulnerability" && d.DamageTypeId == "fire" && d.Amount == 100);
+            Assert.Contains(projection.DamageDefenses!, d => d.Kind == "resistance" && d.DamageTypeId == "piercing" && d.Amount == 50);
+        }
+        Assert.DoesNotContain(shrub.DamageDefenses!, d => d.DamageTypeId == "bludgeoning");
+        Assert.Contains(tree.DamageDefenses!, d => d.Kind == "resistance" && d.DamageTypeId == "bludgeoning" && d.Amount == 50);
+        Assert.Equal(10m, Assert.Single(tree.NaturalAttackProfiles!).ReachFeet);
+    }
+
 }

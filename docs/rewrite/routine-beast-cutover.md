@@ -20,3 +20,27 @@ These projections are suitable for table use. Effects supplied as reference trai
 - **Giant Hyena and Giant Rat:** Do not convert behavior differences into an automatic size rule. Pack coordination and solo aggression/evasion are separate choices. Rat's fixed Swarm preview must survive any cutover.
 - **Ooze splitting, troll limb loss, and incorporeal or lycanthrope transitions:** These require shared procedures or a real design decision. They are not routine source-to-native conversions.
 - **Containment and generated anatomy:** The Frog establishes a deliberately short containment example. Do not silently apply it to Giant Toad, animated rugs, or anything with ongoing effects or different exit rules.
+
+## Closing the routine pass
+
+The second batch promotes eight additional Beasts and two existing Plant identities:
+
+- **Elk, Warhorse, Goat, and Boar:** keep the 20-foot straight approach and use the actor's current size where the source requires a size limit. Goat acquires its toppling charge through level, not through resize. Boar’s ordinary and stronger Relentless thresholds follow the authored level, as does its stronger Gore. Giant Goat and Giant Boar are editable presets. Celestial Giant Elk stays separate.
+- **Spider, Giant Wolf Spider, Scorpion, and Crab:** preserve separate venom damage groups and shared web movement/sensing where applicable. Those shared web traits do not grant a destructible Web action. Ordinary Crab retains amphibious movement, Blindsight and Claw without inheriting the Giant Crab’s double-claw grasp.
+- **Awakened Shrub and Awakened Tree:** share False Appearance and language guidance. Fire vulnerability and piercing resistance are native typed defenses, and only the Tree resists bludgeoning. The Tree retains its longer reach.
+
+The following 21 active source Beast entries are intentionally not called native or deleted. Keep them available as ordinary table references until the applicable design or integration decision is made.
+
+| Leftover | Decision or condition |
+| --- | --- |
+| Ape, Giant Ape | Preserve the thrown rock versus area boulder distinction and the separate leap; decide whether those are a high-level preset or encounter variants. |
+| Hyena, Giant Hyena, Giant Rat | Decide whether pack coordination and solo Rampage or Agile should be chosen as variants, not granted or removed by size alone. |
+| Seahorse, Giant Seahorse | Ordinary Seahorse has only Bubble Dash and no attack. Decide whether high-level Ram belongs on the same native identity, and preserve the two different Dash distances. |
+| Constrictor Snake, Giant Constrictor Snake, Crocodile, Giant Crocodile, Giant Crab, Giant Scorpion, Tyrannosaurus Rex | Reuse verified hold relationships where possible. Decide how claw or jaw occupancy, restrained targets, and forbidden repeated/alternate targets interact with extra attacks. Constrictor targeting is stricter than Frog Swallow. |
+| Giant Toad | Preserve the longer containment and venom loop instead of just applying the Frog’s brief Swallow. |
+| Octopus, Giant Octopus | Decide how Compression interacts with effective size, and how Ink’s underwater area, obscurement, and movement work. |
+| Giant Spider | Define the destructible Web and release behavior before retiring its existing reference. |
+| Giant Insect | Keep spell-generated form and power outside ordinary creature-size presets. |
+| Rat, Owl | Integration gates, not new creature-design decisions: preserve fixed Rat → Swarm parity and Owl’s established level-free projection in the tests and consumers before a cutover. |
+
+Outside Beast, the two simple awakened plants could be authored without an unresolved Type decision. Do not assume that the remaining imported giant Celestials, catch-all Monstrosities, magical alterations, or Origin candidates are interchangeable with ordinary Beasts. They need scoped decisions, not a bulk retag. These are statblock and preview changes; they do not add live action settlement, encounters, companions, or class content.

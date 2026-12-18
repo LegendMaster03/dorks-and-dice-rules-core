@@ -77,18 +77,19 @@ public sealed class NativeMechanicsApiTests
             using var response = await fixture.Client.SendAsync(request);
             return (response.StatusCode, await response.Content.ReadFromJsonAsync<JsonElement>());
         }
-        foreach (var (species, level) in new[] { ("frog", 3), ("badger", 2) })
+        foreach (var (species, level, size) in new[] { ("frog", 3, "size.medium"), ("badger", 2, "size.medium"),
+            ("goat", 3, "size.large"), ("boar", 5, "size.large") })
         {
             string creature = "monster." + species;
             var presets = await Get(creature + "/presets");
             Assert.Equal(HttpStatusCode.OK, presets.Code);
             var giant = Assert.Single(presets.Body.EnumerateArray(), row => row.GetProperty("id").GetString() == "giant-" + species);
             Assert.Equal(level, giant.GetProperty("totalLevel").GetInt32());
-            Assert.Equal("size.medium", giant.GetProperty("sizeId").GetString());
+            Assert.Equal(size, giant.GetProperty("sizeId").GetString());
             var before = await Get(creature + "?preset=giant-" + species);
             Assert.Equal(HttpStatusCode.OK, before.Code);
             Assert.Equal(level, before.Body.GetProperty("creatureLevel").GetInt32());
-            Assert.Equal("size.medium", before.Body.GetProperty("sizeId").GetString());
+            Assert.Equal(size, before.Body.GetProperty("sizeId").GetString());
             var edited = await Get(creature + "?preset=giant-" + species + "&level=1&size=size.small");
             Assert.Equal(HttpStatusCode.OK, edited.Code);
             Assert.Equal(1, edited.Body.GetProperty("creatureLevel").GetInt32());

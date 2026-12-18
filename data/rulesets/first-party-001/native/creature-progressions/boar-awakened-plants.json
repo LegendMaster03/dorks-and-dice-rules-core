@@ -1,0 +1,972 @@
+{
+  "entries": [
+    {
+      "id": "trait.creature.boar-bloodied-fury",
+      "name": "Bloodied Fury",
+      "kind": "trait",
+      "description": "While Bloodied, the boar has Advantage on its melee attack rolls."
+    },
+    {
+      "id": "trait.creature.boar-charging-gore",
+      "name": "Charging Gore",
+      "kind": "trait",
+      "description": "If the boar moves at least 20 feet straight toward a creature of its size or smaller immediately before hitting it with Gore, the hit deals an extra 1d6 Piercing damage and knocks the target Prone.",
+      "catalogReferences": [
+        "condition.prone"
+      ]
+    },
+    {
+      "id": "trait.creature.boar-greater-charging-gore",
+      "name": "Charging Gore",
+      "kind": "trait",
+      "description": "If the boar moves at least 20 feet straight toward a creature of its size or smaller immediately before hitting it with Gore, the hit deals an extra 2d6 Piercing damage and knocks the target Prone.",
+      "catalogReferences": [
+        "condition.prone"
+      ]
+    },
+    {
+      "id": "trait.creature.boar-relentless",
+      "name": "Relentless",
+      "kind": "trait",
+      "description": "If 7 damage or less would drop the boar to 0 Hit Points, it drops to 1 Hit Point instead. Once used, this trait remains unavailable until the boar finishes a Short Rest or Long Rest."
+    },
+    {
+      "id": "trait.creature.boar-greater-relentless",
+      "name": "Relentless",
+      "kind": "trait",
+      "description": "If 10 damage or less would drop the boar to 0 Hit Points, it drops to 1 Hit Point instead. Once used, this trait remains unavailable until the boar finishes a Short Rest or Long Rest."
+    },
+    {
+      "id": "creature-progression.boar",
+      "name": "Boar progression",
+      "kind": "creatureProgression",
+      "catalogReferences": [
+        "creature-type.beast",
+        "trait.creature.boar-bloodied-fury",
+        "trait.creature.boar-charging-gore",
+        "trait.creature.boar-relentless",
+        "trait.creature.boar-greater-charging-gore",
+        "trait.creature.boar-greater-relentless"
+      ],
+      "progression": {
+        "layer": "Creature",
+        "parentIds": [],
+        "changes": [
+          {
+            "level": 1,
+            "set": [
+              {
+                "section": "creatureTypeIds",
+                "key": "creature-type.beast",
+                "value": true
+              },
+              {
+                "section": "sizeId",
+                "value": "size.medium"
+              },
+              {
+                "section": "defenseContributions",
+                "key": "size",
+                "value": 0
+              },
+              {
+                "section": "defenseContributions",
+                "key": "natural-armor",
+                "value": 1
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "walk",
+                "value": 40
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 0
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 2
+              },
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 13
+              },
+              {
+                "section": "abilityScores",
+                "key": "dexterity",
+                "value": 11
+              },
+              {
+                "section": "abilityScores",
+                "key": "constitution",
+                "value": 14
+              },
+              {
+                "section": "abilityScores",
+                "key": "intelligence",
+                "value": 2
+              },
+              {
+                "section": "abilityScores",
+                "key": "wisdom",
+                "value": 9
+              },
+              {
+                "section": "abilityScores",
+                "key": "charisma",
+                "value": 5
+              },
+              {
+                "section": "baseSaves",
+                "key": "fortitude",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "reflex",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "will",
+                "value": 0
+              },
+              {
+                "section": "resources",
+                "value": []
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.boar",
+                  "faces": 8,
+                  "fixedCount": 1,
+                  "fixedBaseHitPoints": 4
+                }
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "gore",
+                "value": {
+                  "id": "gore",
+                  "delivery": "melee",
+                  "governingAbility": "strength",
+                  "functionalAnatomyId": "tusks",
+                  "damageProfile": {
+                    "reachFeet": 5,
+                    "damageDice": [
+                      {
+                        "damageTypeId": "piercing",
+                        "count": 1,
+                        "faces": 6
+                      }
+                    ],
+                    "governingAbilityDamageGroupIndex": 0
+                  }
+                }
+              },
+              {
+                "section": "functionalAnatomy",
+                "key": "tusks",
+                "value": true
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.boar-bloodied-fury",
+                "value": true
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.boar-charging-gore",
+                "value": true
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.boar-relentless",
+                "value": true
+              }
+            ]
+          },
+          {
+            "level": 2,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 1
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.boar",
+                  "faces": 8,
+                  "fixedCount": 2,
+                  "fixedBaseHitPoints": 9
+                }
+              }
+            ]
+          },
+          {
+            "level": 3,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 2
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.boar",
+                  "faces": 8,
+                  "fixedCount": 3,
+                  "fixedBaseHitPoints": 14
+                }
+              }
+            ]
+          },
+          {
+            "level": 4,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 3
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.boar",
+                  "faces": 10,
+                  "fixedCount": 4,
+                  "fixedBaseHitPoints": 21
+                }
+              },
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 16
+              }
+            ]
+          },
+          {
+            "level": 5,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 4
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.boar",
+                  "faces": 10,
+                  "fixedCount": 5,
+                  "fixedBaseHitPoints": 27
+                }
+              },
+              {
+                "section": "abilityScores",
+                "key": "constitution",
+                "value": 16
+              },
+              {
+                "section": "defenseContributions",
+                "key": "natural-armor",
+                "value": 3
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "gore",
+                "value": {
+                  "id": "gore",
+                  "delivery": "melee",
+                  "governingAbility": "strength",
+                  "functionalAnatomyId": "tusks",
+                  "damageProfile": {
+                    "reachFeet": 5,
+                    "damageDice": [
+                      {
+                        "damageTypeId": "piercing",
+                        "count": 2,
+                        "faces": 6
+                      }
+                    ],
+                    "governingAbilityDamageGroupIndex": 0
+                  }
+                }
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.boar-charging-gore",
+                "value": false
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.boar-relentless",
+                "value": false
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.boar-greater-charging-gore",
+                "value": true
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.boar-greater-relentless",
+                "value": true
+              }
+            ]
+          },
+          {
+            "level": 6,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 5
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.boar",
+                  "faces": 10,
+                  "fixedCount": 6,
+                  "fixedBaseHitPoints": 33
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "creature-preset-set.boar",
+      "name": "Boar presets",
+      "kind": "creaturePresetSet",
+      "presets": [
+        {
+          "id": "boar",
+          "name": "Boar",
+          "totalLevel": 2
+        },
+        {
+          "id": "giant-boar",
+          "name": "Giant Boar",
+          "totalLevel": 5,
+          "sizeId": "size.large"
+        }
+      ]
+    },
+    {
+      "id": "trait.creature.awakened-plant-false-appearance",
+      "name": "False Appearance",
+      "kind": "trait",
+      "description": "While the creature remains motionless, it is indistinguishable from an ordinary plant of the same kind."
+    },
+    {
+      "id": "trait.creature.awakened-plant-languages",
+      "name": "Languages",
+      "kind": "trait",
+      "description": "The creature speaks Common and one other language."
+    },
+    {
+      "id": "creature-progression.awakened-plant",
+      "name": "Awakened Plant Family",
+      "kind": "creatureProgression",
+      "catalogReferences": [
+        "creature-type.plant",
+        "trait.creature.awakened-plant-false-appearance",
+        "trait.creature.awakened-plant-languages"
+      ],
+      "progression": {
+        "layer": "Family",
+        "parentIds": [],
+        "changes": [
+          {
+            "level": 1,
+            "set": [
+              {
+                "section": "creatureTypeIds",
+                "key": "creature-type.plant",
+                "value": true
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.awakened-plant-false-appearance",
+                "value": true
+              },
+              {
+                "section": "referenceTraits",
+                "key": "trait.creature.awakened-plant-languages",
+                "value": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "creature-progression.awakened-shrub",
+      "name": "Awakened Shrub progression",
+      "kind": "creatureProgression",
+      "catalogReferences": [
+        "creature-progression.awakened-plant"
+      ],
+      "progression": {
+        "layer": "Creature",
+        "parentIds": [
+          "creature-progression.awakened-plant"
+        ],
+        "changes": [
+          {
+            "level": 1,
+            "set": [
+              {
+                "section": "sizeId",
+                "value": "size.small"
+              },
+              {
+                "section": "defenseContributions",
+                "key": "size",
+                "value": 1
+              },
+              {
+                "section": "defenseContributions",
+                "key": "natural-armor",
+                "value": 0
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "walk",
+                "value": 20
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 0
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 2
+              },
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 3
+              },
+              {
+                "section": "abilityScores",
+                "key": "dexterity",
+                "value": 8
+              },
+              {
+                "section": "abilityScores",
+                "key": "constitution",
+                "value": 11
+              },
+              {
+                "section": "abilityScores",
+                "key": "intelligence",
+                "value": 10
+              },
+              {
+                "section": "abilityScores",
+                "key": "wisdom",
+                "value": 10
+              },
+              {
+                "section": "abilityScores",
+                "key": "charisma",
+                "value": 6
+              },
+              {
+                "section": "baseSaves",
+                "key": "fortitude",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "reflex",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "will",
+                "value": 0
+              },
+              {
+                "section": "resources",
+                "value": []
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.awakened-shrub",
+                  "faces": 6,
+                  "fixedCount": 1,
+                  "fixedBaseHitPoints": 3
+                }
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "rake",
+                "value": {
+                  "id": "rake",
+                  "delivery": "melee",
+                  "governingAbility": "strength",
+                  "functionalAnatomyId": "branches",
+                  "damageProfile": {
+                    "reachFeet": 5,
+                    "damageDice": [
+                      {
+                        "damageTypeId": "slashing",
+                        "count": 0,
+                        "faces": 0,
+                        "staticModifier": 1
+                      }
+                    ]
+                  }
+                }
+              },
+              {
+                "section": "functionalAnatomy",
+                "key": "branches",
+                "value": true
+              },
+              {
+                "section": "damageDefenses",
+                "value": [
+                  {
+                    "id": "piercing-resilience",
+                    "damageTypeId": "piercing",
+                    "kind": "resistance",
+                    "amount": 50
+                  },
+                  {
+                    "id": "fire-vulnerability",
+                    "damageTypeId": "fire",
+                    "kind": "vulnerability",
+                    "amount": 100
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "level": 2,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 1
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.awakened-shrub",
+                  "faces": 6,
+                  "fixedCount": 2,
+                  "fixedBaseHitPoints": 7
+                }
+              }
+            ]
+          },
+          {
+            "level": 3,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 2
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.awakened-shrub",
+                  "faces": 6,
+                  "fixedCount": 3,
+                  "fixedBaseHitPoints": 10
+                }
+              }
+            ]
+          },
+          {
+            "level": 4,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 3
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.awakened-shrub",
+                  "faces": 6,
+                  "fixedCount": 4,
+                  "fixedBaseHitPoints": 14
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "creature-preset-set.awakened-shrub",
+      "name": "Awakened Shrub presets",
+      "kind": "creaturePresetSet",
+      "presets": [
+        {
+          "id": "awakened-shrub",
+          "name": "Awakened Shrub",
+          "totalLevel": 3
+        }
+      ]
+    },
+    {
+      "id": "creature-progression.awakened-tree",
+      "name": "Awakened Tree progression",
+      "kind": "creatureProgression",
+      "catalogReferences": [
+        "creature-progression.awakened-plant"
+      ],
+      "progression": {
+        "layer": "Creature",
+        "parentIds": [
+          "creature-progression.awakened-plant"
+        ],
+        "changes": [
+          {
+            "level": 1,
+            "set": [
+              {
+                "section": "sizeId",
+                "value": "size.huge"
+              },
+              {
+                "section": "defenseContributions",
+                "key": "size",
+                "value": -2
+              },
+              {
+                "section": "defenseContributions",
+                "key": "natural-armor",
+                "value": 5
+              },
+              {
+                "section": "movementSpeeds",
+                "key": "walk",
+                "value": 20
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 0
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 2
+              },
+              {
+                "section": "abilityScores",
+                "key": "strength",
+                "value": 19
+              },
+              {
+                "section": "abilityScores",
+                "key": "dexterity",
+                "value": 6
+              },
+              {
+                "section": "abilityScores",
+                "key": "constitution",
+                "value": 15
+              },
+              {
+                "section": "abilityScores",
+                "key": "intelligence",
+                "value": 10
+              },
+              {
+                "section": "abilityScores",
+                "key": "wisdom",
+                "value": 10
+              },
+              {
+                "section": "abilityScores",
+                "key": "charisma",
+                "value": 7
+              },
+              {
+                "section": "baseSaves",
+                "key": "fortitude",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "reflex",
+                "value": 0
+              },
+              {
+                "section": "baseSaves",
+                "key": "will",
+                "value": 0
+              },
+              {
+                "section": "resources",
+                "value": []
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.awakened-tree",
+                  "faces": 12,
+                  "fixedCount": 1,
+                  "fixedBaseHitPoints": 6
+                }
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "slam",
+                "value": {
+                  "id": "slam",
+                  "delivery": "melee",
+                  "governingAbility": "strength",
+                  "functionalAnatomyId": "branches",
+                  "damageProfile": {
+                    "reachFeet": 10,
+                    "damageDice": [
+                      {
+                        "damageTypeId": "bludgeoning",
+                        "count": 1,
+                        "faces": 8
+                      }
+                    ],
+                    "governingAbilityDamageGroupIndex": 0
+                  }
+                }
+              },
+              {
+                "section": "functionalAnatomy",
+                "key": "branches",
+                "value": true
+              },
+              {
+                "section": "damageDefenses",
+                "value": [
+                  {
+                    "id": "piercing-resilience",
+                    "damageTypeId": "piercing",
+                    "kind": "resistance",
+                    "amount": 50
+                  },
+                  {
+                    "id": "bludgeoning-resilience",
+                    "damageTypeId": "bludgeoning",
+                    "kind": "resistance",
+                    "amount": 50
+                  },
+                  {
+                    "id": "fire-vulnerability",
+                    "damageTypeId": "fire",
+                    "kind": "vulnerability",
+                    "amount": 100
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "level": 2,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 1
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.awakened-tree",
+                  "faces": 12,
+                  "fixedCount": 2,
+                  "fixedBaseHitPoints": 13
+                }
+              }
+            ]
+          },
+          {
+            "level": 3,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 2
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.awakened-tree",
+                  "faces": 12,
+                  "fixedCount": 3,
+                  "fixedBaseHitPoints": 20
+                }
+              }
+            ]
+          },
+          {
+            "level": 4,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 3
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.awakened-tree",
+                  "faces": 12,
+                  "fixedCount": 4,
+                  "fixedBaseHitPoints": 26
+                }
+              }
+            ]
+          },
+          {
+            "level": 5,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 4
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.awakened-tree",
+                  "faces": 12,
+                  "fixedCount": 5,
+                  "fixedBaseHitPoints": 32
+                }
+              }
+            ]
+          },
+          {
+            "level": 6,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 5
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.awakened-tree",
+                  "faces": 12,
+                  "fixedCount": 6,
+                  "fixedBaseHitPoints": 39
+                }
+              },
+              {
+                "section": "naturalAttacks",
+                "key": "slam",
+                "value": {
+                  "id": "slam",
+                  "delivery": "melee",
+                  "governingAbility": "strength",
+                  "functionalAnatomyId": "branches",
+                  "damageProfile": {
+                    "reachFeet": 10,
+                    "damageDice": [
+                      {
+                        "damageTypeId": "bludgeoning",
+                        "count": 2,
+                        "faces": 8
+                      }
+                    ],
+                    "governingAbilityDamageGroupIndex": 0
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "level": 7,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 6
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.awakened-tree",
+                  "faces": 12,
+                  "fixedCount": 7,
+                  "fixedBaseHitPoints": 45
+                }
+              }
+            ]
+          },
+          {
+            "level": 8,
+            "set": [
+              {
+                "section": "baseAttackBonus",
+                "value": 7
+              },
+              {
+                "section": "hitDice",
+                "key": "innate",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.awakened-tree",
+                  "faces": 12,
+                  "fixedCount": 8,
+                  "fixedBaseHitPoints": 52
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "creature-preset-set.awakened-tree",
+      "name": "Awakened Tree presets",
+      "kind": "creaturePresetSet",
+      "presets": [
+        {
+          "id": "awakened-tree",
+          "name": "Awakened Tree",
+          "totalLevel": 7
+        }
+      ]
+    }
+  ]
+}
