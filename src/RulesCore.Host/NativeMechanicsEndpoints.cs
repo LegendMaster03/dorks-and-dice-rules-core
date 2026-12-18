@@ -117,6 +117,7 @@ public static class NativeMechanicsEndpoints
                     nativeSkillSourceComposition = true,
                     nativeCompetencySourceComposition = true,
                     nativeCharacterActionProjection = "partial-authored-and-equipped",
+                    nativeCreatureLevelProjection = "catalog-definition-preview",
                     nativeSkillModifierComposition = true,
                     nativeOriginHitPointComposition = true,
                     nativeHitDieEntitlements = "class-occurrence-pools",
@@ -474,7 +475,19 @@ public static class NativeMechanicsEndpoints
             };
         });
 
-        group.MapGet("/creatures/{entityId}", (string entityId,
+        group.MapGet("/creatures/{entityId}/presets", (string entityId, NativeCatalogStore store) =>
+        {
+            var catalog = store.Snapshot;
+            if (catalog is null) return Error(503, "native_catalog_unavailable");
+            if (entityId.Length is < 2 or > 160 || entityId.Any(c =>
+                !(char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c is '-' or '.')))
+                return Error(400, "invalid_entity_id");
+            if (!catalog.TryGetById(entityId, out var record) || record?.Category != "monster")
+                return Error(404, "native_monster_unavailable");
+            return Results.Ok(new NativeCreatureProjector(catalog).ListLevelPresets(entityId));
+        });
+
+        group.MapGet("/creatures/{entityId}", (string entityId, int? level, bool? advanced, string? impairedComponent, string? preset,
             NativeCatalogStore store, HttpContext context) =>
         {
             var start = Stopwatch.GetTimestamp();
@@ -483,7 +496,28 @@ public static class NativeMechanicsEndpoints
             if (entityId.Length is < 2 or > 160 || entityId.Any(c =>
                 !(char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c is '-' or '.')))
                 return Error(400, "invalid_entity_id");
-            var result = new NativeCreatureProjector(catalog).Project(entityId);
+            var projector = new NativeCreatureProjector(catalog);
+            if (preset is not null)
+            {
+                var choice = projector.ListLevelPresets(entityId).FirstOrDefault(x => x.Id == preset);
+                if (choice is null) return Error(404, "creature_preset_unavailable");
+                level ??= choice.TotalLevel;
+            }
+            if ((advanced == true || impairedComponent is not null) && level is null)
+                return Error(400, "creature_level_required");
+            if (impairedComponent is { Length: > 160 }) return Error(400, "invalid_component_id");
+            if (level is int chosenLevel)
+            {
+                var preview = projector.ProjectAtLevel(entityId, chosenLevel, advanced == true, impairedComponent);
+                Timing(context, "native-creature-level-project", start);
+                return preview.Status switch
+                {
+                    "unavailable" => Results.NotFound(preview),
+                    "unsupported" or "invalid" => Results.Json(preview, statusCode: 422),
+                    _ => Results.Ok(preview)
+                };
+            }
+            var result = projector.Project(entityId);
             Timing(context, "native-creature-project", start);
             return result.Status == "unavailable" ? Results.NotFound(result) : Results.Ok(result);
         });

@@ -230,8 +230,8 @@ public static partial class NativeConditionEffects
         if (issues.Count != 0)
             return new(new("unsupported", null, "Condition defense calculation is incomplete."), issues);
         var baseValue = NativeDefenses.EvaluateBase(contributions);
-        // Any effective intrinsic contribution change belongs in the signed
-        // profile delta, not the stored intrinsic Base AC.
+        // Any effective Base AC contribution change belongs in the signed
+        // profile delta, not the stored attack-independent Base AC.
         var intrinsicDelta = checked(NativeDefenses.EvaluateBase(effective) - baseValue);
         var effectiveProfile = positiveDexterityDenied && dodgeDenied
             ? NativeDefenses.WithoutActiveAvoidance(profile) : profile;

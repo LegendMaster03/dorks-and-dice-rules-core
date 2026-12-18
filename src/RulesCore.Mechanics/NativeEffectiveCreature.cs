@@ -191,7 +191,8 @@ public sealed record NativeEffectiveCreatureRequest(string RulesetId, string Fin
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     IReadOnlyList<NativeCreatureStatisticInputs>? PermanentOccurrences = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    IReadOnlyList<NativeCreatureStatisticInputs>? TemporaryOccurrences = null);
+    IReadOnlyList<NativeCreatureStatisticInputs>? TemporaryOccurrences = null,
+    int? CreatureLevel = null);
 
 /// <summary>Native read dependencies for owning mechanics, not authorization,
 /// a health snapshot, an action receipt, or a complete executable stat block.</summary>
@@ -236,7 +237,13 @@ public sealed record NativeEffectiveCreatureProjection(string RulesetId, string 
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     IReadOnlyList<NativeCreatureRegenerationProfile>? Regeneration = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    IReadOnlyList<NativeCombatAttackCapacityGrant>? AdvancementAttackCapacity = null);
+    IReadOnlyList<NativeCombatAttackCapacityGrant>? AdvancementAttackCapacity = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    int? CreatureLevel = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<NativeCreatureLevelAbility>? LevelAbilities = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<NativeCreatureAdvancedComponent>? AdvancedComponents = null);
 
 internal static class NativeEffectiveCreature
 {
@@ -275,7 +282,8 @@ internal static class NativeEffectiveCreature
     internal static NativeEffectiveCreatureProjection Resolve(NativeCatalogSnapshot catalog,
         NativeEffectiveCreatureRequest request, IReadOnlyList<NativeCreatureStatisticInputs>? recipientLayers = null,
         NativeCreatureFoundationEvidence? foundation = null,
-        IReadOnlyList<NativeCreatureCapabilityContribution>? capabilityRules = null)
+        IReadOnlyList<NativeCreatureCapabilityContribution>? capabilityRules = null,
+        bool definitionPreview = false, bool includeAdvanced = false, string? previewImpairedComponent = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         var values = new Dictionary<string, NativeNumeric>(StringComparer.Ordinal);
@@ -286,6 +294,7 @@ internal static class NativeEffectiveCreature
         var attackProfiles = new List<NativeResolvedCreatureNaturalAttack>();
         Dictionary<string, int>? defense = null;
         NativeCreatureInnateProfile? innate = null;
+        NativeCreatureLevelInputs? levelInputs = null;
         NativeCreatureSourceCombatFacts? sourceCombat = null;
         NativeCreatureTypeDefaults? typeDefaults = null;
         var saveBases = new Dictionary<string,NativeSavingThrowTraining>(StringComparer.Ordinal);
@@ -308,7 +317,10 @@ internal static class NativeEffectiveCreature
             SourceCombat: sourceCombat, TypeDefaults: typeDefaults,
             SavingThrowBases: saveBases.Count == 0 ? null : saveBases.ToFrozenDictionary(StringComparer.Ordinal),
             DamageDefenses: innate?.DamageDefenses is { } defenses && NativeCreatureDamageDefenses.Valid(defenses)
-                ? Array.AsReadOnly(defenses.ToArray()) : null);
+                ? Array.AsReadOnly(defenses.ToArray()) : null,
+            CreatureLevel: levelInputs is null ? null : request.CreatureLevel,
+            LevelAbilities: levelInputs?.Abilities,
+            AdvancedComponents: includeAdvanced ? levelInputs?.AdvancedComponents : null);
         if (!Id(request.DefinitionId) || !Id(request.OccurrenceId) ||
             request.RulesetId != catalog.RulesetId || request.Fingerprint != catalog.Fingerprint ||
             request.ConditionIds is null || request.ConditionIds.Count > 100 ||
@@ -341,6 +353,26 @@ internal static class NativeEffectiveCreature
                 "Source-shaped facts are preliminary; no reconciled native effective profile is authored.");
             return Result("unsupported");
         }
+        if (NativeCreatureLevelProgression.HasProgression(body))
+        {
+            if (request.CreatureLevel is not int level)
+            {
+                Issue("creature-level-required", request.DefinitionId, "An authored native creature level is required.");
+                return Result("unsupported");
+            }
+            if (!NativeCreatureLevelProgression.TryResolve(catalog, body, level, out levelInputs, out var error))
+            {
+                Issue("creature-progression-unresolved", request.DefinitionId, error);
+                return Result("unsupported");
+            }
+            body = levelInputs!.Profile;
+        }
+        else if (request.CreatureLevel is not null)
+        {
+            Issue("creature-progression-not-authored", request.DefinitionId,
+                "A source or static statblock can not be projected at a native creature level.");
+            return Result("unsupported");
+        }
         try
         {
             innate = NativeCreatureStatblockReader.Read(catalog, request.DefinitionId, record.Definition, body, out typeDefaults);
@@ -367,6 +399,20 @@ internal static class NativeEffectiveCreature
                     "Conflicting or invalid progression-governed foundation contributions.");
                 return Result("invalid");
             }
+        }
+        if (previewImpairedComponent is not null)
+        {
+            var component = levelInputs?.AdvancedComponents.FirstOrDefault(c => c.Id == previewImpairedComponent);
+            if (!definitionPreview || !includeAdvanced || component is null ||
+                innate.MovementSpeeds?.TryGetValue(component.MovementMode, out int speed) != true)
+            {
+                Issue("creature-component-preview-unavailable", request.DefinitionId,
+                    "The requested component is not available for impairment in this Advanced definition preview.");
+                return Result("unsupported");
+            }
+            capabilityRules = [new(new(NativeCreatureCapabilityKind.Movement, component.MovementMode, true,
+                MovementSpeed: checked((int)((long)speed * component.ImpairedSpeedPercent / 100))),
+                ["preview-component:" + component.Id])];
         }
         IReadOnlyDictionary<string, int>? capabilitySpeeds = null;
         if (capabilityRules is { Count: > 0 })
@@ -716,7 +762,11 @@ internal static class NativeEffectiveCreature
             Issue("attack-capabilities-unresolved", "attacks", "Invalid authored attack profile.");
         else foreach (var attack in innate.NaturalAttacks)
         {
-            if (request.VerifiedFunctionalAnatomyIds?.Contains(attack.FunctionalAnatomyId, StringComparer.Ordinal) != true ||
+            // A new statblock preview has no individual state. Only the definition
+            // can supply its ordinary functions; real occurrences still need the
+            // existing independently verified function evidence.
+            var anatomy = definitionPreview ? levelInputs?.FunctionalAnatomy : request.VerifiedFunctionalAnatomyIds;
+            if (anatomy?.Contains(attack.FunctionalAnatomyId, StringComparer.Ordinal) != true ||
                 Number("combat.base-attack-bonus") is not int bab || Number("proficiency.bonus") is not int pm ||
                 Mod(attack.GoverningAbility) is not int mod ||
                 attackAdjustment.Result is not { Status: "resolved", Value: int adjustment })

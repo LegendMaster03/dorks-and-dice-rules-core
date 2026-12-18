@@ -577,11 +577,11 @@ public sealed class NativeMechanicsTests
             ["dexterity"] = 3, ["dodge"] = 1, ["deflection"] = 2
         };
         var baseline = NativeDefenses.EvaluateBase(parts);
-        Assert.Equal(11, baseline);
-        Assert.Equal(baseline + 13, NativeDefenses.Evaluate(NativeDefenseProfile.Normal, parts));
-        Assert.Equal(baseline + 5, NativeDefenses.Evaluate(NativeDefenseProfile.Touch, parts));
-        Assert.Equal(baseline + 9, NativeDefenses.Evaluate(NativeDefenseProfile.FlatFooted, parts));
-        Assert.Equal(baseline + 1, NativeDefenses.Evaluate(NativeDefenseProfile.TouchFlatFooted, parts));
+        Assert.Equal(12, baseline);
+        Assert.Equal(baseline + 12, NativeDefenses.Evaluate(NativeDefenseProfile.Normal, parts));
+        Assert.Equal(baseline + 4, NativeDefenses.Evaluate(NativeDefenseProfile.Touch, parts));
+        Assert.Equal(baseline + 8, NativeDefenses.Evaluate(NativeDefenseProfile.FlatFooted, parts));
+        Assert.Equal(baseline, NativeDefenses.Evaluate(NativeDefenseProfile.TouchFlatFooted, parts));
 
         parts = new Dictionary<string, int>
         {
@@ -589,11 +589,11 @@ public sealed class NativeMechanicsTests
             ["size"] = -2, ["dexterity"] = -3, ["intrinsic-deflection"] = 1
         };
         baseline = NativeDefenses.EvaluateBase(parts);
-        Assert.Equal(17, baseline);
-        Assert.Equal(baseline - 1, NativeDefenses.Evaluate(NativeDefenseProfile.Normal, parts));
-        Assert.Equal(baseline - 11, NativeDefenses.Evaluate(NativeDefenseProfile.Touch, parts));
-        Assert.Equal(baseline - 1, NativeDefenses.Evaluate(NativeDefenseProfile.FlatFooted, parts));
-        Assert.Equal(baseline - 11, NativeDefenses.Evaluate(NativeDefenseProfile.TouchFlatFooted, parts));
+        Assert.Equal(9, baseline);
+        Assert.Equal(baseline + 7, NativeDefenses.Evaluate(NativeDefenseProfile.Normal, parts));
+        Assert.Equal(baseline - 3, NativeDefenses.Evaluate(NativeDefenseProfile.Touch, parts));
+        Assert.Equal(baseline + 7, NativeDefenses.Evaluate(NativeDefenseProfile.FlatFooted, parts));
+        Assert.Equal(baseline - 3, NativeDefenses.Evaluate(NativeDefenseProfile.TouchFlatFooted, parts));
     }
 
     [Fact]
@@ -618,7 +618,7 @@ public sealed class NativeMechanicsTests
     }
 
     [Fact]
-    public void BaseAcIncludesOnlyIntrinsicPassiveContributions()
+    public void BaseAcIncludesSizeAndBothDeflectionSourcesOnly()
     {
         var parts = new Dictionary<string, int>
         {
@@ -626,13 +626,13 @@ public sealed class NativeMechanicsTests
             ["external-natural-armor"] = 2, ["dexterity"] = 3, ["dodge"] = 1,
             ["size"] = -1, ["deflection"] = 2, ["intrinsic-deflection"] = 3
         };
-        Assert.Equal(13, NativeDefenses.EvaluateBase(parts));
+        Assert.Equal(14, NativeDefenses.EvaluateBase(parts));
         Assert.Equal(28, NativeDefenses.Evaluate(NativeDefenseProfile.Normal, parts));
         Assert.Equal(18, NativeDefenses.Evaluate(NativeDefenseProfile.Touch, parts));
         Assert.Equal(24, NativeDefenses.Evaluate(NativeDefenseProfile.FlatFooted, parts));
         Assert.Equal(14, NativeDefenses.Evaluate(NativeDefenseProfile.TouchFlatFooted, parts));
         parts["dexterity"] = -5;
-        Assert.Equal(13, NativeDefenses.EvaluateBase(parts));
+        Assert.Equal(14, NativeDefenses.EvaluateBase(parts));
         Assert.Equal(10, NativeDefenses.EvaluateBase(new Dictionary<string, int>()));
     }
 
@@ -652,18 +652,18 @@ public sealed class NativeMechanicsTests
         };
         var ordinary = projector.Project(input);
         Assert.Equal("resolved", ordinary.Values["ac.base"].Status);
-        Assert.Equal(12, ordinary.Values["ac.base"].Value);
+        Assert.Equal(13, ordinary.Values["ac.base"].Value);
         Assert.Equal(25, ordinary.Values["ac.normal"].Value);
         Assert.Equal(17, ordinary.Values["ac.touch"].Value);
         var blinded = projector.Project(input with { ConditionIds = ["condition.blinded"] });
         Assert.Equal("resolved", blinded.Values["ac.base"].Status);
-        Assert.Equal(12, blinded.Values["ac.base"].Value);
+        Assert.Equal(13, blinded.Values["ac.base"].Value);
         var withoutDexterity = projector.Project(input with
         {
             AbilityScores = input.AbilityScores.Where(x => x.Key != "dexterity")
                 .ToDictionary(x => x.Key, x => x.Value)
         });
-        Assert.Equal(12, withoutDexterity.Values["ac.base"].Value);
+        Assert.Equal(13, withoutDexterity.Values["ac.base"].Value);
         Assert.False(withoutDexterity.Values.ContainsKey("ac.normal"));
     }
 

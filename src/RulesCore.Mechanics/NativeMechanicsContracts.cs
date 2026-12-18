@@ -221,15 +221,15 @@ public static class NativeDefenses
         "dexterity" or "dodge" or "size" or "deflection" or "intrinsic-deflection" or "armor-avoidance";
 
     /// <summary>
-    /// Intrinsic passive AC subtotal, independent of attack targeting and active avoidance.
-    /// The caller supplies classified contributions; unclassified deflection is not intrinsic.
+    /// Shared AC subtotal: size and applicable deflection. Natural armor and
+    /// Dexterity are evaluated only in the attack-facing profiles.
     /// </summary>
     public static int EvaluateBase(IReadOnlyDictionary<string, int> contributions,
         int baseArmorClass = 10)
     {
         return checked(baseArmorClass +
-            contributions.GetValueOrDefault("natural-armor") +
             contributions.GetValueOrDefault("size") +
+            contributions.GetValueOrDefault("deflection") +
             contributions.GetValueOrDefault("intrinsic-deflection"));
     }
 
@@ -251,8 +251,8 @@ public static class NativeDefenses
             _ => profile
         };
 
-    // Signed delta from intrinsic Base AC. Retain typed components so exclusions
-    // and profile-specific exceptions can be evaluated without double counting.
+    // Signed delta from Base AC. Both historical natural-armor inputs are
+    // the same mechanical category; both are bypassed by Touch.
     internal static int EvaluateModifier(NativeDefenseProfile profile,
         IReadOnlyDictionary<string, int> contributions)
     {
@@ -261,15 +261,10 @@ public static class NativeDefenses
         var modifier = 0;
         foreach (var pair in contributions)
         {
-            var intrinsic = pair.Key is "natural-armor" or "size" or "intrinsic-deflection";
+            if (pair.Key is "size" or "deflection" or "intrinsic-deflection") continue;
             var included = !(touch && pair.Key is "armor" or "shield" or "natural-armor" or "external-natural-armor")
                 && !(flat && pair.Key == "dodge")
                 && !(profile == NativeDefenseProfile.FlatFooted && pair.Key == "armor-avoidance");
-            if (intrinsic)
-            {
-                if (!included) modifier = checked(modifier - pair.Value);
-                continue;
-            }
             if (included)
                 modifier = checked(modifier + (flat && pair.Key == "dexterity"
                     ? Math.Min(0, pair.Value) : pair.Value));

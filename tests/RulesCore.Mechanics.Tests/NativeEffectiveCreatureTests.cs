@@ -1190,7 +1190,7 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         var two = later.Creature!;
         Assert.Equal(1, one.DefenseContributions!["natural-armor"]);
         Assert.Equal(3, two.DefenseContributions!["natural-armor"]);
-        Assert.Equal(2, two.Values["ac.base"].Value - one.Values["ac.base"].Value);
+        Assert.Equal(one.Values["ac.base"].Value, two.Values["ac.base"].Value);
         Assert.Equal(3, one.Values["save.fortitude"].Value);
         Assert.Equal(4, two.Values["save.fortitude"].Value);
         Assert.Equal(3, one.Values["save.dexterity"].Value);

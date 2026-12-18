@@ -74,7 +74,7 @@ public sealed class NativeBestiaryRepresentativeTests
 
     [Theory]
     [InlineData("owl", "talons", 2, 1, 12, 14, 14, 12, 12, 2, 2, 0)]
-    [InlineData("wolf", "jaw", 19, 3, 11, 13, 12, 11, 10, 4, 6, 2)]
+    [InlineData("wolf", "jaw", 19, 3, 10, 13, 12, 11, 10, 4, 6, 2)]
     public void OrdinaryNativeStatisticsResolveWithoutImportedTotals(string creature, string anatomy,
         int hp, int dice, int baseAc, int normalAc, int touchAc, int flatAc, int exposedTouchAc,
         int accuracy, int damageFaces, int damageModifier)
@@ -165,7 +165,7 @@ public sealed class NativeBestiaryRepresentativeTests
             Assert.Equal(5, wolf.Values["save.fortitude"].Value);
             Assert.Equal(3, wolf.Values["save.constitution"].Value);
             Assert.Equal(4, Assert.Single(wolf.NaturalAttackAccuracy).Modifier);
-            Assert.Equal(11, wolf.Values["ac.base"].Value);
+            Assert.Equal(10, wolf.Values["ac.base"].Value);
             Assert.Equal(13, wolf.Values["ac.normal"].Value);
             Assert.Equal(12, wolf.Values["ac.touch"].Value);
             Assert.Equal(11, wolf.Values["ac.flat-footed"].Value);
@@ -181,7 +181,7 @@ public sealed class NativeBestiaryRepresentativeTests
         WithCatalog(Fixture.Replace("\"dexterity\":14", "\"dexterity\":8", StringComparison.Ordinal), catalog =>
         {
             var wolf = Project(catalog, "wolf", "jaw");
-            Assert.Equal(11, wolf.Values["ac.base"].Value);
+            Assert.Equal(10, wolf.Values["ac.base"].Value);
             Assert.Equal(10, wolf.Values["ac.normal"].Value);
             Assert.Equal(9, wolf.Values["ac.touch"].Value);
             Assert.Equal(10, wolf.Values["ac.flat-footed"].Value);

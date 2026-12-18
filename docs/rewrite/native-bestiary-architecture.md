@@ -137,3 +137,44 @@ Proposed Owl capability: an explicit flight-only exception to ordinary opportuni
 Proposed Wolf capability: a successful bite may impose Prone after an applicable failed save (candidate Reflex, exact DC and size eligibility provisional); use the established Prone movement, AC and attack consequences. Current `NativeCreatureAttackConditionRider` requires a positive round duration; `condition.prone` ends when the creature stands. Do not invent automatic timed standing or encode the candidate in an inappropriate fixed-duration rider. Reuse condition ownership and the existing ending procedure when implementing this ability. Ordinary flanking already grants +2 once for qualifying melee positioning; do not automatically import 5.x Pack Tactics advantage, duplicate ordinary flanking, or create a new bonus-action/Reaction budget. Test whether knockdown plus ordinary flanking gives sufficiently distinctive pack behavior before adding another special cooperation bonus.
 
 No candidate ability here is a finalized rule or an implemented grant. No production corpus changes, generic trait engine, new condition procedure, or numerical commitment. The next practical step is to select the exact Owl/Wolf capability rules, then integrate the existing relevant mechanical owners only to the extent needed to exercise them.
+
+## Band 1 Dragon implementation and statblock recipes
+
+The Dragon progression catalogs share one growth definition at levels 1–20.
+Type, Family and creature fragments select their own level-dependent terms
+before the existing composition resolver applies precedence. An authored
+characteristic key is the unit of composition, including individual parameters
+of the same Breath Weapon. A second breath has its own ability identity and
+can reference the same usage group. Neither biological age labels nor CR
+supplies an input. The egg is outside creature progression. Legacy statblocks
+remain on the static source path.
+
+A curated preset is an editable recipe, not a second creature definition.
+The current creature-only recipe has a creature ID and suggested total level.
+The class-bearing recipe will allocate explicit NPC class (or separately
+approved progression-track) levels from total level and resolve the remaining
+levels through the base creature. For example, total 10 with Warrior 3 means
+creature 7 and Warrior 3. Do not implement that allocation as Dragon data or
+infer class prerequisites from a preset name. Class-bearing recipes are
+outside this Dragon branch.
+
+Base AC uses the default constant, Size and applicable Deflection. Natural
+Armor is one mechanical category in Standard and Flat-Footed only.
+Dexterity remains outside Base. Existing API clients retain the compatibility
+key `ac.normal` for Standard AC.
+
+### Acceptance boundaries
+
+- The catalog preview has no live occurrence or action authority. It can
+  calculate natural attacks from the authored default anatomy; a live creature
+  still needs independently verified function state.
+- The Core breath planner reuses verified saves, grouped damage and forced
+  displacement. The encounter host must still supply verified placement,
+  receipts and settlement. The planner does not create persistent hazards or
+  automatic recharge. The Advanced wing example is an explicit movement
+  preview, not a new component HP or falling procedure.
+- The three-case viability gate remains: all ten Dragons at all twenty
+  levels and representative encounter checks, basic native Owl and Wolf
+  growth, and an Origins-built NPC advanced through a generic NPC class.
+  Passing the Dragon projection tests does not authorize a merge or prove
+  the other two paths.

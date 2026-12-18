@@ -17,10 +17,48 @@ public sealed record NativeCreatureProjection(
     IReadOnlyList<NativeIssue> Issues,
     string? ChallengeRating = null);
 
+/// <summary>An editable level suggestion, never a separate creature identity.</summary>
+public sealed record NativeCreatureLevelPreset(string Id, string Name, int TotalLevel);
+
 public sealed class NativeCreatureProjector(NativeCatalogSnapshot catalog)
 {
     public NativeEffectiveCreatureProjection ProjectEffective(NativeEffectiveCreatureRequest request) =>
         NativeEffectiveCreature.Resolve(catalog, request);
+
+    /// <summary>Preview a catalog definition at an authored creature level. The
+    /// result neither authorizes a live individual nor mutates any state.</summary>
+    public NativeEffectiveCreatureProjection ProjectAtLevel(string entityId, int level, bool includeAdvanced = false, string? impairedComponent = null) =>
+        NativeEffectiveCreature.Resolve(catalog, new(catalog.RulesetId, catalog.Fingerprint,
+            entityId, entityId, [], CreatureLevel: level), definitionPreview: true, includeAdvanced: includeAdvanced,
+            previewImpairedComponent: impairedComponent);
+
+    public IReadOnlyList<NativeCreatureLevelPreset> ListLevelPresets(string entityId)
+    {
+        if (!catalog.TryGetById(entityId, out var entity) || entity?.Category != "monster" ||
+            !TryObject(entity.Definition, "definition", out var body) ||
+            !body.TryGetProperty("presetSetId", out var reference) || reference.ValueKind != JsonValueKind.String ||
+            reference.GetString() is not { } id || !catalog.TryGetById(id, out var set) ||
+            set?.Category != "creaturePresetSet" || !set.Definition.TryGetProperty("presets", out var presets) ||
+            presets.ValueKind != JsonValueKind.Array || presets.GetArrayLength() > 20 ||
+            !body.TryGetProperty("minimumLevel", out var minimum) || minimum.ValueKind != JsonValueKind.Number ||
+            !minimum.TryGetInt32(out var min) || !body.TryGetProperty("maximumLevel", out var maximum) ||
+            maximum.ValueKind != JsonValueKind.Number || !maximum.TryGetInt32(out var max)) return [];
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var list = new List<NativeCreatureLevelPreset>();
+        foreach (var row in presets.EnumerateArray())
+        {
+            if (row.ValueKind != JsonValueKind.Object ||
+                !row.TryGetProperty("id", out var key) || key.ValueKind != JsonValueKind.String ||
+                key.GetString() is not { Length: > 0 and <= 80 } presetId || !seen.Add(presetId) ||
+                !row.TryGetProperty("name", out var name) || name.ValueKind != JsonValueKind.String ||
+                name.GetString() is not { Length: > 0 and <= 160 } label ||
+                !row.TryGetProperty("totalLevel", out var level) || level.ValueKind != JsonValueKind.Number ||
+                !level.TryGetInt32(out var total) || total < min || total > max)
+                return [];
+            list.Add(new(presetId, label, total));
+        }
+        return list.AsReadOnly();
+    }
 
     /// <summary>Read an established foundation from the trusted individual owner.
     /// Not a public client projection input or permission to create an individual.</summary>

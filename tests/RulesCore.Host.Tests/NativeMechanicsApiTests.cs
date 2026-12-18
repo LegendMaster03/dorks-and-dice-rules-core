@@ -17,6 +17,35 @@ namespace RulesCore.Host.Tests;
 
 public sealed class NativeMechanicsApiTests
 {
+    [Fact]
+    public async Task DragonLevelPreviewUsesTheAuthenticatedCreatureSurface()
+    {
+        await using var fixture = new Fixture();
+        await fixture.StartAsync("PublicOnly", "character-sheet", ordinary: true, realNativeContent: true);
+        const string endpoint = "/api/mechanics/v1/creatures/";
+        async Task<(HttpStatusCode Code, JsonElement Body)> Get(string path)
+        {
+            using var request = fixture.Authenticated(HttpMethod.Get, endpoint + path);
+            using var response = await fixture.Client.SendAsync(request);
+            return (response.StatusCode, await response.Content.ReadFromJsonAsync<JsonElement>());
+        }
+        var preview = await Get("monster.dragon-gold?level=7");
+        Assert.True(preview.Code == HttpStatusCode.OK, preview.Body.GetRawText());
+        Assert.Equal(7, preview.Body.GetProperty("creatureLevel").GetInt32());
+        Assert.Equal(2, preview.Body.GetProperty("levelAbilities").GetArrayLength());
+        var presets = await Get("monster.dragon-gold/presets");
+        Assert.Equal(4, presets.Body.GetArrayLength());
+        var adult = await Get("monster.dragon-gold?preset=adult");
+        Assert.Equal(10, adult.Body.GetProperty("creatureLevel").GetInt32());
+        var customized = await Get("monster.dragon-gold?preset=adult&level=7");
+        Assert.Equal(7, customized.Body.GetProperty("creatureLevel").GetInt32());
+        var advanced = await Get("monster.dragon-red?level=11&advanced=true&impairedComponent=wings");
+        Assert.True(advanced.Code == HttpStatusCode.OK, advanced.Body.GetRawText());
+        Assert.Equal(25, advanced.Body.GetProperty("values").GetProperty("movement.fly").GetProperty("value").GetInt32());
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Get("monster.adult-red-dragon?level=11")).Code);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Get("monster.dragon-red?level=0")).Code);
+    }
+
     private sealed class SiteHandler(string source, bool ordinary = false,
         bool dm = false, bool validActor = false) : HttpMessageHandler
     {
@@ -4027,7 +4056,7 @@ public sealed class NativeMechanicsApiTests
             .GetProperty("value").GetInt32());
         Assert.Equal(3, body.GetProperty("values").GetProperty("initiative")
             .GetProperty("value").GetInt32());
-        foreach (var (key, expected) in new[] { ("ac.base", 12), ("ac.normal", 27),
+        foreach (var (key, expected) in new[] { ("ac.base", 13), ("ac.normal", 27),
                      ("ac.touch", 17), ("ac.flat-footed", 23), ("ac.touch-flat-footed", 13) })
         {
             var value = body.GetProperty("values").GetProperty(key);

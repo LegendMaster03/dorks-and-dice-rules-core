@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using RulesCore.Content;
+using RulesCore.Mechanics;
 
 namespace RulesCore.Host;
 
@@ -42,7 +43,7 @@ public static class NativeReferenceEndpoints
                         fingerprint = snapshot.Fingerprint,
                         metadata = snapshot.Metadata,
                         capabilities = snapshot.RulesetId == "first-party-001"
-                            ? (object)new { read = true, write = false, originReferenceContractVersion = 1, classReferenceContractVersion = 1 }
+                            ? (object)new { read = true, write = false, originReferenceContractVersion = 1, classReferenceContractVersion = 1, creatureReferenceContractVersion = 1 }
                             : new { read = true, write = false }
                     }).ToArray()
             });
@@ -50,6 +51,38 @@ public static class NativeReferenceEndpoints
 
         NativeOriginReferenceEndpoints.Map(group);
         NativeClassReferenceEndpoints.Map(group);
+
+        // Read-only Wiki reference. Use the same first-party policy and pinned
+        // snapshot as class/origin reference, not the mechanics write surface.
+        group.MapGet("/{rulesetId}/creature-reference/{ruleId}",
+            (string rulesetId, string ruleId, HttpRequest request, NativeCatalogRegistry registry,
+                NativePublicDistributionPolicy policy, NativeReferenceAccessPolicy access) =>
+        {
+            request.HttpContext.Response.Headers.CacheControl = "no-store";
+            if (rulesetId != "first-party-001") return Results.NotFound(new { error = "ruleset_not_found" });
+            var snapshot = Select(rulesetId, registry);
+            if (snapshot is null) return Unavailable();
+            if (!NativePublicEndpoints.MayRead(snapshot, policy, access, true))
+                return Results.NotFound(new { error = "ruleset_not_found" });
+            if (ruleId.Length > 160 || !SafeRuleId.IsMatch(ruleId) ||
+                request.Query.Keys.Any(key => key is not ("fingerprint" or "level")) ||
+                !ReadQuery(request, "fingerprint", out var fingerprint) || string.IsNullOrWhiteSpace(fingerprint) ||
+                fingerprint.Length > 160 || !ReadQuery(request, "level", out var rawLevel) ||
+                !PageNumber(rawLevel, 1, 1, 20, out var level))
+                return Results.BadRequest(new { error = "invalid_query" });
+            if (fingerprint != snapshot.Fingerprint)
+                return Results.Json(new { error = "ruleset_version_mismatch" }, statusCode: 409);
+            if (!snapshot.TryGetById(ruleId, out var creature) || creature?.Category != "monster")
+                return Results.NotFound(new { error = "rule_not_found" });
+            var projector = new NativeCreatureProjector(snapshot);
+            var presets = projector.ListLevelPresets(ruleId);
+            if (presets.Count == 0) return Results.NotFound(new { error = "creature_progression_unavailable" });
+            var preview = projector.ProjectAtLevel(ruleId, level);
+            if (preview.Status is "unsupported" or "invalid")
+                return Results.Json(preview, statusCode: 422);
+            return Results.Ok(new { contractVersion = 1, rulesetId, fingerprint, ruleId,
+                minimumLevel = 1, maximumLevel = 20, presets, preview });
+        });
 
         group.MapGet("/{rulesetId}/rules", (string rulesetId, HttpRequest request, NativeCatalogRegistry registry,
             NativePublicDistributionPolicy policy, NativeReferenceAccessPolicy referenceAccess) =>
