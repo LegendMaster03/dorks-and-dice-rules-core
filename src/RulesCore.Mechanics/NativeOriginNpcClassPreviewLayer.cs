@@ -5,33 +5,40 @@ namespace RulesCore.Mechanics;
 
 // Catalog-backed definition preview only. This does not mint the owner
 // evidence needed to acquire an NPC class or use any action in an encounter.
-internal sealed record NativeOriginNpcClassPreviewLayer(NativeCreatureStatisticInputs? Statistics,
+internal sealed record NativeOriginNpcClassPreviewLayer(NativeCreatureLevelInputs Foundation,
     IReadOnlyDictionary<string, int>? SkillModifiers)
 {
     internal const string Warrior = "creature-advancement.origin-npc-warrior";
 
-    internal static bool TryRead(NativeCatalogSnapshot catalog, NativeOriginNpcClassSelection choice,
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    internal static bool TryRead(NativeCatalogSnapshot catalog, NativeOriginNpcClassSelection choice, int level,
         out NativeOriginNpcClassPreviewLayer? layer)
     {
         layer = null;
-        if (choice.ClassId != Warrior || choice.ClassLevel < 1 ||
-            NativeCreatureAdvancement.Read(catalog, choice.ClassId) is not
+        if (choice.ClassId != Warrior || level < 1 ||
+            NativeCreatureAdvancement.Read(catalog, choice.ClassId, originNpcPreview: true) is not
                 { Authority: NativeCreatureAdvancementAuthorityKind.IndependentCreature } native ||
-            native.Eligibility is { Count: > 0 } ||
-            choice.ClassLevel > native.Progression[^1].Milestone)
+            native.Eligibility is { Count: > 0 })
             return false;
-        var row = native.Progression.Last(r => r.Milestone <= choice.ClassLevel);
-        // Do not silently ignore unsupported class rule families in a preview.
-        if (row is { Foundation: not null } or { CapabilityRules: not null } or { AttackCapacity: not null }
-            or { SkillProficiencies: not null } or { SkillModifiers: not null } or { CompetencyRanks: not null })
+        // An Origin-built NPC uses the class as its sole numerical foundation,
+        // not an ordinary creature foundation plus an advancement contribution.
+        var row = native.Progression.SingleOrDefault(r => r.Milestone == level);
+        if (row?.Foundation is not { AbilityScores: { Count: 6 }, HitDice: { } dice,
+                BaseAttackBonus: not null, ProficiencyBonus: not null, BaseSaves: not null } f ||
+            row != new NativeCreatureAdvancementRow(level, Foundation: f) ||
+            dice.Sum(d => d.Count) != level ||
+            NativeCreatureAdvancement.ProjectFoundationPools(choice.ClassId, dice) is not { } pools)
             return false;
-        if (!NativeCreatureAdvancement.TryProjectStatisticLayer(choice.ClassId, "npc-class-preview:" + choice.ClassId,
-                row, inheritedFaces: null, out var stats))
-            return false;
+        var profile = JsonSerializer.SerializeToElement(new
+        {
+            f.AbilityScores, f.BaseAttackBonus, f.ProficiencyBonus, f.BaseSaves, f.ProficientSaves,
+            f.DefenseContributions, HitDice = pools, Resources = Array.Empty<NativeResource>()
+        }, Json);
         IReadOnlyDictionary<string, int>? modifiers = null;
         if (choice.TalentTraitId is not null)
         {
-            if (native.ElectiveOpportunities?.Any(o => o.MinimumMilestone <= choice.ClassLevel &&
+            if (native.ElectiveOpportunities?.Any(o => o.MinimumMilestone <= level &&
                     o.OptionIds.Contains(choice.TalentTraitId, StringComparer.Ordinal)) != true ||
                 native.ElectiveOptions?.SingleOrDefault(o => o.Id == choice.TalentTraitId) is not
                     { PrerequisiteOptionIds: null, Repeatable: false } option ||
@@ -45,7 +52,7 @@ internal sealed record NativeOriginNpcClassPreviewLayer(NativeCreatureStatisticI
                 return false;
             modifiers = authored;
         }
-        layer = new(stats, modifiers);
+        layer = new(new(profile, [], [], []), modifiers);
         return true;
     }
 }

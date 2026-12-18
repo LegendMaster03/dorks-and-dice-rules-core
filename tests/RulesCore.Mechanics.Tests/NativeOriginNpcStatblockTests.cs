@@ -111,56 +111,62 @@ public sealed class NativeOriginNpcStatblockTests
 
     [Theory]
     [InlineData(1)]
-    [InlineData(2)]
-    [InlineData(3)]
-    public void WarriorGuardUsesOnlyAllocatedClassDiceAndOneSelectedTalent(int classLevel)
+    [InlineData(10)]
+    [InlineData(20)]
+    public void WarriorOwnsTheWholeLevelAndOnlyTheClassHitDiePool(int level)
     {
         var owner = new NativeOriginNpcStatblockProjector(Catalog.Value);
         var origin = Direct("ancestry.dragonborn.gold");
-        var allocation = new NativeOriginNpcClassSelection(Warrior, classLevel, Watchful);
-        var preview = owner.PreviewDirect(Foundation, 10, origin, allocation);
+        var selection = new NativeOriginNpcClassSelection(Warrior, Watchful);
+        var preview = owner.PreviewClassedDirect(level, origin, selection);
         var guard = Statblock(preview);
-        Assert.Equal(10, preview.TotalLevel);
-        Assert.Equal(10 - classLevel, preview.CreatureLevel);
-        Assert.Equal(10 - classLevel, guard.CreatureLevel);
-        Assert.Equal(allocation, preview.ClassSelection);
-        Assert.Equal(classLevel, Assert.Single(guard.HitDice, d => d.SourceId == Warrior).Maximum);
-        Assert.Equal(10 - classLevel, Assert.Single(guard.HitDice, d => d.SourceId != Warrior).Maximum);
-        Assert.Equal(10, guard.Values["hit-dice.maximum"].Value);
-        Assert.Equal(51 + 2 * classLevel, guard.Values["hit-points.maximum"].Value);
+        Assert.Equal(level, preview.CreatureLevel);
+        Assert.Equal(level, guard.CreatureLevel);
+        Assert.Equal(selection, preview.ClassSelection);
+        var pool = Assert.Single(guard.HitDice);
+        Assert.Equal(Warrior, pool.SourceId);
+        Assert.Equal(level, pool.Maximum);
+        Assert.Equal(10, pool.Faces);
+        Assert.Equal(level, guard.Values["hit-dice.maximum"].Value);
+        Assert.Equal(7 * level, guard.Values["hit-points.maximum"].Value);
+        Assert.Equal(level - 1, guard.Values["combat.base-attack-bonus"].Value);
         var breath = Assert.Single(preview.OriginTraitBindings!, b => b.TraitId == "trait.breath-weapon");
         Assert.Equal("fire", breath.Parameters!["damageType"].GetString());
         Assert.Single(guard.DamageDefenses!);
         Assert.Null(guard.TypeDefaults);
-        Assert.Null(guard.ElectiveOpportunities); // No earned or persisted choice was created.
-        var withoutTalent = Statblock(owner.PreviewDirect(Foundation, 10, origin, allocation with { TalentTraitId = null }));
-        Assert.False(withoutTalent.Values.ContainsKey("skill.spot.total"));
+        Assert.Null(guard.ElectiveOpportunities);
+        var normal = Statblock(owner.PreviewClassedDirect(level, origin, new(Warrior)));
+        Assert.False(normal.Values.ContainsKey("skill.spot.total"));
         Assert.Equal(2, guard.Values["skill.spot.total"].Value);
-        Assert.Equal(withoutTalent.Values["hit-points.maximum"].Value, guard.Values["hit-points.maximum"].Value);
+        Assert.Equal(normal.Values["hit-points.maximum"].Value, guard.Values["hit-points.maximum"].Value);
     }
 
     [Fact]
-    public void OriginProgressionStillUsesTotalLevelAfterAllocatingWarriorLevels()
+    public void OriginBonusesUseClassLevelAndDoNotCreateASecondProgression()
     {
         var owner = new NativeOriginNpcStatblockProjector(Catalog.Value);
-        var npcClass = new NativeOriginNpcClassSelection(Warrior, 3, Watchful);
-        var dwarf = Statblock(owner.PreviewDirect(Foundation, 10, Direct("species.dwarf"), npcClass));
-        var dragonborn = Statblock(owner.PreviewDirect(Foundation, 10, Direct("ancestry.dragonborn.gold"), npcClass));
+        var selection = new NativeOriginNpcClassSelection(Warrior, Watchful);
+        var dwarf = Statblock(owner.PreviewClassedDirect(10, Direct("species.dwarf"), selection));
+        var dragonborn = Statblock(owner.PreviewClassedDirect(10, Direct("ancestry.dragonborn.gold"), selection));
+        Assert.Equal(80, dwarf.Values["hit-points.maximum"].Value);
         Assert.Equal(dragonborn.Values["hit-points.maximum"].Value + 10, dwarf.Values["hit-points.maximum"].Value);
+        Assert.Equal(dragonborn.HitDice, dwarf.HitDice);
         Assert.Equal(dragonborn.Values["skill.spot.total"].Value, dwarf.Values["skill.spot.total"].Value);
     }
 
     [Fact]
-    public void ClassAndTalentPreviewRejectsUnsupportedOrUnallocatedSelections()
+    public void ClassPreviewCannotBeAppliedAsCreatureAdvancementOrAsAPlayerClass()
     {
         var owner = new NativeOriginNpcStatblockProjector(Catalog.Value);
         var origin = Direct("ancestry.dragonborn.gold");
-        Assert.Null(owner.PreviewDirect(Foundation, 10, origin, new(Warrior, 0, Watchful)).Statblock);
-        Assert.Null(owner.PreviewDirect(Foundation, 3, origin, new(Warrior, 3, Watchful)).Statblock);
-        Assert.Null(owner.PreviewDirect(Foundation, 10, origin, new(Warrior, 4, Watchful)).Statblock);
-        Assert.Null(owner.PreviewDirect(Foundation, 10, origin, new("class.warlock", 3)).Statblock);
-        Assert.Null(owner.PreviewDirect(Foundation, 10, origin, new(Warrior, 3, "trait.keen-senses")).Statblock);
-        Assert.Null(owner.PreviewDirect("monster.dragon-red", 10, origin, new(Warrior, 3)).Statblock);
+        Assert.Null(NativeCreatureAdvancement.Read(Catalog.Value, Warrior));
+        Assert.NotNull(NativeCreatureAdvancement.Read(Catalog.Value, Warrior, originNpcPreview: true));
+        Assert.Null(owner.PreviewClassedDirect(0, origin, new(Warrior)).Statblock);
+        Assert.Null(owner.PreviewClassedDirect(21, origin, new(Warrior)).Statblock);
+        Assert.Null(owner.PreviewClassedDirect(10, origin, new("class.warlock")).Statblock);
+        Assert.Null(owner.PreviewClassedDirect(10, origin, new(Warrior, "trait.keen-senses")).Statblock);
+        Assert.Null(owner.PreviewDirect(Warrior, 10, origin).Statblock);
+        Assert.Null(owner.PreviewDirect("monster.dragon-red", 10, origin).Statblock);
     }
 
     private sealed class NoManifestedParents : INativeOriginManifestedContributorAuthority
@@ -195,6 +201,9 @@ public sealed class NativeOriginNpcStatblockTests
         Assert.True(npc.Senses?.ContainsKey("sense.darkvision") != true);
         Assert.Contains(mixed.OriginTraitBindings!, g => g.TraitId == "trait.trance");
         Assert.Null(projector.PreviewDirect(Foundation, 5, proposal).Statblock);
+        var classed = projector.PreviewClassedVerifiedMixed(5, request, new NoManifestedParents(), new(Warrior));
+        Assert.Equal(5, Assert.Single(Statblock(classed).HitDice).Maximum);
+        Assert.Contains(classed.OriginTraitBindings!, g => g.TraitId == "trait.trance");
     }
 
     [Theory]
@@ -212,8 +221,13 @@ public sealed class NativeOriginNpcStatblockTests
         var manifestations = draft.Origin.EvaluatedProposal.Candidates.Select((c, i) =>
             new NativeOriginManifestation("origin-pick-" + i, c.Id, SelectedValue:
                 c.Identity.Kind == NativeOriginCharacteristicKind.Intrinsic ? c.OfferedValue : null)).ToArray();
-        var npc = new NativeOriginNpcStatblockProjector(catalog).PreviewConstruct(Foundation, 1,
-            new(new(proposal with { Manifestations = manifestations }), assembly));
+        var request = new NativeConstructOriginConstructionRequest(new(proposal with { Manifestations = manifestations }), assembly);
+        var projector = new NativeOriginNpcStatblockProjector(catalog);
+        var npc = projector.PreviewConstruct(Foundation, 1, request);
+        var classed = Statblock(projector.PreviewClassedConstruct(3, request, new(Warrior)));
+        Assert.Equal(3, Assert.Single(classed.HitDice).Maximum);
+        Assert.Equal("creature-type.construct", classed.CreatureTypeId);
+        Assert.Equal(armorCovered ? "resolved" : "unsupported", classed.Values["ac.normal"].Status);
         var s = Statblock(npc);
         Assert.Equal("creature-type.construct", s.CreatureTypeId);
         Assert.Equal("size.medium", s.SizeId);

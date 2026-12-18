@@ -181,9 +181,12 @@ internal static class NativeCreatureAdvancement
         _ => true
     };
 
-    internal static NativeCreatureAdvancementDefinition? Read(NativeCatalogSnapshot catalog, string id)
+    internal static NativeCreatureAdvancementDefinition? Read(NativeCatalogSnapshot catalog, string id,
+        bool originNpcPreview = false)
     {
         if (!catalog.TryGetById(id, out var entity) || entity?.Category != "creature-advancement" ||
+            originNpcPreview != (entity.Definition.TryGetProperty("originNpcPreviewOnly", out var previewOnly) &&
+                previewOnly.ValueKind == JsonValueKind.True) ||
             !entity.Definition.TryGetProperty("definition", out var body) || body.ValueKind != JsonValueKind.Object ||
             !UniqueFields(body) || !body.TryGetProperty("authority", out var authority) ||
             authority.ValueKind != JsonValueKind.String) return null;
@@ -313,26 +316,9 @@ internal static class NativeCreatureAdvancement
         return pools.All(p => p.ValidGains) ? pools : null;
     }
 
-    // Translate a validated row after the caller has determined applicability.
-    // The definition preview and the owner-backed projection share arithmetic,
-    // but a preview never creates an advancement binding or acquisition receipt.
-    internal static bool TryProjectStatisticLayer(string id, string key, NativeCreatureAdvancementRow row,
-        int? inheritedFaces, out NativeCreatureStatisticInputs? layer)
-    {
-        layer = null;
-        var additional = row.AdditionalHitDice is null ? null :
-            Pools(id, row.AdditionalHitDice, inheritedFaces, "development:",
-                key.StartsWith("adv-elective:", StringComparison.Ordinal) ? key : null);
-        if (row.AdditionalHitDice is not null && additional is null) return false;
-        if (row.AbilityAdditions is not null || row.AbilityMinimums is not null ||
-            row.AdditionalHitPoints != 0 || additional is not null || row.Resources is not null ||
-            row.DefenseContributions is not null || row.DerivedAbilityScores is not null)
-            layer = new(AbilityAdditions: row.AbilityAdditions, AbilityMinimums: row.AbilityMinimums,
-                AdditionalHitPoints: row.AdditionalHitPoints, AdditionalHitDice: additional, Resources: row.Resources,
-                DefenseContributions: row.DefenseContributions, DerivedAbilityScores: row.DerivedAbilityScores,
-                SourceOccurrenceKeys: [key]);
-        return true;
-    }
+    internal static NativeCreatureDiePool[]? ProjectFoundationPools(string definitionId,
+        IReadOnlyList<NativeCreatureAdvancementDie> dice, int? inheritedFaces = null) =>
+        Pools(definitionId, dice, inheritedFaces, "foundation:");
 
     internal static IReadOnlyList<NativeHitDieEntitlement>? ElectiveDice(NativeCreatureFoundationScope scope,
         string definitionId, NativeCreatureElectiveReceipt receipt, NativeCreatureAdvancementRow row, int? inheritedFaces)
@@ -536,15 +522,24 @@ internal static class NativeCreatureAdvancement
             {
                 if (evidence.Establishment == NativeCreatureFoundationEstablishment.Ordinary)
                     return Fail("An existing ordinary individual cannot receive a replacement foundation.");
-                var pools = f.HitDice is null ? null : Pools(id, f.HitDice, inheritedFaces, "foundation:");
+                var pools = f.HitDice is null ? null : ProjectFoundationPools(id, f.HitDice, inheritedFaces);
                 if (f.HitDice is not null && pools is null)
                     return Fail("Authored or unambiguously inherited foundation die type and gains required.");
                 foundations.Add(new(key, pools, f.AbilityScores, f.BaseAttackBonus, f.ProficiencyBonus,
                     f.DefenseContributions, f.BaseSaves, f.ProficientSaves));
             }
-            if (!TryProjectStatisticLayer(id, key, row, inheritedFaces, out var layer))
+            var additional = row.AdditionalHitDice is null ? null :
+                Pools(id, row.AdditionalHitDice, inheritedFaces, "development:",
+                    key.StartsWith("adv-elective:", StringComparison.Ordinal) ? key : null);
+            if (row.AdditionalHitDice is not null && additional is null)
                 return Fail("Authored or unambiguously inherited additional die type and gains required.");
-            if (layer is not null) layers.Add(layer);
+            if (row.AbilityAdditions is not null || row.AbilityMinimums is not null ||
+                row.AdditionalHitPoints != 0 || additional is not null || row.Resources is not null ||
+                row.DefenseContributions is not null || row.DerivedAbilityScores is not null)
+                layers.Add(new(AbilityAdditions: row.AbilityAdditions, AbilityMinimums: row.AbilityMinimums,
+                    AdditionalHitPoints: row.AdditionalHitPoints, AdditionalHitDice: additional, Resources: row.Resources,
+                    DefenseContributions: row.DefenseContributions, DerivedAbilityScores: row.DerivedAbilityScores,
+                    SourceOccurrenceKeys: [key]));
             foreach (var skill in row.SkillProficiencies ?? [])
                 proficiencies.Add(new(id, Key("adv-skill:", key, skill), skill));
             foreach (var (skill, amount) in row.SkillModifiers ?? new Dictionary<string, int>())

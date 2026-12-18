@@ -17,29 +17,38 @@ public sealed record NativeOriginNpcStatblockPreview(
     NativeOriginInnateSpellProgressionProjector.View? OriginSpells,
     IReadOnlyList<string> Reasons,
     IReadOnlyList<NativeOriginNpcTraitBinding>? OriginTraitBindings = null,
-    int? TotalLevel = null,
     NativeOriginNpcClassSelection? ClassSelection = null);
 
-public sealed record NativeOriginNpcClassSelection(string ClassId, int ClassLevel, string? TalentTraitId = null);
+public sealed record NativeOriginNpcClassSelection(string ClassId, string? TalentTraitId = null);
 
 /// <summary>Combines fresh, already evaluated Origin facts with an explicitly
 /// selected numerical creature foundation, then runs the ordinary creature
-/// projection. The direct biological preview supports a bounded NPC class
-/// selection. No persistence or authority to execute any activity.</summary>
+/// projection. Classed previews use only the NPC class progression.
+/// No persistence or authority to execute any activity.</summary>
 public sealed class NativeOriginNpcStatblockProjector(NativeCatalogSnapshot catalog)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    public NativeOriginNpcStatblockPreview PreviewDirect(string foundationId, int level, NativeOriginProposal proposal,
-        NativeOriginNpcClassSelection? npcClass = null)
+    public NativeOriginNpcStatblockPreview PreviewDirect(string foundationId, int level, NativeOriginProposal proposal) =>
+        PreviewDirectOrigin(foundationId, level, proposal, null);
+
+    public NativeOriginNpcStatblockPreview PreviewClassedDirect(int level, NativeOriginProposal proposal,
+        NativeOriginNpcClassSelection npcClass)
+    {
+        ArgumentNullException.ThrowIfNull(npcClass);
+        return PreviewDirectOrigin(npcClass.ClassId, level, proposal, npcClass);
+    }
+
+    private NativeOriginNpcStatblockPreview PreviewDirectOrigin(string progressionId, int level, NativeOriginProposal proposal,
+        NativeOriginNpcClassSelection? npcClass)
     {
         ArgumentNullException.ThrowIfNull(proposal);
         if (proposal.Intent != NativeOriginIntent.Direct ||
             proposal.Method is not { RuleId: "rule.creature-origination", MethodId: "biological" } ||
             proposal.Contributors is not { Count: 0 } || proposal.Candidates is not { Count: 0 })
-            return Fail(foundationId, level, "initial-native-direct-origin-required");
+            return Fail(progressionId, level, "initial-native-direct-origin-required");
         var result = new NativeOriginFirstPartyChoiceEvaluator(catalog).Evaluate(proposal);
-        return ProjectBiological(foundationId, level, result, false, npcClass);
+        return ProjectBiological(progressionId, level, result, false, npcClass);
     }
 
     public NativeOriginNpcStatblockPreview PreviewVerifiedMixed(string foundationId, int level,
@@ -47,8 +56,26 @@ public sealed class NativeOriginNpcStatblockProjector(NativeCatalogSnapshot cata
         ProjectBiological(foundationId, level,
             new NativeOriginFirstPartyChoiceEvaluator(catalog).EvaluateVerifiedMixed(request, authority), true);
 
+    public NativeOriginNpcStatblockPreview PreviewClassedVerifiedMixed(int level, NativeOriginConstructionRequest request,
+        INativeOriginManifestedContributorAuthority authority, NativeOriginNpcClassSelection npcClass)
+    {
+        ArgumentNullException.ThrowIfNull(npcClass);
+        return ProjectBiological(npcClass.ClassId, level,
+            new NativeOriginFirstPartyChoiceEvaluator(catalog).EvaluateVerifiedMixed(request, authority), true, npcClass);
+    }
+
     public NativeOriginNpcStatblockPreview PreviewConstruct(string foundationId, int level,
-        NativeConstructOriginConstructionRequest request)
+        NativeConstructOriginConstructionRequest request) => PreviewConstructOrigin(foundationId, level, request, null);
+
+    public NativeOriginNpcStatblockPreview PreviewClassedConstruct(int level, NativeConstructOriginConstructionRequest request,
+        NativeOriginNpcClassSelection npcClass)
+    {
+        ArgumentNullException.ThrowIfNull(npcClass);
+        return PreviewConstructOrigin(npcClass.ClassId, level, request, npcClass);
+    }
+
+    private NativeOriginNpcStatblockPreview PreviewConstructOrigin(string foundationId, int level,
+        NativeConstructOriginConstructionRequest request, NativeOriginNpcClassSelection? npcClass)
     {
         var result = new NativeConstructOriginConstructionService(catalog).Evaluate(request);
         if (!result.IsMechanicallyAuthorized || result.Origin.Profile is not { } profile ||
@@ -70,7 +97,7 @@ public sealed class NativeOriginNpcStatblockProjector(NativeCatalogSnapshot cata
         };
         return Project(foundationId, level, intrinsics, movement, coverage, presentation,
             Bindings(profile.Current.InherentGrants.Where(g => activeIds.Contains(g.Id))),
-            null, null, null, null, [], 0, null);
+            null, null, null, null, [], 0, null, npcClass);
     }
 
     private NativeOriginNpcStatblockPreview ProjectBiological(string id, int level,
@@ -119,25 +146,26 @@ public sealed class NativeOriginNpcStatblockProjector(NativeCatalogSnapshot cata
         int? hp, NativeOriginInnateSpellProgressionProjector.View? spells,
         NativeOriginNpcClassSelection? npcClass = null)
     {
-        int baseLevel = level;
+        if (level is < 1 or > 20 || string.IsNullOrWhiteSpace(id) || id.Length > 160 ||
+            catalog.RulesetId != "first-party-001")
+            return Fail(id, level, "native-origin-npc-progression-unavailable");
+        NativeCreatureLevelInputs? basis;
         NativeOriginNpcClassPreviewLayer? classPreview = null;
         if (npcClass is not null)
         {
-            if (level is < 1 or > 20 || npcClass.ClassLevel < 1 || npcClass.ClassLevel >= level)
-                return Fail(id, level, "npc-class-allocation-unavailable");
-            if (!NativeOriginNpcClassPreviewLayer.TryRead(catalog, npcClass, out classPreview))
+            if (!NativeOriginNpcClassPreviewLayer.TryRead(catalog, npcClass, level, out classPreview))
                 return Fail(id, level, "npc-class-or-talent-unavailable");
-            baseLevel = level - npcClass.ClassLevel;
+            basis = classPreview!.Foundation;
         }
-        if (level is < 1 or > 20 || string.IsNullOrWhiteSpace(id) || id.Length > 160 ||
-            catalog.RulesetId != "first-party-001" || !catalog.TryGetById(id, out var foundation) ||
-            foundation?.Category != "creatureOriginFoundation" ||
-            !foundation.Definition.TryGetProperty("definition", out var body) ||
-            body.ValueKind != JsonValueKind.Object)
-            return Fail(id, level, "native-origin-creature-foundation-unavailable");
-        if (!NativeCreatureLevelProgression.TryResolve(catalog, body, baseLevel, out var basis, out var reason,
-            originFoundation: true))
-            return Fail(id, level, reason);
+        else
+        {
+            if (!catalog.TryGetById(id, out var foundation) || foundation?.Category != "creatureOriginFoundation" ||
+                !foundation.Definition.TryGetProperty("definition", out var body) || body.ValueKind != JsonValueKind.Object)
+                return Fail(id, level, "native-origin-creature-foundation-unavailable");
+            if (!NativeCreatureLevelProgression.TryResolve(catalog, body, level, out basis, out var reason,
+                originFoundation: true))
+                return Fail(id, level, reason);
+        }
         if (intrinsics.Size?.Value is not { } rawSize || intrinsics.CreatureType?.Value is not { } rawType)
             return Fail(id, level, "origin-type-or-size-unresolved", intrinsics.UnresolvedSlots);
         string size = rawSize.StartsWith("size.", StringComparison.Ordinal) ? rawSize : "size." + rawSize;
@@ -196,10 +224,9 @@ public sealed class NativeOriginNpcStatblockProjector(NativeCatalogSnapshot cata
         fields["defenseContributions"] = coverage.Defenses ? ac : null;
 
         var request = new NativeEffectiveCreatureRequest(catalog.RulesetId, catalog.Fingerprint, id, id, [],
-            CreatureLevel: baseLevel, Permanent: hp is > 0 ? new(AdditionalHitPoints: hp.Value) : null,
+            CreatureLevel: level, Permanent: hp is > 0 ? new(AdditionalHitPoints: hp.Value) : null,
             ApplicableRecipientOccurrenceId: id, SkillProficiencyGrants: proficiencies, SkillModifierGrants: bonuses);
-        var result = NativeEffectiveCreature.Resolve(catalog, request,
-            recipientLayers: classPreview?.Statistics is { } classStats ? [classStats] : null, definitionPreview: true,
+        var result = NativeEffectiveCreature.Resolve(catalog, request, definitionPreview: true,
             originPreview: basis with { Profile = JsonSerializer.SerializeToElement(fields, Json) });
         if (result.Status is "unsupported" or "invalid" or "unavailable")
             return Fail(id, level, "native-creature-statblock-unresolved", result.Issues.Select(i => i.Code));
@@ -232,8 +259,8 @@ public sealed class NativeOriginNpcStatblockProjector(NativeCatalogSnapshot cata
             SavingThrowBases = coverage.AbilityScores && coverage.SavingThrows ? result.SavingThrowBases : null,
             DefenseContributions = coverage.AbilityScores && coverage.Defenses ? result.DefenseContributions : null
         };
-        return new("preview", id, baseLevel, result, traits, vision?.LowLightVision, spells,
-            reasons.Distinct(StringComparer.Ordinal).ToArray(), bindings, level, npcClass);
+        return new("preview", id, level, result, traits, vision?.LowLightVision, spells,
+            reasons.Distinct(StringComparer.Ordinal).ToArray(), bindings, npcClass);
     }
 
     // Retain the existing verified binding and its occurrence, not a new
