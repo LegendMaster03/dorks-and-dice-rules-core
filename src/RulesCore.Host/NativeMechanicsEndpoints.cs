@@ -537,6 +537,7 @@ public static class NativeMechanicsEndpoints
             if ((advanced == true || impairedComponent is not null) && level is null)
                 return Error(400, "creature_level_required");
             if (impairedComponent is { Length: > 160 }) return Error(400, "invalid_component_id");
+            level ??= projector.DefaultPreviewLevel(entityId);
             if (level is int chosenLevel)
             {
                 var preview = projector.ProjectAtLevel(entityId, chosenLevel, advanced == true, impairedComponent);

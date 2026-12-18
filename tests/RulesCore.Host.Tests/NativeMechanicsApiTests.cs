@@ -47,6 +47,33 @@ public sealed class NativeMechanicsApiTests
     }
 
     [Fact]
+    public async Task WolfPresetsUseOneNativeIdentityAndHonestLevelLimits()
+    {
+        await using var fixture = new Fixture();
+        await fixture.StartAsync("PublicOnly", "character-sheet", ordinary: true, realNativeContent: true);
+        const string prefix = "/api/mechanics/v1/creatures/";
+        async Task<JsonElement> Read(string suffix)
+        {
+            using var response = await fixture.Client.SendAsync(fixture.Authenticated(HttpMethod.Get, prefix + suffix));
+            var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.True(response.StatusCode == HttpStatusCode.OK, body.GetRawText());
+            return body;
+        }
+        var ordinary = await Read("monster.wolf");
+        Assert.Equal(2, ordinary.GetProperty("creatureLevel").GetInt32());
+        var large = await Read("monster.wolf?preset=large-wolf");
+        Assert.Equal("size.large", large.GetProperty("sizeId").GetString());
+        Assert.Equal(5, large.GetProperty("creatureLevel").GetInt32());
+        var edited = await Read("monster.wolf?preset=large-wolf&level=3");
+        Assert.Equal("size.medium", edited.GetProperty("sizeId").GetString());
+        Assert.Equal(2, (await Read("monster.wolf/presets")).GetArrayLength());
+        using var old = await fixture.Client.SendAsync(fixture.Authenticated(HttpMethod.Get, prefix + "monster.dire-wolf?level=5"));
+        Assert.Equal(HttpStatusCode.NotFound, old.StatusCode);
+        using var outOfRange = await fixture.Client.SendAsync(fixture.Authenticated(HttpMethod.Get, prefix + "monster.wolf?level=9"));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, outOfRange.StatusCode);
+    }
+
+    [Fact]
     public async Task GeneratedRatSwarmIsAnEncounterPresetNotACreature()
     {
         await using var fixture = new Fixture();

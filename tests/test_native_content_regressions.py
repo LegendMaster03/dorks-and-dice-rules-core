@@ -68,20 +68,13 @@ class NativeContentRegressionTests(unittest.TestCase):
                 selected_copy = deepcopy(selected)
                 selected_copy.pop("statBlockFoundationId")
                 if name == "wolf":
-                    self.assertEqual({
-                        "abilityScores": {
-                            "strength": 14, "dexterity": 15, "constitution": 12,
-                            "intelligence": 3, "wisdom": 12, "charisma": 6,
-                        },
-                        "movementSpeeds": {"walk": 40},
-                        "sizeId": "size.medium",
-                        "senses": {"sense.darkvision": 60},
-                        "creatureTypeId": "creature-type.beast",
-                        "challengeRating": 0.25,
-                        "hitDice": [{"poolId": "innate", "sourceId": "monster.wolf", "faces": 8,
-                                     "fixedCount": 2, "fixedBaseHitPoints": 9}],
-                        "resources": [],
-                    }, selected_copy["definition"].pop("nativeEffectiveProfile"))
+                    definition = selected["definition"]
+                    self.assertEqual("creature-progression.wolf", definition["progressionId"])
+                    self.assertEqual("creature-preset-set.wolf", definition["presetSetId"])
+                    self.assertNotIn("monster.dire-wolf", self.catalog)
+                    self.assertTrue((WORKING / "bestiary" / "dire-wolf.json").exists())
+                    self.assertNotIn("cr", definition)
+                    continue
                 self.assertEqual(source, selected_copy)
                 definition = selected["definition"]
                 self.assertTrue(definition["ac"])

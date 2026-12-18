@@ -245,7 +245,9 @@ public sealed record NativeEffectiveCreatureProjection(string RulesetId, string 
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     IReadOnlyList<NativeCreatureAdvancedComponent>? AdvancedComponents = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    IReadOnlyList<NativeCreatureTypeMembership>? TypeMemberships = null);
+    IReadOnlyList<NativeCreatureTypeMembership>? TypeMemberships = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<NativeCreatureReferenceTrait>? ReferenceTraits = null);
 
 internal static class NativeEffectiveCreature
 {
@@ -324,7 +326,8 @@ internal static class NativeEffectiveCreature
             CreatureLevel: levelInputs is null ? null : request.CreatureLevel,
             LevelAbilities: levelInputs?.Abilities,
             AdvancedComponents: includeAdvanced ? levelInputs?.AdvancedComponents : null,
-            TypeMemberships: definitionPreview ? levelInputs?.TypeMemberships : null);
+            TypeMemberships: definitionPreview ? levelInputs?.TypeMemberships : null,
+            ReferenceTraits: definitionPreview ? levelInputs?.ReferenceTraits : null);
         if (!Id(request.DefinitionId) || !Id(request.OccurrenceId) ||
             request.RulesetId != catalog.RulesetId || request.Fingerprint != catalog.Fingerprint ||
             request.ConditionIds is null || request.ConditionIds.Count > 100 ||

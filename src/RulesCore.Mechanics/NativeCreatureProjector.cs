@@ -81,6 +81,18 @@ public sealed class NativeCreatureProjector(NativeCatalogSnapshot catalog)
             FootprintSizeId: preset.FootprintSizeId, MaximumHitPoints: preset.MaximumHitPoints), currentHitPoints);
     }
 
+    public (int Minimum, int Maximum)? AuthoredLevelRange(string entityId) =>
+        catalog.TryGetById(entityId, out var entity) && entity?.Category == "monster" &&
+        TryObject(entity.Definition, "definition", out var body) && NativeCreatureLevelProgression.HasProgression(body) &&
+        ReadNumber(body, "minimumLevel") is int minimum && ReadNumber(body, "maximumLevel") is int maximum &&
+        minimum >= 1 && maximum >= minimum && maximum <= 1000 ? (minimum, maximum) : null;
+
+    public int? DefaultPreviewLevel(string entityId) =>
+        catalog.TryGetById(entityId, out var entity) && entity?.Category == "monster" &&
+        TryObject(entity.Definition, "definition", out var body) &&
+        body.TryGetProperty("defaultPresetId", out var key) && key.ValueKind == JsonValueKind.String &&
+        key.GetString() is { } presetId ? ListLevelPresets(entityId).SingleOrDefault(p => p.Id == presetId)?.TotalLevel : null;
+
     public IReadOnlyList<NativeCreatureLevelPreset> ListLevelPresets(string entityId)
     {
         if (!catalog.TryGetById(entityId, out var entity) || entity?.Category != "monster" ||
@@ -89,9 +101,7 @@ public sealed class NativeCreatureProjector(NativeCatalogSnapshot catalog)
             reference.GetString() is not { } id || !catalog.TryGetById(id, out var set) ||
             set?.Category != "creaturePresetSet" || !set.Definition.TryGetProperty("presets", out var presets) ||
             presets.ValueKind != JsonValueKind.Array || presets.GetArrayLength() > 20 ||
-            !body.TryGetProperty("minimumLevel", out var minimum) || minimum.ValueKind != JsonValueKind.Number ||
-            !minimum.TryGetInt32(out var min) || !body.TryGetProperty("maximumLevel", out var maximum) ||
-            maximum.ValueKind != JsonValueKind.Number || !maximum.TryGetInt32(out var max)) return [];
+            AuthoredLevelRange(entityId) is not { } range) return [];
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var list = new List<NativeCreatureLevelPreset>();
         foreach (var row in presets.EnumerateArray())
@@ -102,7 +112,7 @@ public sealed class NativeCreatureProjector(NativeCatalogSnapshot catalog)
                 !row.TryGetProperty("name", out var name) || name.ValueKind != JsonValueKind.String ||
                 name.GetString() is not { Length: > 0 and <= 160 } label ||
                 !row.TryGetProperty("totalLevel", out var level) || level.ValueKind != JsonValueKind.Number ||
-                !level.TryGetInt32(out var total) || total < min || total > max)
+                !level.TryGetInt32(out var total) || total < range.Minimum || total > range.Maximum)
                 return [];
             list.Add(new(presetId, label, total));
         }

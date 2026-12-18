@@ -5,7 +5,13 @@ namespace RulesCore.Mechanics;
 /// <summary>Bounded single-target condition on failed save from an actual hit.
 /// Duration is an authored owner scheduling obligation, not a new timer.</summary>
 public sealed record NativeCreatureAttackConditionRider(string Id, string AttackProfileId,
-    string Trigger, string SaveId, int SaveDc, string ConditionId, int DurationRounds);
+    string Trigger, string SaveId, int SaveDc, string ConditionId, int DurationRounds,
+    int? MaximumTargetSizeDifference = null)
+{
+    internal bool? EligibleTargetSize(string attackerSizeId, string targetSizeId) =>
+        MaximumTargetSizeDifference is not int maximum ? true :
+        NativeCombatSize.Difference(targetSizeId, attackerSizeId) is int difference ? difference <= maximum : null;
+}
 
 internal static class NativeCreatureConditionRiders
 {
@@ -17,6 +23,7 @@ internal static class NativeCreatureConditionRiders
             r.SaveId is "fortitude" or "reflex" or "will" or "strength" or "dexterity" or "constitution" or
                 "intelligence" or "wisdom" or "charisma" &&
             r.SaveDc is >= 1 and <= 1000 && r.DurationRounds is >= 1 and <= 100 &&
+            r.MaximumTargetSizeDifference is null or (>= -8 and <= 8) &&
             NativeCreatureAdvancement.Id(r.ConditionId) && r.ConditionId is not ("condition.grappled" or "condition.pinned" or "condition.dead") &&
             catalog.TryGetById(r.ConditionId, out var entry) && entry?.Category == "condition" &&
             attacks?.Count(a => a is not null && a.Id == r.AttackProfileId && a.DamageProfile is not null) == 1) &&

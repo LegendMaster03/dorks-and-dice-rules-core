@@ -1,0 +1,468 @@
+{
+  "entries": [
+    {
+      "id": "creature-progression.canid",
+      "name": "Canid shared progression",
+      "kind": "creatureProgression",
+      "catalogReferences": [
+        "creature-type.beast",
+        "trait.creature.pack-tactics"
+      ],
+      "progression": {
+        "layer": "Family",
+        "parentIds": [],
+        "changes": [
+          {
+            "level": 1,
+            "set": [
+              {
+                "section": "creatureTypeIds",
+                "value": true,
+                "key": "creature-type.beast"
+              },
+              {
+                "section": "movementSpeeds",
+                "value": 40,
+                "key": "walk"
+              },
+              {
+                "section": "functionalAnatomy",
+                "value": true,
+                "key": "jaw"
+              },
+              {
+                "section": "referenceTraits",
+                "value": true,
+                "key": "trait.creature.pack-tactics"
+              },
+              {
+                "section": "naturalAttacks",
+                "value": {
+                  "id": "bite",
+                  "delivery": "melee",
+                  "governingAbility": "strength",
+                  "functionalAnatomyId": "jaw",
+                  "damageProfile": {
+                    "damageDice": [
+                      {
+                        "damageTypeId": "piercing",
+                        "count": 1,
+                        "faces": 6
+                      }
+                    ],
+                    "reachFeet": 5,
+                    "governingAbilityDamageGroupIndex": 0
+                  }
+                },
+                "key": "bite"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "creature-progression.wolf",
+      "name": "Wolf progression",
+      "kind": "creatureProgression",
+      "catalogReferences": [
+        "creature-progression.canid",
+        "condition.prone"
+      ],
+      "progression": {
+        "layer": "Creature",
+        "parentIds": [
+          "creature-progression.canid"
+        ],
+        "changes": [
+          {
+            "level": 1,
+            "set": [
+              {
+                "section": "hitDice",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.wolf",
+                  "faces": 8,
+                  "fixedCount": 1,
+                  "fixedBaseHitPoints": 4
+                },
+                "key": "innate"
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 0
+              },
+              {
+                "section": "sizeId",
+                "value": "size.medium"
+              },
+              {
+                "section": "defenseContributions",
+                "value": 0,
+                "key": "size"
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 2
+              },
+              {
+                "section": "attackConditionRiders",
+                "value": [
+                  {
+                    "id": "bite-knockdown",
+                    "attackProfileId": "bite",
+                    "trigger": "successful-hit",
+                    "saveId": "reflex",
+                    "saveDc": 11,
+                    "conditionId": "condition.prone",
+                    "durationRounds": 1,
+                    "maximumTargetSizeDifference": 0
+                  }
+                ]
+              },
+              {
+                "section": "abilityScores",
+                "value": 14,
+                "key": "strength"
+              },
+              {
+                "section": "abilityScores",
+                "value": 15,
+                "key": "dexterity"
+              },
+              {
+                "section": "abilityScores",
+                "value": 12,
+                "key": "constitution"
+              },
+              {
+                "section": "abilityScores",
+                "value": 3,
+                "key": "intelligence"
+              },
+              {
+                "section": "abilityScores",
+                "value": 12,
+                "key": "wisdom"
+              },
+              {
+                "section": "abilityScores",
+                "value": 6,
+                "key": "charisma"
+              },
+              {
+                "section": "senses",
+                "value": 60,
+                "key": "sense.darkvision"
+              },
+              {
+                "section": "proficientSaves",
+                "value": [
+                  "fortitude",
+                  "reflex"
+                ]
+              },
+              {
+                "section": "resources",
+                "value": []
+              },
+              {
+                "section": "baseSaves",
+                "value": 0,
+                "key": "fortitude"
+              },
+              {
+                "section": "baseSaves",
+                "value": 0,
+                "key": "reflex"
+              },
+              {
+                "section": "baseSaves",
+                "value": 0,
+                "key": "will"
+              }
+            ]
+          },
+          {
+            "level": 2,
+            "set": [
+              {
+                "section": "hitDice",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.wolf",
+                  "faces": 8,
+                  "fixedCount": 2,
+                  "fixedBaseHitPoints": 9
+                },
+                "key": "innate"
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "level": 3,
+            "set": [
+              {
+                "section": "hitDice",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.wolf",
+                  "faces": 8,
+                  "fixedCount": 3,
+                  "fixedBaseHitPoints": 13
+                },
+                "key": "innate"
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 2
+              }
+            ]
+          },
+          {
+            "level": 4,
+            "set": [
+              {
+                "section": "hitDice",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.wolf",
+                  "faces": 8,
+                  "fixedCount": 4,
+                  "fixedBaseHitPoints": 18
+                },
+                "key": "innate"
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 3
+              },
+              {
+                "section": "baseSaves",
+                "value": 1,
+                "key": "fortitude"
+              },
+              {
+                "section": "baseSaves",
+                "value": 1,
+                "key": "reflex"
+              },
+              {
+                "section": "baseSaves",
+                "value": 1,
+                "key": "will"
+              }
+            ]
+          },
+          {
+            "level": 5,
+            "set": [
+              {
+                "section": "hitDice",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.wolf",
+                  "faces": 8,
+                  "fixedCount": 5,
+                  "fixedBaseHitPoints": 22
+                },
+                "key": "innate"
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 4
+              },
+              {
+                "section": "sizeId",
+                "value": "size.large"
+              },
+              {
+                "section": "defenseContributions",
+                "value": -1,
+                "key": "size"
+              },
+              {
+                "section": "proficiencyBonus",
+                "value": 3
+              },
+              {
+                "section": "attackConditionRiders",
+                "value": [
+                  {
+                    "id": "bite-knockdown",
+                    "attackProfileId": "bite",
+                    "trigger": "successful-hit",
+                    "saveId": "reflex",
+                    "saveDc": 14,
+                    "conditionId": "condition.prone",
+                    "durationRounds": 1,
+                    "maximumTargetSizeDifference": 0
+                  }
+                ]
+              },
+              {
+                "section": "abilityScores",
+                "value": 18,
+                "key": "strength"
+              },
+              {
+                "section": "abilityScores",
+                "value": 15,
+                "key": "dexterity"
+              },
+              {
+                "section": "abilityScores",
+                "value": 14,
+                "key": "constitution"
+              },
+              {
+                "section": "abilityScores",
+                "value": 3,
+                "key": "intelligence"
+              },
+              {
+                "section": "abilityScores",
+                "value": 12,
+                "key": "wisdom"
+              },
+              {
+                "section": "abilityScores",
+                "value": 6,
+                "key": "charisma"
+              },
+              {
+                "section": "movementSpeeds",
+                "value": 50,
+                "key": "walk"
+              },
+              {
+                "section": "naturalAttacks",
+                "value": {
+                  "id": "bite",
+                  "delivery": "melee",
+                  "governingAbility": "strength",
+                  "functionalAnatomyId": "jaw",
+                  "damageProfile": {
+                    "damageDice": [
+                      {
+                        "damageTypeId": "piercing",
+                        "count": 2,
+                        "faces": 6
+                      }
+                    ],
+                    "reachFeet": 5,
+                    "governingAbilityDamageGroupIndex": 0
+                  }
+                },
+                "key": "bite"
+              }
+            ]
+          },
+          {
+            "level": 6,
+            "set": [
+              {
+                "section": "hitDice",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.wolf",
+                  "faces": 8,
+                  "fixedCount": 6,
+                  "fixedBaseHitPoints": 27
+                },
+                "key": "innate"
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 5
+              }
+            ]
+          },
+          {
+            "level": 7,
+            "set": [
+              {
+                "section": "hitDice",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.wolf",
+                  "faces": 8,
+                  "fixedCount": 7,
+                  "fixedBaseHitPoints": 31
+                },
+                "key": "innate"
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 6
+              },
+              {
+                "section": "baseSaves",
+                "value": 2,
+                "key": "fortitude"
+              },
+              {
+                "section": "baseSaves",
+                "value": 2,
+                "key": "reflex"
+              },
+              {
+                "section": "baseSaves",
+                "value": 2,
+                "key": "will"
+              }
+            ]
+          },
+          {
+            "level": 8,
+            "set": [
+              {
+                "section": "hitDice",
+                "value": {
+                  "poolId": "innate",
+                  "sourceId": "creature-progression.wolf",
+                  "faces": 8,
+                  "fixedCount": 8,
+                  "fixedBaseHitPoints": 36
+                },
+                "key": "innate"
+              },
+              {
+                "section": "baseAttackBonus",
+                "value": 7
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "creature-preset-set.wolf",
+      "name": "Wolf suggested levels",
+      "kind": "creaturePresetSet",
+      "presets": [
+        {
+          "id": "wolf",
+          "name": "Wolf",
+          "totalLevel": 2
+        },
+        {
+          "id": "large-wolf",
+          "name": "Large Wolf",
+          "totalLevel": 5
+        }
+      ]
+    },
+    {
+      "id": "trait.creature.pack-tactics",
+      "name": "Pack Tactics",
+      "kind": "trait",
+      "description": "The creature has Advantage on an attack against a target if a non-Incapacitated ally of the creature is within 5 feet of that target. Track each member of the pack as a separate combatant."
+    }
+  ]
+}

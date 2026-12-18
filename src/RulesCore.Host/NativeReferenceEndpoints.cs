@@ -76,12 +76,14 @@ public static class NativeReferenceEndpoints
                 return Results.NotFound(new { error = "rule_not_found" });
             var projector = new NativeCreatureProjector(snapshot);
             var presets = projector.ListLevelPresets(ruleId);
-            if (presets.Count == 0) return Results.NotFound(new { error = "creature_progression_unavailable" });
+            if (presets.Count == 0 || projector.AuthoredLevelRange(ruleId) is not { } range)
+                return Results.NotFound(new { error = "creature_progression_unavailable" });
+            if (rawLevel is null) level = projector.DefaultPreviewLevel(ruleId) ?? range.Minimum;
             var preview = projector.ProjectAtLevel(ruleId, level);
             if (preview.Status is "unsupported" or "invalid")
                 return Results.Json(preview, statusCode: 422);
             return Results.Ok(new { contractVersion = 1, rulesetId, fingerprint, ruleId,
-                minimumLevel = 1, maximumLevel = 20, presets, preview });
+                minimumLevel = range.Minimum, maximumLevel = range.Maximum, presets, preview });
         });
 
         group.MapGet("/{rulesetId}/rules", (string rulesetId, HttpRequest request, NativeCatalogRegistry registry,

@@ -14,10 +14,14 @@ public sealed record NativeCreatureLevelAbility(string Id, string Shape, int Len
 public sealed record NativeCreatureAdvancedComponent(string Id, string FunctionId,
     string MovementMode, int ImpairedSpeedPercent);
 
+/// <summary>Authored tabletop guidance, not a live effect or grant.</summary>
+public sealed record NativeCreatureReferenceTrait(string Id, string Name, string Description);
+
 internal sealed record NativeCreatureLevelInputs(JsonElement Profile, IReadOnlyList<string> FunctionalAnatomy,
     IReadOnlyList<NativeCreatureLevelAbility> Abilities,
     IReadOnlyList<NativeCreatureAdvancedComponent> AdvancedComponents,
-    IReadOnlyList<NativeCreatureTypeMembership>? TypeMemberships = null);
+    IReadOnlyList<NativeCreatureTypeMembership>? TypeMemberships = null,
+    IReadOnlyList<NativeCreatureReferenceTrait>? ReferenceTraits = null);
 
 /// <summary>Level selects each fragment's local snapshot, then the shared static
 /// compositor resolves the graph. It owns neither derived statistics nor earned
@@ -153,6 +157,7 @@ internal static class NativeCreatureLevelProgression
             var anatomy = new List<string>();
             var abilities = new List<NativeCreatureLevelAbility>();
             var components = new List<NativeCreatureAdvancedComponent>();
+            var referenceTraits = new List<NativeCreatureReferenceTrait>();
             foreach (var group in composed.Values.GroupBy(x => x.Identity.Section))
             {
                 if (Scalars.Contains(group.Key)) raw[group.Key] = group.Single().Candidate.Value;
@@ -172,6 +177,21 @@ internal static class NativeCreatureLevelProgression
                     {
                         if (x.Candidate.Value.ValueKind is not (JsonValueKind.True or JsonValueKind.False)) return false;
                         if (x.Candidate.Value.ValueKind == JsonValueKind.True) anatomy.Add(x.Identity.Key!);
+                    }
+                }
+                else if (group.Key == "referenceTraits")
+                {
+                    foreach (var x in group)
+                    {
+                        if (x.Candidate.Value.ValueKind is not (JsonValueKind.True or JsonValueKind.False)) return false;
+                        if (x.Candidate.Value.ValueKind == JsonValueKind.False) continue;
+                        var key = x.Identity.Key!;
+                        if (!catalog.TryGetById(key, out var trait) || !NativeTraitDefinitionCatalog.IsTrait(trait) ||
+                            !trait.Definition.TryGetProperty("name", out var name) || name.ValueKind != JsonValueKind.String ||
+                            string.IsNullOrWhiteSpace(name.GetString()) ||
+                            !trait.Definition.TryGetProperty("description", out var text) || text.ValueKind != JsonValueKind.String ||
+                            string.IsNullOrWhiteSpace(text.GetString())) return false;
+                        referenceTraits.Add(new(key, name.GetString()!, text.GetString()!));
                     }
                 }
                 else if (group.Key.StartsWith("ability.", StringComparison.Ordinal))
@@ -205,7 +225,7 @@ internal static class NativeCreatureLevelProgression
                 // from a parallel copy in the numerical creature chassis.
                 if (raw.Keys.Any(x => x is "creatureTypeId" or "sizeId" or "movementSpeeds" or "senses" or "skills" or
                     "damageDefenses" or "naturalAttacks" or "innateSpells") || anatomy.Count != 0 ||
-                    abilities.Count != 0 || components.Count != 0)
+                    abilities.Count != 0 || components.Count != 0 || referenceTraits.Count != 0)
                     return false;
             }
             else if (memberships is not null)
@@ -220,7 +240,7 @@ internal static class NativeCreatureLevelProgression
             else if (raw.GetValueOrDefault("creatureTypeId") is not JsonElement { ValueKind: JsonValueKind.String } type ||
                 type.GetString() is not { } typeId || !KnownType(typeId)) return false;
             result = new(JsonSerializer.SerializeToElement(raw), anatomy.AsReadOnly(), abilities.AsReadOnly(),
-                components.AsReadOnly(), memberships);
+                components.AsReadOnly(), memberships, referenceTraits.Count == 0 ? null : referenceTraits.AsReadOnly());
             return true;
         }
         catch (Exception exc) when (exc is JsonException or InvalidOperationException)
@@ -274,7 +294,7 @@ internal static class NativeCreatureLevelProgression
     private static bool Valid(string section, string? key) => !string.IsNullOrWhiteSpace(section) &&
         (Scalars.Contains(section) ? key is null
         : !string.IsNullOrWhiteSpace(key) && (Maps.Contains(section) || Lists.Contains(section) ||
-            section is "functionalAnatomy" or "advancedComponents" or NativeCreatureClassification.Section ||
+            section is "functionalAnatomy" or "advancedComponents" or "referenceTraits" or NativeCreatureClassification.Section ||
             section.StartsWith("ability.", StringComparison.Ordinal) && section.Length > 8));
 
     private static bool ValidAbility(AbilityInput x) =>

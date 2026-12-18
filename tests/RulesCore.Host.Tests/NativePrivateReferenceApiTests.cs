@@ -341,6 +341,13 @@ public sealed class NativePrivateReferenceApiTests
             route + "?fingerprint=stale&level=7"))).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await host.Client.SendAsync(host.TicketRequest(
             uri + "&level=8"))).StatusCode);
+        using var wolf = await host.Client.SendAsync(host.TicketRequest(
+            "/api/private/rulesets/first-party-001/creature-reference/monster.wolf?fingerprint=" + catalog.Fingerprint));
+        Assert.Equal(HttpStatusCode.OK, wolf.StatusCode);
+        var wolfData = await wolf.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(1, wolfData.GetProperty("minimumLevel").GetInt32());
+        Assert.Equal(8, wolfData.GetProperty("maximumLevel").GetInt32());
+        Assert.Equal(2, wolfData.GetProperty("preview").GetProperty("creatureLevel").GetInt32());
     }
 
     [Fact]

@@ -17,7 +17,6 @@ def retired_bestiary_ids():
 def assert_native_profile_preserved(test, selected, historical):
     profiles = {
         "monster.owl": ("size.tiny", 120, 0, 4, 1, 2, "1d4 - 1"),
-        "monster.wolf": ("size.medium", 60, 0.25, 8, 2, 9, "2d8 + 2"),
     }
     if selected["id"] in profiles:
         size, darkvision, cr, faces, count, base_hp, source_formula = profiles[selected["id"]]
@@ -57,6 +56,11 @@ class NativeBestiaryMirrorTests(unittest.TestCase):
                         self.assertEqual("monster", entry["kind"])
                         self.assertTrue(entry["definition"]["progressionId"])
                     continue
+                if selected["id"] == "monster.wolf":
+                    self.assertEqual("creature-progression.wolf", selected["definition"]["progressionId"])
+                    self.assertEqual("wolf", selected["definition"]["defaultPresetId"])
+                    self.assertNotIn("nativeEffectiveProfile", selected["definition"])
+                    continue
                 historical=json.loads((WORKING/p.name).read_text(encoding="utf-8"))
                 self.assertEqual("retained-native-definition",historical.pop("baselineStatus"))
                 historical["statBlockFoundationId"]="rule.monster-statblock-foundation"
@@ -81,7 +85,7 @@ class NativeBestiaryMirrorTests(unittest.TestCase):
         self.assertTrue(all(row["kind"] == "originNpcPreset" for row in npc_presets))
         retired = (retired_bestiary_ids() | {row["sourceId"] for row in historical_swarms}
                    | {row["sourceId"] for row in historical_npcs}
-                   | {"monster.commoner", "monster.cultist", "monster.noble"})
+                   | {"monster.commoner", "monster.cultist", "monster.noble", "monster.dire-wolf"})
         self.assertFalse(native_ids & retired, "Relocated IDs must not appear in the active Bestiary")
         for source_path in sorted(WORKING.glob("*.json")):
             source = json.loads(source_path.read_text(encoding="utf-8"))
