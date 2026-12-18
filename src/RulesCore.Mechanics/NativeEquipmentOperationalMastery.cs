@@ -39,7 +39,8 @@ internal sealed record NativeEquipmentOperationalCandidate(
     int? Amount = null, int? DieSides = null, string? ObjectOccurrenceId = null,
     long? ExpectedObjectRevision = null, string? ProfileId = null,
     NativeStandardEquipmentAttackRequest? BeforeConfiguration = null,
-    NativeStandardEquipmentAttackRequest? AfterConfiguration = null);
+    NativeStandardEquipmentAttackRequest? AfterConfiguration = null,
+    NativeCombatPayment? Payment = null);
 
 public sealed partial class NativeEquipmentQualifications
 {
@@ -88,7 +89,7 @@ public sealed partial class NativeEquipmentQualifications
         NativeEquipmentOperationalCandidate Stage(NativeEquipmentOperationalEffect effect,
             string? target = null, string? activity = null, int? amount = null, int? sides = null,
             bool activated = false, bool once = false, bool objectDamage = false,
-            bool transition = false)
+            bool transition = false, NativeCombatPayment? payment = null)
         {
             NativeEquipmentMasteryUse? use = null;
             if (activated)
@@ -103,15 +104,20 @@ public sealed partial class NativeEquipmentQualifications
                 context.AttackEventId, activity, amount, sides,
                 objectDamage ? context.ObjectOccurrenceId : null,
                 objectDamage ? context.ExpectedObjectRevision : null, profile?.ProfileId,
-                transition ? context.PriorConfiguration : null, transition ? source : null);
+                transition ? context.PriorConfiguration : null, transition ? source : null, payment);
         }
 
         switch (traitId)
         {
             case "trait.equipment.quick-draw" when context.Window == NativeEquipmentOperationalWindow.Draw &&
                 context.AccessibleDrawAndOrdinaryTimingVerified:
-                return Stage(NativeEquipmentOperationalEffect.FreeDraw,
-                    activity: "free-activity", activated: true, once: true);
+                // An accessible ordinary draw is nominally an Object Interaction.
+                // Preserve the mastery even if that turn's interaction was spent.
+                var payment = NativeActivityCostTraits.Resolve(catalog, traitId, NativeActivityCostTraits.Draw,
+                    NativeCombatPayment.ObjectInteraction);
+                if (payment is null)
+                    return Fail("invalid-operational-mastery-cost");
+                return Stage(NativeEquipmentOperationalEffect.FreeDraw, activated: true, once: true, payment: payment);
             case "trait.equipment.flexible-weaponry" when context.Window ==
                 NativeEquipmentOperationalWindow.AttackConfigurationTransition &&
                 attack && context.InteractionCostTransitionVerified && context.PriorConfiguration is { } prior &&

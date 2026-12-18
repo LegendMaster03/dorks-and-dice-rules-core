@@ -77,14 +77,14 @@ public sealed partial class NativeEquipmentQualifications
         var staged = StageOperationalMastery(projection, item, r.Source, trait, context);
         if (staged.Status != "staged" || staged.Use is not { OncePerRefresh: true } use)
             return Fail(staged.Status, "Quick Draw entitlement unavailable.");
-        if (staged.Effect != NativeEquipmentOperationalEffect.FreeDraw || staged.RequiredActivity != "free-activity" ||
+        if (staged.Effect != NativeEquipmentOperationalEffect.FreeDraw || staged.Payment is not { } payment ||
             staged.HoldingId != item.HoldingId || staged.HoldingRevision != item.Revision)
             return Fail("invalid-input", "Exact authored free draw required.");
         var available = NativeGrappleEquipmentSettlement.CheckUse(grapples, occupation, authority);
         if (available.Status != "resolved")
             return Fail(available.Status, available.Reason ?? "Required equipment or limbs unavailable.");
         var paid = NativeHandlingResolution.Plan(actor, handling with {
-            SpecificProcedureId = trait, VerifiedOverridePayment = NativeCombatPayment.None }, authority);
+            SpecificProcedureId = trait, VerifiedOverridePayment = payment }, authority);
         if (paid.Status != "resolved" || paid.ActivityState is null || paid.Handoff is null)
             return Fail(paid.Status, paid.Reason ?? "Free draw settlement rejected.");
         var advanced = NativeCombatEventResolution.Plan(events, checkpoint, authority);
