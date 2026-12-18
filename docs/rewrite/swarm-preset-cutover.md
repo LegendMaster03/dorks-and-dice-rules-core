@@ -1,17 +1,11 @@
-# First-party Swarm cutover
+# Swarm preview and source cutover
 
-The 11 standalone Swarm monster definitions are removed from the first-party development catalog. Encounter builders can use the Swarm procedure instead of authoring a second creature definition. This development branch does not preserve the retired monster IDs as aliases or redirects. Original source evidence stays in the working corpus, and the independent SRD rulesets are unchanged.
+Swarm is an encounter procedure, not a creature identity, a species eligibility flag, or an Advanced option. Select an individual creature directly at the authenticated read-only endpoint:
 
-The first generated encounter example is `swarm-preset.rats`, fetched from the authenticated mechanics `/api/mechanics/v1/swarm-presets/{presetId}` read endpoint. It takes its movement, size and simple Bite from the real first-party Rat, chooses a loose Medium formation and 14 HP, and generates full and Bloodied damage through the shared rule. The fixed Rat has no invented native level, and the preview does not issue an encounter action or HP receipt.
+`GET /api/mechanics/v1/creatures/monster.rat/swarm?formation=loose&footprint=size.medium&maximumHitPoints=14`
 
-The 11 historical entries remain fixtures for testing the shared mechanics, not active creatures. Named encounter presets are optional. The following are gaps in available first-party **content**, not reasons to reintroduce duplicate swarm creatures:
+That request replaces the named Rat recipe. The same Loose, Medium and 14 HP setup keeps the original movement (Walk 20, Climb 20), Tiny member size, Bite at +2 to hit, and 2 piercing damage at full strength or 1 when Bloodied. The former recipe lives only in `tests/fixtures/swarm-rat-preset.json`. Retired source blocks remain in the separate source archives.
 
-| Historical source | Work before authoring an equivalent encounter |
-| --- | --- |
-| Bats | Establish a native member attack and connect echolocation to deafness. |
-| Beetles, Centipedes, Insects, Wasps, Crawling Claws | Author or choose individual member profiles. Centipedes and Crawling Claws also have separate on-hit or zero-HP consequences. The Insect formation needs its climb-or-fly choice. |
-| Piranhas | Route Blood Frenzy through a typed attack condition; the fixed-member adapter does not silently omit it. |
-| Ravens | Author the optional recharge Cacophony separately from the group Beak. |
-| Spiders, Venomous Snakes | Use a typed multi-component bite or an approved native replacement, not a partially parsed poison tail. Spider formations can author a same-space attack. |
+Fixed creatures with complete ordinary attack inputs use their exact source attack and have no editable level or size. For a native member, the same endpoint accepts an authored level (or uses the default level) and optional member size. For example, `/api/mechanics/v1/creatures/monster.wolf/swarm?level=2` uses the native Wolf progression. Both cases use the shared Swarm generator. With more than one eligible attack use `attack` to select it. Optional `currentHitPoints` lets the DM preview reduced strength. Cohesive is the default formation; `footprint` edits the group's space, not member size. Advanced options are not accepted on this route.
 
-Tests verify the real Rat preset on the authenticated surface, the absence of the old first-party monster IDs, and read-only preview behavior. They do not claim that those other encounters are complete or that the encounter runtime and Wiki already use the Swarm procedure.
+The preview does not create an encounter, settle movement or attacks, or store group HP or initiative.

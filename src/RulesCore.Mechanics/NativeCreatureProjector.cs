@@ -45,43 +45,35 @@ public sealed class NativeCreatureProjector(NativeCatalogSnapshot catalog)
         return NativeSwarmCombatant.Project(groupId, member, definition, currentHitPoints);
     }
 
-    /// <summary>Generate a Swarm without a separate creature entry or
-    /// hand-authored group stats. Preview only, like ProjectAtLevel.</summary>
-    public NativeSwarmCombatantPreview GenerateSwarm(string groupId, string memberId, int memberLevel,
-        NativeSwarmBuildOptions? options = null, int? currentHitPoints = null) =>
-        NativeSwarmGeneration.Project(catalog, groupId, ProjectAtLevel(memberId, memberLevel),
-            options ?? new(), currentHitPoints);
-
-    private sealed record SwarmPreset(string MemberId, string FootprintSizeId, int MaximumHitPoints);
-
-    /// <summary>Named encounter preset, not a new monster definition. This
-    /// bridge may use a fixed member's exact static attack; it never invents
-    /// native levels or upgrades the source attack to executing authority.</summary>
-    public NativeSwarmCombatantPreview ProjectSwarmPreset(string presetId, int? currentHitPoints = null)
+    /// <summary>Select a creature directly for a read-only Swarm preview.
+    /// Fixed imports use their exact resolved ordinary attack and have no level;
+    /// native definitions use the same level projection as a Standard combatant.
+    /// The group has no separate Bestiary identity or live combat authority.</summary>
+    public NativeSwarmCombatantPreview GenerateSwarm(string groupId, string memberId, int? memberLevel = null,
+        NativeSwarmBuildOptions? options = null, int? currentHitPoints = null, string? memberSize = null)
     {
-        NativeSwarmCombatantPreview Fail(string reason) => new("unresolved", presetId, "", Reason: reason);
-        if (!catalog.TryGetById(presetId, out var item) || item?.Category != "creatureSwarmPreset" ||
-            !item.Definition.TryGetProperty("definition", out var body) || body.ValueKind != JsonValueKind.Object)
-            return Fail("Swarm encounter preset unavailable.");
-        SwarmPreset? preset;
-        try
+        NativeSwarmCombatantPreview Fail(string reason) => new("unresolved", groupId, memberId, Reason: reason);
+        if (!catalog.TryGetById(memberId, out var record) || record?.Category != "monster" ||
+            !TryObject(record.Definition, "definition", out var body) ||
+            TryObject(body, "type", out var type) && type.TryGetProperty("swarmSize", out _))
+            return Fail("Choose an individual member creature, not another Swarm.");
+
+        NativeEffectiveCreatureProjection member;
+        if (NativeCreatureLevelProgression.HasProgression(body))
         {
-            preset = body.Deserialize<SwarmPreset>(new JsonSerializerOptions(JsonSerializerDefaults.Web)
-            {
-                UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow
-            });
+            int? selectedLevel = memberLevel ?? DefaultPreviewLevel(memberId);
+            if (selectedLevel is null)
+                return Fail("Select a level for this native member.");
+            member = ProjectAtLevel(memberId, selectedLevel.Value, sizeOverride: memberSize);
         }
-        catch (JsonException) { return Fail("Invalid Swarm encounter preset."); }
-        if (preset?.MemberId is not { Length: > 0 and <= 160 } memberId ||
-            NativeCombatSize.Index(preset.FootprintSizeId) is null ||
-            !catalog.TryGetById(memberId, out var record) || record?.Category != "monster" ||
-            !TryObject(record.Definition, "definition", out var memberBody) ||
-            NativeCreatureLevelProgression.HasProgression(memberBody) ||
-            TryObject(memberBody, "type", out var type) && type.TryGetProperty("swarmSize", out _))
-            return Fail("A standalone fixed member is required.");
-        var member = ProjectEffective(new(catalog.RulesetId, catalog.Fingerprint, memberId, memberId, []));
-        return NativeSwarmGeneration.Project(catalog, presetId, member, new(NativeSwarmFormation.Loose,
-            FootprintSizeId: preset.FootprintSizeId, MaximumHitPoints: preset.MaximumHitPoints), currentHitPoints);
+        else
+        {
+            if (memberLevel is not null || memberSize is not null)
+                return Fail("A fixed member does not have an editable level or size.");
+            member = ProjectEffective(new(catalog.RulesetId, catalog.Fingerprint, memberId, memberId, []));
+        }
+
+        return NativeSwarmGeneration.Project(catalog, groupId, member, options ?? new(), currentHitPoints);
     }
 
     public (int Minimum, int Maximum)? AuthoredLevelRange(string entityId) =>

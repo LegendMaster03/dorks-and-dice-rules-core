@@ -493,16 +493,29 @@ public static class NativeMechanicsEndpoints
             };
         });
 
-        group.MapGet("/swarm-presets/{presetId}", (string presetId, NativeCatalogStore store, HttpContext context) =>
+        group.MapGet("/creatures/{entityId}/swarm", (string entityId, int? level, string? size,
+            string? formation, string? footprint, string? attack, int? maximumHitPoints, int? currentHitPoints,
+            NativeCatalogStore store, HttpContext context) =>
         {
             var catalog = store.Snapshot;
             if (catalog is null) return Error(503, "native_catalog_unavailable");
-            if (presetId.Length is < 2 or > 160 || presetId.Any(c =>
+            if (entityId.Length is < 2 or > 160 || entityId.Any(c =>
                 !(char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c is '-' or '.')) ||
-                context.Request.Query.Count != 0) return Error(400, "invalid_swarm_preset_preview");
-            if (!catalog.TryGetById(presetId, out var entry) || entry?.Category != "creatureSwarmPreset")
-                return Error(404, "swarm_preset_unavailable");
-            var swarm = new NativeCreatureProjector(catalog).ProjectSwarmPreset(presetId);
+                context.Request.Query.Any(q => q.Value.Count != 1 || q.Key is not
+                    ("level" or "size" or "formation" or "footprint" or "attack" or "maximumHitPoints" or "currentHitPoints")) ||
+                formation is not (null or "loose" or "cohesive") ||
+                (size is not null && NativeCombatSize.Index(size) is null) ||
+                (footprint is not null && NativeCombatSize.Index(footprint) is null) ||
+                attack is { Length: < 1 or > 160 } ||
+                maximumHitPoints is < 2 or > 1000000 || currentHitPoints is < 0 or > 1000000)
+                return Error(400, "invalid_swarm_preview");
+            if (!catalog.TryGetById(entityId, out var entry) || entry?.Category != "monster")
+                return Error(404, "native_monster_unavailable");
+            var options = new NativeSwarmBuildOptions(
+                formation == "loose" ? NativeSwarmFormation.Loose : NativeSwarmFormation.Cohesive,
+                FootprintSizeId: footprint, MemberAttackId: attack, MaximumHitPoints: maximumHitPoints);
+            var swarm = new NativeCreatureProjector(catalog).GenerateSwarm(
+                "swarm-preview", entityId, level, options, currentHitPoints, size);
             return swarm.Status == "preview" ? Results.Ok(swarm) : Results.Json(swarm, statusCode: 422);
         });
 

@@ -248,31 +248,53 @@ public sealed class NativeSwarmCombatantTests
     }
 
     [Fact]
-    public void RealRatGeneratesAnEncounterPresetAndTheStandaloneSwarmCreaturesAreRetired()
+    public void RealRatMatchesTheRemovedRecipeAtTheSameSetupAndNativeWolfNeedsNoFlag()
     {
-        var rulesets = Path.Combine(FindRepository(), "data", "rulesets");
+        var root = FindRepository();
+        var rulesets = Path.Combine(root, "data", "rulesets");
         var native = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(rulesets, "first-party-001"));
-        const string presetId = "swarm-preset.rats";
-        Assert.True(native.TryGetById(presetId, out var preset));
-        Assert.Equal("creatureSwarmPreset", preset!.Category);
+        using var formerRecipe = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "tests", "fixtures", "swarm-rat-preset.json")));
+        var recipe = formerRecipe.RootElement.GetProperty("entries")[0];
+        Assert.False(native.TryGetById(recipe.GetProperty("id").GetString()!, out _));
         foreach (var former in Roster())
             Assert.False(native.TryGetById(former.SourceId, out _), former.SourceId);
 
+        var definition = recipe.GetProperty("definition");
+        string rat = definition.GetProperty("memberId").GetString()!;
+        var shape = new NativeSwarmBuildOptions(NativeSwarmFormation.Loose,
+            FootprintSizeId: definition.GetProperty("footprintSizeId").GetString(),
+            MaximumHitPoints: definition.GetProperty("maximumHitPoints").GetInt32());
         var projector = new NativeCreatureProjector(native);
-        var full = projector.ProjectSwarmPreset(presetId);
+        var full = projector.GenerateSwarm("rat-group", rat, options: shape);
         Assert.True(full.Status == "preview", full.Reason);
         Assert.Equal("monster.rat", full.MemberDefinitionId);
-        Assert.Equal(14, full.MaximumHitPoints);
+        Assert.Equal("size.tiny", full.MemberSizeId);
         Assert.Equal("size.medium", full.FootprintSizeId);
+        Assert.Equal(14, full.MaximumHitPoints);
+        Assert.Equal(14, full.CurrentHitPoints);
+        Assert.Equal("full", full.Strength);
+        Assert.Equal(0, full.InitiativeModifier);
         Assert.Equal(20, full.MovementSpeeds!["walk"]);
+        Assert.Equal(20, full.MovementSpeeds!["climb"]);
+        Assert.True(full.ShareOccupiedSpace);
+        Assert.True(full.FlowThroughMemberClearance);
         var bite = Assert.IsType<NativeSwarmGroupAttack>(full.Attack);
+        Assert.Equal("Bite", bite.ProfileId);
         Assert.Equal(2, bite.AttackBonus);
-        Assert.Equal(2, Assert.Single(bite.DamageDice).StaticModifier);
-        var injured = projector.ProjectSwarmPreset(presetId, currentHitPoints: 7);
+        Assert.Equal(5m, bite.ReachFeet);
+        Assert.Equal(new NativeContextualDamageDice("piercing", 0, 0, 2), Assert.Single(bite.DamageDice));
+        var injured = projector.GenerateSwarm("rat-group", rat, options: shape, currentHitPoints: 7);
         Assert.Equal("bloodied", injured.Strength);
         Assert.Equal(1, Assert.Single(injured.Attack!.DamageDice).StaticModifier);
-        Assert.Equal("unresolved", projector.ProjectSwarmPreset("monster.swarm-of-rats").Status);
-        Assert.Equal("unsupported", projector.ProjectAtLevel("monster.rat", 2).Status);
+        Assert.Equal("unresolved", projector.GenerateSwarm("rat-group", rat, memberLevel: 2).Status);
+        Assert.Equal("unresolved", projector.GenerateSwarm("rat-group", rat, memberSize: "size.medium").Status);
+
+        var wolf = projector.GenerateSwarm("wolf-group", "monster.wolf", memberLevel: 2);
+        Assert.True(wolf.Status == "preview", wolf.Reason);
+        Assert.Equal("monster.wolf", wolf.MemberDefinitionId);
+        Assert.Equal("bite", wolf.Attack!.ProfileId);
+        Assert.Equal("unresolved", projector.GenerateSwarm("wolf-group", "monster.wolf", memberLevel: 99).Status);
+        Assert.Equal("unresolved", projector.GenerateSwarm("rat-group", "monster.swarm-of-rats").Status);
     }
 
     private static NativeSwarmCombatantPreview Preview(NativeCreatureProjector projector, string source,

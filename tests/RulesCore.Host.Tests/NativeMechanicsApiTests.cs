@@ -127,24 +127,36 @@ public sealed class NativeMechanicsApiTests
     }
 
     [Fact]
-    public async Task GeneratedRatSwarmIsAnEncounterPresetNotACreature()
+    public async Task SwarmPreviewSelectsAFixedOrLevelProjectedCreatureDirectly()
     {
         await using var fixture = new Fixture();
         await fixture.StartAsync("PublicOnly", "character-sheet", ordinary: true, realNativeContent: true);
-        const string path = "/api/mechanics/v1/swarm-presets/swarm-preset.rats";
-        using var call = fixture.Authenticated(HttpMethod.Get, path);
-        using var valid = await fixture.Client.SendAsync(call);
-        var preview = await valid.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.True(valid.StatusCode == HttpStatusCode.OK, preview.GetRawText());
+        const string prefix = "/api/mechanics/v1/creatures/";
+        const string rat = prefix + "monster.rat/swarm";
+        async Task<(HttpStatusCode Status, JsonElement Body)> Get(string path)
+        {
+            using var call = fixture.Authenticated(HttpMethod.Get, path);
+            using var response = await fixture.Client.SendAsync(call);
+            return (response.StatusCode, await response.Content.ReadFromJsonAsync<JsonElement>());
+        }
+
+        var (status, preview) = await Get(rat + "?formation=loose&footprint=size.medium&maximumHitPoints=14");
+        Assert.True(status == HttpStatusCode.OK, preview.GetRawText());
         Assert.Equal("swarm", preview.GetProperty("combatantType").GetString());
         Assert.Equal("monster.rat", preview.GetProperty("memberDefinitionId").GetString());
         Assert.Equal(14, preview.GetProperty("maximumHitPoints").GetInt32());
-        using var advanced = await fixture.Client.SendAsync(fixture.Authenticated(HttpMethod.Get, path + "?advanced=true"));
-        Assert.Equal(HttpStatusCode.BadRequest, advanced.StatusCode);
-        using var removed = await fixture.Client.SendAsync(fixture.Authenticated(HttpMethod.Get,
-            "/api/mechanics/v1/creatures/monster.swarm-of-rats"));
-        Assert.Equal(HttpStatusCode.NotFound, removed.StatusCode);
-        using var unauthenticated = await fixture.Client.GetAsync(path);
+        Assert.True(preview.GetProperty("shareOccupiedSpace").GetBoolean());
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Get(rat + "?level=1")).Status);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Get(rat + "?advanced=true")).Status);
+
+        var wolf = await Get(prefix + "monster.wolf/swarm?level=2");
+        Assert.True(wolf.Status == HttpStatusCode.OK, wolf.Body.GetRawText());
+        Assert.Equal("bite", wolf.Body.GetProperty("attack").GetProperty("profileId").GetString());
+        Assert.Equal(HttpStatusCode.NotFound, (await Get(prefix + "monster.swarm-of-rats/swarm")).Status);
+        using var oldRecipe = await fixture.Client.SendAsync(fixture.Authenticated(HttpMethod.Get,
+            "/api/mechanics/v1/swarm-presets/swarm-preset.rats"));
+        Assert.Equal(HttpStatusCode.NotFound, oldRecipe.StatusCode);
+        using var unauthenticated = await fixture.Client.GetAsync(rat);
         Assert.Equal(HttpStatusCode.Unauthorized, unauthenticated.StatusCode);
     }
 
