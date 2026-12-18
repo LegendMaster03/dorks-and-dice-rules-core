@@ -4128,6 +4128,13 @@ public sealed class NativeMechanicsApiTests
         Assert.Equal("monster.dragon-red", data.GetProperty("creatureConceptKey").GetString());
         Assert.Equal("dragon", data.GetProperty("creatureType").GetString());
         Assert.Equal("Huge", data.GetProperty("creatureSize").GetString());
+        var progression = data.GetProperty("creatureProgression");
+        Assert.Equal(1, progression.GetProperty("minimumLevel").GetInt32());
+        Assert.Equal(20, progression.GetProperty("maximumLevel").GetInt32());
+        Assert.Equal(16, progression.GetProperty("selectedLevel").GetInt32());
+        Assert.Equal("adult", progression.GetProperty("selectedPresetId").GetString());
+        Assert.Contains(progression.GetProperty("presets").EnumerateArray(),
+            preset => preset.GetProperty("id").GetString() == "veteran");
     }
 
     [Fact]

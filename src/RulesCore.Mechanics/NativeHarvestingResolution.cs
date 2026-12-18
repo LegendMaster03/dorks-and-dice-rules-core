@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using RulesCore.Content;
 
 namespace RulesCore.Mechanics;
@@ -35,13 +36,17 @@ public sealed record NativeHarvestingTableRequest(
     string RulesetId, string Fingerprint, string? CreatureConceptKey = null,
     string? CreatureType = null, NativeHarvestingEdits? ManualEdits = null,
     int? CreatureLevel = null, string? CreaturePresetId = null);
+public sealed record NativeHarvestingCreatureProgression(int MinimumLevel, int MaximumLevel,
+    int SelectedLevel, string? SelectedPresetId, IReadOnlyList<NativeCreatureLevelPreset> Presets);
 public sealed record NativeHarvestingTable(
     NativeHarvestingSource Source, string CreatureType, string CreatureTypeDisplayName,
     string SkillKey, string SkillDisplayName,
     IReadOnlyList<NativeHarvestingComponent> Components,
     string? CreatureConceptKey = null, string? CreatureDisplayName = null,
     string? CreatureSize = null, bool CreatureOverridesApplied = false,
-    bool ManualEditsApplied = false);
+    bool ManualEditsApplied = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    NativeHarvestingCreatureProgression? CreatureProgression = null);
 public sealed record NativeHarvestingHelper(
     int ProficiencyBonus, bool IsProficient,
     bool ParticipatedForEntireDuration = true,
@@ -114,6 +119,7 @@ public sealed class NativeHarvestingResolver(NativeCatalogSnapshot catalog)
         var rules = GetCatalog(request.Fingerprint);
         string? monsterId = null, monsterName = null, size = null;
         NativeHarvestingEdits? creatureEdits = null;
+        NativeHarvestingCreatureProgression? creatureProgression = null;
         var typeKey = request.CreatureType;
         if (!string.IsNullOrWhiteSpace(request.CreatureConceptKey))
         {
@@ -125,7 +131,7 @@ public sealed class NativeHarvestingResolver(NativeCatalogSnapshot catalog)
             monsterName = monster.Name;
             if (NativeCreatureLevelProgression.HasProgression(definition))
             {
-                (typeKey, size) = ProgressionFacts(monsterId, definition, request);
+                (typeKey, size, creatureProgression) = ProgressionFacts(monsterId, definition, request);
             }
             else
             {
@@ -152,7 +158,7 @@ public sealed class NativeHarvestingResolver(NativeCatalogSnapshot catalog)
         ApplyEdits(components, request.ManualEdits, "manual");
         return new(rules.Source, type.Key, type.DisplayName, type.SkillKey,
             type.SkillDisplayName, components, monsterId, monsterName, size,
-            HasEdits(creatureEdits), HasEdits(request.ManualEdits));
+            HasEdits(creatureEdits), HasEdits(request.ManualEdits), creatureProgression);
     }
 
     public NativeHarvestingOutcome Evaluate(NativeHarvestingOutcomeRequest request)
@@ -264,7 +270,7 @@ public sealed class NativeHarvestingResolver(NativeCatalogSnapshot catalog)
         (edits?.RemoveComponentKeys?.Count ?? 0) > 0 ||
         (edits?.UpsertComponents?.Count ?? 0) > 0;
 
-    private (string Type, string? Size) ProgressionFacts(string id, JsonElement definition,
+    private (string Type, string? Size, NativeHarvestingCreatureProgression Progression) ProgressionFacts(string id, JsonElement definition,
         NativeHarvestingTableRequest request)
     {
         var projector = new NativeCreatureProjector(catalog);
@@ -294,7 +300,8 @@ public sealed class NativeHarvestingResolver(NativeCatalogSnapshot catalog)
             !typeId.StartsWith("creature-type.", StringComparison.Ordinal) || typeId.Length <= 14 ||
             projection.SizeId is not { } sizeId || !sizeId.StartsWith("size.", StringComparison.Ordinal))
             throw new InvalidOperationException("Harvesting requires a resolved native creature type and size.");
-        return (typeId["creature-type.".Length..], NormalizeSize(sizeId["size.".Length..]));
+        return (typeId["creature-type.".Length..], NormalizeSize(sizeId["size.".Length..]),
+            new(range.Minimum, range.Maximum, level, preset?.Id, presets));
     }
 
     private static string? CreatureType(JsonElement definition)
