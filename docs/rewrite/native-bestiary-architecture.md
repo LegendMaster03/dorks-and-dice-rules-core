@@ -178,3 +178,31 @@ key `ac.normal` for Standard AC.
   growth, and an Origins-built NPC advanced through a generic NPC class.
   Passing the Dragon projection tests does not authorize a merge or prove
   the other two paths.
+
+### Origins-derived creature baseline
+
+The Origin owner resolves the underlying body first. The numerical chassis
+then provides creature-level HP dice, ability scores, attack and training
+bases. Those facts feed the same read-only effective creature projection as
+authored Dragon progression. The explicit `creature-origin-foundation.reference-npc`
+catalog entry is a test chassis, not a universal Origin or class progression.
+
+- Direct or verified mixed Biological Origination supplies Type, Size, movement,
+  exact trait occurrences and parameters, known senses, existing skill
+  proficiency grants, and level-dependent Origin HP. A supported direct
+  configured resistance uses its native verification adapter. Mixed resistance
+  that requires a saved owner is left unresolved; it does not become immunity
+  or a guessed numeric score.
+- Construct Assembly uses its existing construction and prospective operating
+  state: installed but inactive components can not grant speed or an active
+  presentation trait. An unresolved protective surface withholds AC without
+  discarding separately established HP and movement.
+- Dragonborn provides the strongest isolation check: native Type Dragon does
+  not put that Origin on the true-dragon growth path. The Origin-owned breath
+  keeps its own damage-type binding, geometry, activation, and rest policy.
+  Trait bindings are source evidence in the preview, not a second action
+  entitlement or a new breath execution engine.
+- This path is a Core definition preview. It does not introduce a saved NPC,
+  supply a public Origins-to-NPC endpoint, allocate total level between creature
+  and NPC class, or give a selected ancestry level from CR, age or Hit Dice.
+  The Warrior-style guard remains the next proof of the class-bearing recipe.

@@ -283,7 +283,8 @@ internal static class NativeEffectiveCreature
         NativeEffectiveCreatureRequest request, IReadOnlyList<NativeCreatureStatisticInputs>? recipientLayers = null,
         NativeCreatureFoundationEvidence? foundation = null,
         IReadOnlyList<NativeCreatureCapabilityContribution>? capabilityRules = null,
-        bool definitionPreview = false, bool includeAdvanced = false, string? previewImpairedComponent = null)
+        bool definitionPreview = false, bool includeAdvanced = false, string? previewImpairedComponent = null,
+        NativeCreatureLevelInputs? originPreview = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         var values = new Dictionary<string, NativeNumeric>(StringComparer.Ordinal);
@@ -341,41 +342,52 @@ internal static class NativeEffectiveCreature
             Issue("invalid-creature-input", "occurrence", "Exact occurrence, catalog and condition scope required.");
             return Result("invalid");
         }
-        if (!catalog.TryGetById(request.DefinitionId, out var record) || record?.Category != "monster")
+        JsonElement body, recordPayload;
+        if (definitionPreview && originPreview is not null && request.CreatureLevel is not null)
         {
-            Issue("native-monster-unavailable", request.DefinitionId, "Monster identity unavailable.");
-            return Result("unavailable");
+            levelInputs = originPreview;
+            body = levelInputs.Profile;
+            recordPayload = body; // No source-statblock marker or fabricated catalog identity.
         }
-        if (!record.Definition.TryGetProperty("definition", out var body) ||
-            body.ValueKind != JsonValueKind.Object)
+        else
         {
-            Issue("source-conversion-required", request.DefinitionId,
-                "Source-shaped facts are preliminary; no reconciled native effective profile is authored.");
-            return Result("unsupported");
-        }
-        if (NativeCreatureLevelProgression.HasProgression(body))
-        {
-            if (request.CreatureLevel is not int level)
+            if (!catalog.TryGetById(request.DefinitionId, out var record) || record?.Category != "monster")
             {
-                Issue("creature-level-required", request.DefinitionId, "An authored native creature level is required.");
+                Issue("native-monster-unavailable", request.DefinitionId, "Monster identity unavailable.");
+                return Result("unavailable");
+            }
+            if (!record.Definition.TryGetProperty("definition", out body) ||
+                body.ValueKind != JsonValueKind.Object)
+            {
+                Issue("source-conversion-required", request.DefinitionId,
+                    "Source-shaped facts are preliminary; no reconciled native effective profile is authored.");
                 return Result("unsupported");
             }
-            if (!NativeCreatureLevelProgression.TryResolve(catalog, body, level, out levelInputs, out var error))
+            if (NativeCreatureLevelProgression.HasProgression(body))
             {
-                Issue("creature-progression-unresolved", request.DefinitionId, error);
+                if (request.CreatureLevel is not int level)
+                {
+                    Issue("creature-level-required", request.DefinitionId, "An authored native creature level is required.");
+                    return Result("unsupported");
+                }
+                if (!NativeCreatureLevelProgression.TryResolve(catalog, body, level, out levelInputs, out var error))
+                {
+                    Issue("creature-progression-unresolved", request.DefinitionId, error);
+                    return Result("unsupported");
+                }
+                body = levelInputs!.Profile;
+            }
+            else if (request.CreatureLevel is not null)
+            {
+                Issue("creature-progression-not-authored", request.DefinitionId,
+                    "A source or static statblock can not be projected at a native creature level.");
                 return Result("unsupported");
             }
-            body = levelInputs!.Profile;
-        }
-        else if (request.CreatureLevel is not null)
-        {
-            Issue("creature-progression-not-authored", request.DefinitionId,
-                "A source or static statblock can not be projected at a native creature level.");
-            return Result("unsupported");
+            recordPayload = record.Definition;
         }
         try
         {
-            innate = NativeCreatureStatblockReader.Read(catalog, request.DefinitionId, record.Definition, body, out typeDefaults);
+            innate = NativeCreatureStatblockReader.Read(catalog, request.DefinitionId, recordPayload, body, out typeDefaults);
             if (innate is null)
             {
                 Issue("source-conversion-required", request.DefinitionId, "No approved ordinary statblock input basis available.");

@@ -44,7 +44,15 @@ public static class NativeOriginPrimaryProjectionCoverage
         // executable rerolls, contextual advantage, or alternate movement.
         "reroll", "fearSavingThrowAdvantage", "occupiedSpaceTraversal",
         "requiresSight", "suspendsTrait", "invisibility", "naturalWeapons", "wingMobility",
-        "grantsExtraAttacks", "grantsBonusActionAttack", "grantsSpecialShove"
+        "grantsExtraAttacks", "grantsBonusActionAttack", "grantsSpecialShove",
+        // Reviewed Origin-only movement, breathing, and terrain traits. They
+        // remain owned by their dedicated evaluators, not primary AC/HP or saves.
+        "movementMode", "speedFeet", "doesNotGrant", "canBreathe", "grantsSwimSpeed",
+        "grantsWaterBreathing", "terrain", "ignoresDifficultTerrainFrom",
+        "ignoreIcySurfaceAbilityChecks", "slipperyIceSaveExemption", "doesNotNegateOtherHazards",
+        // These canonical activation fields describe scoped actions/condition
+        // effects. Coverage does not activate those effects.
+        "requiredCharacterLevel", "duration", "damageResistanceOverride", "doesNotGrantConditionImmunity"
     };
 
     public static View Project(NativeCatalogSnapshot catalog, NativeOriginConstructionResult origin)
@@ -230,6 +238,11 @@ public static class NativeOriginPrimaryProjectionCoverage
                 if (skillChoice && property.Name is ("grantType" or "chooseFrom" or "choiceCount" or "when"))
                     continue;
                 if (IndependentFields.Contains(property.Name)) continue;
+                if (property.Name is ("choiceTiming" or "options") &&
+                    effect.TryGetProperty("choiceTiming", out var timing) &&
+                    timing.ValueKind == JsonValueKind.String && timing.GetString() == "on-use" &&
+                    effect.TryGetProperty("activation", out _) && effect.TryGetProperty("area", out _))
+                    continue;
                 switch (property.Name)
                 {
                     case "rule" when property.Value.ValueKind == System.Text.Json.JsonValueKind.String &&

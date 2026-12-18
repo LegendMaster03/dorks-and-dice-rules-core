@@ -43,7 +43,7 @@ internal static class NativeCreatureLevelProgression
     internal static bool HasProgression(JsonElement body) => body.TryGetProperty("progressionId", out _);
 
     internal static bool TryResolve(NativeCatalogSnapshot catalog, JsonElement body, int level,
-        out NativeCreatureLevelInputs? result, out string error)
+        out NativeCreatureLevelInputs? result, out string error, bool originFoundation = false)
     {
         result = null;
         error = "Invalid, missing or ambiguous native creature progression.";
@@ -173,7 +173,16 @@ internal static class NativeCreatureLevelProgression
             if (components.Any(c => !anatomy.Contains(c.FunctionId, StringComparer.Ordinal))) return false;
             if (abilities.GroupBy(a => a.UsageGroupId).Any(g => g.Select(a => a.UsesPerEncounter).Distinct().Count() != 1))
                 return false;
-            if (raw.GetValueOrDefault("creatureTypeId") is not JsonElement { ValueKind: JsonValueKind.String } type ||
+            if (originFoundation)
+            {
+                // Physical lineage inputs come from the Origin owner, never
+                // from a parallel copy in the numerical creature chassis.
+                if (raw.Keys.Any(x => x is "creatureTypeId" or "sizeId" or "movementSpeeds" or "senses" or "skills" or
+                    "damageDefenses" or "naturalAttacks" or "innateSpells") || anatomy.Count != 0 ||
+                    abilities.Count != 0 || components.Count != 0)
+                    return false;
+            }
+            else if (raw.GetValueOrDefault("creatureTypeId") is not JsonElement { ValueKind: JsonValueKind.String } type ||
                 type.GetString() is not { } typeId || !catalog.TryGetById(typeId, out var typeEntity) ||
                 typeEntity?.Category != "creatureType") return false;
             result = new(JsonSerializer.SerializeToElement(raw), anatomy.AsReadOnly(), abilities.AsReadOnly(),
