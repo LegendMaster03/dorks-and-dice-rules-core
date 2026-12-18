@@ -42,9 +42,9 @@ public sealed class NativeOriginNpcRosterTests
     public void FixtureSetHasAllReviewedDistinctRolesAndDoesNotTurnClassesIntoCreatureAdvancement()
     {
         var rows = Roster();
-        Assert.Equal(21, rows.Length);
-        Assert.Equal(21, rows.Select(r => r.SourceId).Distinct().Count());
-        Assert.Equal(15, rows.Count(r => r.ClassId == Warrior && r.Spells is null));
+        Assert.Equal(23, rows.Length);
+        Assert.Equal(23, rows.Select(r => r.SourceId).Distinct().Count());
+        Assert.Equal(17, rows.Count(r => r.ClassId == Warrior && r.Spells is null));
         var magic = rows.Where(r => r.ClassId == MagicUser).ToArray();
         Assert.Equal(6, magic.Length);
         Assert.Equal(6, magic.Select(r => string.Join(",", r.Spells!.SpellIds.Order())).Distinct().Count());
@@ -92,8 +92,11 @@ public sealed class NativeOriginNpcRosterTests
             Assert.Null(dragonborn.SourceCombat); // The SRD stat block was not copied into the preview.
             Assert.Empty(dragonborn.Resources); // No spell slots inferred from source or CR.
             Assert.Empty(dragonborn.RecipientSpellAccess ?? []); // No executable grant.
-            if (f.TalentTraitId is not null)
+            if (f.TalentTraitId == "trait.npc-watchful")
                 Assert.Equal(2, dragonborn.Values["skill.spot.total"].Value);
+            else if (f.TalentTraitId is not null)
+                Assert.Equal(f.TalentTraitId,
+                    Assert.IsType<NativeOriginNpcTalentPreview>(dr.EncounterTalent).TraitId);
             if (f.Spells is null) Assert.Null(dr.ClassSpells);
             else
             {
@@ -139,7 +142,8 @@ public sealed class NativeOriginNpcRosterTests
         Assert.True(edited.Status == "preview", $"{id}: {edited.Reason}");
         Assert.Equal("ancestry.dragonborn.gold", edited.OriginId);
         Assert.Equal(10, edited.Level);
-        Assert.Equal(fixture.ClassId, edited.Preview!.ClassSelection!.ClassId);
+        Assert.Equal(fixture.Selection.ClassId, edited.Preview!.ClassSelection!.ClassId);
+        Assert.Equal(fixture.Selection.TalentTraitId, edited.Preview.ClassSelection.TalentTraitId);
         Assert.Equal(10, Assert.Single(edited.Preview.Statblock!.HitDice).Maximum);
         Assert.Contains(edited.Preview.OriginTraitBindings!, x => x.TraitId == "trait.breath-weapon");
         Assert.All(edited.Loadout!, item => Assert.False(string.IsNullOrWhiteSpace(item.Name)));
@@ -147,6 +151,7 @@ public sealed class NativeOriginNpcRosterTests
         foreach (var (weaponId, ammoId, quantity) in new[]
         {
             ("baseitem.light-crossbow", "baseitem.crossbow-bolt", 20),
+            ("baseitem.hand-crossbow", "baseitem.crossbow-bolt", 20),
             ("baseitem.heavy-crossbow", "baseitem.crossbow-bolt", 20),
             ("baseitem.longbow", "baseitem.arrow", 20),
             ("baseitem.pistol", "baseitem.firearm-bullet", 10),
@@ -211,11 +216,11 @@ public sealed class NativeOriginNpcRosterTests
     [Theory]
     [InlineData("spy", "trait.npc-escape-artist", "bonus-disengage", "background.spy")]
     [InlineData("assassin", "trait.npc-ambush", "opening-weapon-advantage", null)]
-    public void ExperimentalWarriorsUseOneTalentAcrossBandOneAndDoNotReplaceExistingEntries(
+    public void SpyAndAssassinPresetsReplaceSourceBlocksAndUseOneTalentAcrossBandOne(
         string role, string talent, string procedure, string? suggestedBackground)
     {
         var catalog = Catalog.Value;
-        Assert.True(catalog.TryGetById("monster." + role, out _));
+        Assert.False(catalog.TryGetById("monster." + role, out _));
         var owner = new NativeOriginNpcPresets(catalog);
         Assert.Equal("preview", owner.Preview("npc-preset." + role).Status);
         foreach (var origin in new[] { "species.elf", "ancestry.dragonborn.gold" })
@@ -268,13 +273,13 @@ public sealed class NativeOriginNpcRosterTests
     }
 
     [Fact]
-    public void LifeExperienceRolesAreNotCreaturesAndAssassinAndSpyRemain()
+    public void LifeExperienceRolesAreNotCreaturesAndTheirBackgroundsRemain()
     {
         var catalog = Catalog.Value;
         foreach (var id in new[] { "monster.commoner", "monster.cultist", "monster.noble" })
             Assert.False(catalog.TryGetById(id, out _));
         foreach (var id in new[] { "background.noble", "upbringing.aristocratic", "background.acolyte",
-                                   "monster.assassin", "monster.spy" })
+                                   "background.spy" })
             Assert.True(catalog.TryGetById(id, out _), id);
         var owner = new NativeOriginNpcPresets(catalog);
         Assert.Equal("invalid", owner.Preview("npc-preset.guard", level: 0).Status);

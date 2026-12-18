@@ -92,7 +92,7 @@ public sealed class NativeMechanicsApiTests
     [Theory]
     [InlineData("spy", "bonus-disengage")]
     [InlineData("assassin", "opening-weapon-advantage")]
-    public async Task OriginNpcTalentPreviewExposesProcedureWithoutGrantingCombatExecution(string role, string procedure)
+    public async Task OriginNpcTalentPreviewReplacesOldCreatureWithoutGrantingCombatExecution(string role, string procedure)
     {
         await using var fixture = new Fixture();
         await fixture.StartAsync("PublicOnly", "character-sheet", ordinary: true, realNativeContent: true);
@@ -108,6 +108,9 @@ public sealed class NativeMechanicsApiTests
         Assert.False(talent.GetProperty("executable").GetBoolean());
         if (role == "spy")
             Assert.Equal("background.spy", body.GetProperty("suggestedBackgroundId").GetString());
+        using var old = await fixture.Client.SendAsync(fixture.Authenticated(HttpMethod.Get,
+            "/api/mechanics/v1/creatures/monster." + role));
+        Assert.Equal(HttpStatusCode.NotFound, old.StatusCode);
     }
 
     private sealed class SiteHandler(string source, bool ordinary = false,

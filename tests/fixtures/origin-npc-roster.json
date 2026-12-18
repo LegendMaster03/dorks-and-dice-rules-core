@@ -180,5 +180,19 @@
         "spell.dispel-magic"
       ]
     }
+  },
+  {
+    "sourceId": "monster.spy",
+    "classId": "creature-advancement.origin-npc-warrior",
+    "sourceFeature": "Cunning Action",
+    "pending": "Verify live Escape Artist payment against the equipped Spy and its current turn.",
+    "talentTraitId": "trait.npc-escape-artist"
+  },
+  {
+    "sourceId": "monster.assassin",
+    "classId": "creature-advancement.origin-npc-warrior",
+    "sourceFeature": "Assassinate (First-Turn Advantage)",
+    "pending": "Bind Ambush to verified initiative and one declared attack in the live encounter.",
+    "talentTraitId": "trait.npc-ambush"
   }
 ]
