@@ -1,0 +1,19 @@
+{
+  "id": "feat.two-weapon-fighting",
+  "name": "Two-Weapon Fighting",
+  "kind": "feat",
+  "description": "Add the normal governing ability modifier, positive or negative, to the damage of an existing qualifying off-hand weapon attack only if that modifier is not already included. This grants no extra attack and changes no cost or handling requirement.",
+  "generalFeat": true,
+  "mechanicsMode": "tabletop",
+  "recipientGrants": [
+    {
+      "id": "feat.two-weapon-fighting",
+      "recipient": "character",
+      "effectKind": "tabletop-procedure",
+      "effectId": "feat.two-weapon-fighting",
+      "persistence": "entitlement",
+      "repeatable": false
+    }
+  ],
+  "combatFeat": true
+}

@@ -1,0 +1,19 @@
+{
+  "id": "feat.alert",
+  "name": "Alert",
+  "kind": "feat",
+  "description": "Add +2 to Initiative. Immediately after rolling, you may swap initiatives with one willing ally who rolled for the same encounter, if neither of you is Incapacitated. Apply the swap manually at the table.",
+  "generalFeat": true,
+  "mechanicsMode": "partial",
+  "recipientGrants": [
+    {
+      "id": "initiative",
+      "recipient": "character",
+      "effectKind": "combat-stat-adjustment",
+      "effectId": "initiative",
+      "persistence": "entitlement",
+      "repeatable": false,
+      "amount": 2
+    }
+  ]
+}

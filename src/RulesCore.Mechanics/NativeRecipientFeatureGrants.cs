@@ -18,7 +18,9 @@ public sealed record NativeFeatureAcquisitionIdentity(string FeatureId, string S
 // level. AcceptedRevision pins the prior receipt order for a bounded feat chain.
 public sealed record NativeNonClassAcquisitionIdentity(string Kind, string OccurrenceId, long AcceptedRevision,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    string? AbilityAllocation = null);
+    string? AbilityAllocation = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? TrainingAllocation = null);
 
 public sealed record NativeRecipientGrantIdentity(NativeFeatureAcquisitionIdentity Acquisition, string GrantId);
 
@@ -170,7 +172,8 @@ internal static class NativeRecipientFeatureGrants
     internal static bool HasDeclaration(JsonElement definition) =>
         definition.ValueKind == JsonValueKind.Object &&
         (definition.TryGetProperty(Declaration, out _) || definition.TryGetProperty("companionInvocation", out _) ||
-            definition.TryGetProperty("creatureAdvancementIds", out _) || definition.TryGetProperty("abilityIncreaseOptions", out _));
+            definition.TryGetProperty("creatureAdvancementIds", out _) || definition.TryGetProperty("abilityIncreaseOptions", out _) ||
+            definition.TryGetProperty("trainingChoiceCount", out _));
 
     private static string? Text(JsonElement value, string key) =>
         value.ValueKind == JsonValueKind.Object && value.TryGetProperty(key, out var item) &&
@@ -238,6 +241,34 @@ internal static class NativeRecipientFeatureGrants
             g.Count(), "entitlement", true, null, null, null)).ToArray();
     }
 
+    public static bool IsGeneralFeatTrainingOption(NativeCatalogSnapshot catalog, string id) =>
+        catalog.TryGetById(id, out var entry) && entry is not null &&
+        (entry.Category == "competency" || NativeSkillProficiencyContribution.IsEligibleLeaf(catalog, id));
+
+    internal static IReadOnlyList<NativeRecipientGrantOccurrence>? TrainingAllocation(
+        NativeCatalogSnapshot catalog, JsonElement d, NativeFeatureAcquisitionIdentity identity)
+    {
+        var selection = identity.NonClass?.TrainingAllocation;
+        if (!d.TryGetProperty("trainingChoiceCount", out var quantity)) return selection is null ? [] : null;
+        if (!True(d, "generalFeat") || !True(d, "repeatableFeat") ||
+            quantity.ValueKind != JsonValueKind.Number || !quantity.TryGetInt32(out var count) || count != 3 ||
+            selection is not { Length: > 0 and <= 482 }) return null;
+        var ids = selection.Split(',');
+        if (ids.Length != count || ids.Any(id => !Key(id)) ||
+            ids.Distinct(StringComparer.Ordinal).Count() != count) return null;
+        var grants = new List<NativeRecipientGrantOccurrence>();
+        foreach (var id in ids.OrderBy(id => id, StringComparer.Ordinal))
+        {
+            if (!IsGeneralFeatTrainingOption(catalog, id)
+                || !catalog.TryGetById(id, out var entry) || entry is null) return null;
+            bool competency = entry.Category == "competency";
+            grants.Add(new(new(identity, "training:" + grants.Count), "character",
+                competency ? "competency-ranks" : "skill-proficiency", id, competency ? 1 : null,
+                "entitlement", competency, null, null, null));
+        }
+        return grants;
+    }
+
     // The initial opt-in format is exclusive of legacy personal mechanics.
     // Reject rather than accidentally route one feature down both grant paths.
     internal static NativeRecipientFeatureAcquisition? Read(NativeCatalogSnapshot catalog,
@@ -260,13 +291,14 @@ internal static class NativeRecipientFeatureGrants
                 d.TryGetProperty("parentSpecialization", out _) || d.TryGetProperty("minimumBardLevel", out _) :
                 (d.TryGetProperty("prerequisiteFeatIds", out _) ||
                  d.TryGetProperty("prerequisiteAbilityScores", out _) || d.TryGetProperty("abilityIncreaseOptions", out _) ||
-                 d.TryGetProperty("generalFeat", out _) || d.TryGetProperty("repeatableFeat", out _)))
+                 d.TryGetProperty("generalFeat", out _) || d.TryGetProperty("repeatableFeat", out _) ||
+                 d.TryGetProperty("trainingChoiceCount", out _)))
             return null;
         if (!HasDeclaration(d) || d.EnumerateObject().Any(p => p.Name is not
             ("id" or "name" or "kind" or "source" or "description" or "parentClass" or "classLevel" or
              "parentSubclass" or "parentSpecialization" or "minimumBardLevel" or "definition" or
              "baselineStatus" or "rulesStatus" or Declaration or "companionInvocation" or "prerequisiteFeatIds" or
-             "creatureAdvancementIds" or "prerequisiteAbilityScores" or "generalFeat" or "repeatableFeat" or "abilityIncreaseOptions")) ||
+             "creatureAdvancementIds" or "prerequisiteAbilityScores" or "generalFeat" or "repeatableFeat" or "abilityIncreaseOptions" or "combatFeat" or "mechanicsMode" or "trainingChoiceCount")) ||
             (d.TryGetProperty("definition", out var body) &&
                 (body.ValueKind != JsonValueKind.Object ||
                  body.EnumerateObject().Any(p => p.Name is not ("description" or "name")))) ||
@@ -296,6 +328,9 @@ internal static class NativeRecipientFeatureGrants
             if (AbilityAllocation(d, identity) is not { } allocation) return null;
             grants.AddRange(allocation);
             foreach (var grant in allocation) seen.Add(grant.Identity.GrantId);
+            if (TrainingAllocation(catalog, d, identity) is not { } training) return null;
+            grants.AddRange(training);
+            foreach (var grant in training) if (!seen.Add(grant.Identity.GrantId)) return null;
         }
         if (!d.TryGetProperty(Declaration, out var entries))
             return invocation is null && advancementIds is null && grants.Count == 0 ? null :
@@ -410,6 +445,23 @@ internal static class NativeRecipientFeatureGrants
                     _ => null
                 };
                 if (castingMethod is not { } method || NativeSpellCompatibility.Evaluate(facts, method).Status != "compatible")
+                    return null;
+            }
+            else if (kind == "combat-stat-adjustment")
+            {
+                if (!feat || recipient != "character" || persistence != "entitlement" ||
+                    repeatable.GetBoolean() || amount is not (>= 1 and <= 10) ||
+                    effectId is not ("initiative" or "projectile-attack" or "worn-armor-protection") ||
+                    eligibility is not null || executor is not null || provider is not null)
+                    return null;
+            }
+            else if (kind == "tabletop-procedure")
+            {
+                // A recorded feat can provide an authored procedure without
+                // implying arithmetic, budget, or encounter automation.
+                if (!feat || Text(d, "mechanicsMode") != "tabletop" || effectId != identity.FeatureId ||
+                    recipient != "character" || persistence != "entitlement" || repeatable.GetBoolean() ||
+                    amount is not null || eligibility is not null || executor is not null || provider is not null)
                     return null;
             }
             else if (kind == "grapple-capability")

@@ -95,7 +95,8 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
         var projected = ProjectCore(NativeCompanionRecipientBinding.ApplyCharacterTraining(primary, ownerId, resolved),
             expertiseSelections, null, ct, resolved.Contributions.Where(g => g.Recipient == "character" &&
                 g.RecipientOccurrenceId == ownerId).Select(g => g.Statistics())
-                .OfType<NativeCreatureStatisticInputs>().ToArray(), ownerId, usesGeneralFeatProgression);
+                .OfType<NativeCreatureStatisticInputs>().ToArray(), ownerId, usesGeneralFeatProgression,
+            NativeCombatFeatBonuses.Read(resolved, ownerId));
         return projected.Status != "invalid" &&
             projected.Values.GetValueOrDefault("advancement.total-level")?.Status == "resolved"
             ? projected with { RecipientSpellAccess = resolved.SpellAccess(catalog, "character", ownerId) }
@@ -106,7 +107,7 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
         IReadOnlyDictionary<string, string>? expertiseSelections,
         NativeOrdinaryArmorEffectProfile? armorEffects, CancellationToken ct,
         IReadOnlyList<NativeCreatureStatisticInputs>? recipientLayers = null, string? recipientOwnerId = null,
-        bool usesGeneralFeatProgression = false)
+        bool usesGeneralFeatProgression = false, NativeCombatFeatBonuses? combatFeat = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         var values = new SortedDictionary<string, NativeNumeric>(StringComparer.Ordinal);
@@ -573,7 +574,7 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
         if (abilityMods.TryGetValue("dexterity", out var dex))
             // The per-value condition invalidation pass below withholds
             // initiative when its dependencies are unresolved.
-            values["initiative"] = new("resolved", dex);
+            values["initiative"] = new("resolved", dex + (combatFeat?.Initiative ?? 0));
         effectiveWalkBasis = NativeStatisticArithmetic.ComposeReplacement(request.BaseWalkSpeed,
             recipientLayers.Where(l => l.MovementSpeeds?.ContainsKey("walk") == true)
                 .Select(l => (int?)l.MovementSpeeds!["walk"]));
@@ -596,12 +597,26 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                 "No authoritative or compatible base movement has been projected from native ancestry or features.");
         }
 
+        if (combatFeat is { ProjectileAttack: > 0 })
+            values["feat.projectile-attack-bonus"] = new("resolved", combatFeat.ProjectileAttack);
         if (request.DefenseContributions is not null)
         {
             var contributions = new Dictionary<string, int>(request.DefenseContributions, StringComparer.Ordinal);
             if (armorEffects?.DefenseContributions is { } wornArmor)
                 foreach (var pair in wornArmor)
                     contributions[pair.Key] = pair.Value;
+            bool armorFeatUnresolved = false;
+            if (combatFeat is { WornArmorProtection: > 0 })
+            {
+                if (armorEffects?.DefenseContributions?.ContainsKey("armor") == true)
+                    contributions["armor"] += combatFeat.WornArmorProtection;
+                else if (armorPreview is not { Status: "no-armor" })
+                {
+                    armorFeatUnresolved = true;
+                    Issue("worn-armor-feat-unresolved", "defense",
+                        "Current worn armor is required to resolve armor-dependent feat protection.");
+                }
+            }
             if (shieldPreview is { Status: "resolved", ShieldContribution: int shield })
                 contributions["shield"] = shield;
             if (!contributions.ContainsKey("dexterity") && abilityMods.TryGetValue("dexterity", out var dexterity))
@@ -633,7 +648,10 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                         NativeDefenseProfile.TouchFlatFooted => "touch-flat-footed",
                         _ => throw new InvalidOperationException("Unsupported defense profile.")
                     };
-                    values[$"ac.{profileId}"] = result.Result;
+                    values[$"ac.{profileId}"] = armorFeatUnresolved &&
+                        profile is NativeDefenseProfile.Normal or NativeDefenseProfile.FlatFooted
+                            ? new("unsupported", null, "Worn armor feat applicability is unresolved.")
+                            : result.Result;
                     issues.AddRange(result.Issues);
                 }
                 // Typed contributions are the caller's ordinary effective

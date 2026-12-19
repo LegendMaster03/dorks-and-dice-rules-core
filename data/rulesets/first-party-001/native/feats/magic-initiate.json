@@ -1,0 +1,6 @@
+{
+  "id": "feat.magic-initiate",
+  "name": "Magic Initiate",
+  "kind": "feat",
+  "description": "Choose a published, eligible native class spell list: Cleric, Druid, or Wizard. Learn two distinct cantrips and one level-1 spell from that list, using Intelligence, Wisdom, or Charisma as your casting ability for these spells. The level-1 spell has one free casting recovered on a Long Rest. This feat does not grant class spell slots or grant permission to use an existing class or Pact Magic pool. You may take the feat again with a different eligible list. This is not selectable until at least one eligible native list and the feat's own casting authority are available."
+}

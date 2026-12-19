@@ -1,0 +1,10 @@
+{
+  "id": "feat.skilled",
+  "name": "Skilled",
+  "kind": "feat",
+  "generalFeat": true,
+  "repeatableFeat": true,
+  "trainingChoiceCount": 3,
+  "mechanicsMode": "automated-projection",
+  "description": "Choose three distinct options in any combination: gain proficiency in an untrained Skill, or gain one rank in a Competency. You may choose this feat again at a different earned opportunity. A Competency can be chosen again at a later opportunity."
+}

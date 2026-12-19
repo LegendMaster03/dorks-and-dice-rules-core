@@ -433,6 +433,97 @@
     "inventoryRole": "historic-snapshot-only; never gate future valid catalog additions/removals"
   },
   "sourceDivergences": {
+    "feat.magic-initiate": {
+      "reconciliationDocument": "docs/rewrite/general-feat-corpus-band-one.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/description"
+      ]
+    },
+    "feat.skilled": {
+      "reconciliationDocument": "docs/rewrite/general-feat-corpus-band-one.md",
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/description",
+        "/generalFeat",
+        "/mechanicsMode",
+        "/repeatableFeat",
+        "/trainingChoiceCount"
+      ]
+    },
+    "feat.alert": {
+      "sourceBaselineStatus": "retained-native-definition",
+      "reconciliationDocument": "docs/rewrite/general-feat-corpus-band-one.md",
+      "changedPaths": [
+        "/definition",
+        "/description",
+        "/generalFeat",
+        "/mechanicsMode",
+        "/recipientGrants"
+      ]
+    },
+    "feat.archery": {
+      "sourceBaselineStatus": "retained-native-definition",
+      "reconciliationDocument": "docs/rewrite/general-feat-corpus-band-one.md",
+      "changedPaths": [
+        "/combatFeat",
+        "/definition",
+        "/description",
+        "/generalFeat",
+        "/mechanicsMode",
+        "/recipientGrants"
+      ]
+    },
+    "feat.defense": {
+      "sourceBaselineStatus": "retained-native-definition",
+      "reconciliationDocument": "docs/rewrite/general-feat-corpus-band-one.md",
+      "changedPaths": [
+        "/combatFeat",
+        "/definition",
+        "/description",
+        "/generalFeat",
+        "/mechanicsMode",
+        "/recipientGrants"
+      ]
+    },
+    "feat.savage-attacker": {
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reconciliationDocument": "docs/rewrite/general-feat-corpus-band-one.md",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/combatFeat",
+        "/description",
+        "/generalFeat",
+        "/mechanicsMode",
+        "/recipientGrants"
+      ]
+    },
+    "feat.great-weapon-fighting": {
+      "sourceBaselineStatus": "retained-native-definition",
+      "reconciliationDocument": "docs/rewrite/general-feat-corpus-band-one.md",
+      "changedPaths": [
+        "/combatFeat",
+        "/definition",
+        "/description",
+        "/generalFeat",
+        "/mechanicsMode",
+        "/recipientGrants"
+      ]
+    },
+    "feat.two-weapon-fighting": {
+      "sourceBaselineStatus": "retained-native-definition",
+      "reconciliationDocument": "docs/rewrite/general-feat-corpus-band-one.md",
+      "changedPaths": [
+        "/combatFeat",
+        "/definition",
+        "/description",
+        "/generalFeat",
+        "/mechanicsMode",
+        "/recipientGrants"
+      ]
+    },
     "feat.ability-score-improvement": {
       "sourceBaselineStatus": "retained-native-definition",
       "reconciliationDocument": "docs/rewrite/general-feats-band-one.md",
@@ -449,6 +540,7 @@
       "reconciliationDocument": "docs/rewrite/general-feats-band-one.md",
       "changedPaths": [
         "/candidateDefinitions",
+        "/combatFeat",
         "/description",
         "/generalFeat",
         "/prerequisiteAbilityScores",

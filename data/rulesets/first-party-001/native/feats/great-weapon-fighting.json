@@ -1,0 +1,19 @@
+{
+  "id": "feat.great-weapon-fighting",
+  "name": "Great Weapon Fighting",
+  "kind": "feat",
+  "description": "For a melee weapon attack made with two hands, treat each 1 or 2 on the weapon’s base damage dice as a 3. Use the actual grip and native handling. This does not affect other damage sources or additional dice from a critical hit.",
+  "generalFeat": true,
+  "mechanicsMode": "tabletop",
+  "recipientGrants": [
+    {
+      "id": "feat.great-weapon-fighting",
+      "recipient": "character",
+      "effectKind": "tabletop-procedure",
+      "effectId": "feat.great-weapon-fighting",
+      "persistence": "entitlement",
+      "repeatable": false
+    }
+  ],
+  "combatFeat": true
+}

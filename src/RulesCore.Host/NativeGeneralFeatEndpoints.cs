@@ -7,7 +7,7 @@ namespace RulesCore.Host;
 public sealed record NativeGeneralFeatHistory(
     IReadOnlyList<NativeRecipientFeatReceipt> Receipts, IReadOnlyList<string> AcceptedEventIds);
 public sealed record NativeGeneralFeatSelection(string EventId, string OpportunityId,
-    string FeatId, string? AbilityAllocation = null);
+    string FeatId, string? AbilityAllocation = null, string? TrainingAllocation = null);
 public sealed record NativeGeneralFeatRequest(NativeClassDecisionRequest Character,
     NativeGeneralFeatHistory History, NativeGeneralFeatSelection? Selection = null);
 
@@ -46,23 +46,38 @@ public static class NativeGeneralFeatEndpoints
             foreach (var ability in new[] { "strength", "dexterity", "constitution", "intelligence", "wisdom", "charisma" })
                 if (current.Values.GetValueOrDefault($"ability.{ability}.score") is { Status: "resolved", Value: int score })
                     scores.Add(ability, score);
+            var trained = current.EffectiveSkillGrants is { } skillGrants && character.Primary.Skills is { } savedSkills
+                ? skillGrants.Select(g => g.SkillId)
+                    .Concat(savedSkills.Where(p => p.Value.Proficient).Select(p => p.Key))
+                    .Concat((current.ClassSkillChoices ?? []).Where(c => c.Status == "resolved")
+                        .Select(c => c.SelectedValue).OfType<string>()).ToHashSet(StringComparer.Ordinal)
+                : null;
+            var trainingOptions = catalog.Search(category: "competency", limit: 100).Items
+                .Concat(trained is null ? [] : catalog.Search(category: "skill", limit: 100).Items
+                    .Where(s => !trained.Contains(s.Id)))
+                .Where(s => NativeRecipientFeatAcquisition.IsTrainingOption(catalog, s.Id))
+                .Select(s => new { s.Id, s.Name, Kind = s.Category }).ToArray();
             var feats = catalog.Search(category: "feat", limit: 100).Items
                 .Where(f => f.Definition.TryGetProperty("generalFeat", out var general) &&
                     general.ValueKind == JsonValueKind.True)
                 .Select(f => new { f.Id, f.Name, Description = f.Definition.GetProperty("description").GetString(),
-                    AbilityAllocation = f.Definition.TryGetProperty("abilityIncreaseOptions", out _) }).ToArray();
+                    AbilityAllocation = f.Definition.TryGetProperty("abilityIncreaseOptions", out _),
+                    TrainingChoiceCount = f.Definition.TryGetProperty("trainingChoiceCount", out var count) ? count.GetInt32() : 0,
+                    MechanicsMode = f.Definition.TryGetProperty("mechanicsMode", out var mode) ? mode.GetString() : null,
+                    CombatFeat = f.Definition.TryGetProperty("combatFeat", out var combat) &&
+                        combat.ValueKind == JsonValueKind.True }).ToArray();
             NativeRecipientFeatAcquisitionPlan? result = null;
             if (request.Selection is { } selected)
             {
                 var scope = Scope(character);
                 var command = new NativeRecipientFeatCommand(scope, selected.EventId, selected.FeatId,
-                    selected.OpportunityId, NativeGeneralFeatProgression.RuleId, selected.AbilityAllocation);
+                    selected.OpportunityId, NativeGeneralFeatProgression.RuleId, selected.AbilityAllocation, selected.TrainingAllocation);
                 result = NativeRecipientFeatAcquisition.Plan(catalog, command,
-                    new ExactOwner(Evidence(scope, request.History), total, scores));
+                    new ExactOwner(Evidence(scope, request.History), total, scores, trained));
             }
             return Results.Ok(new { contractVersion = 1, catalog.RulesetId, catalog.Fingerprint,
                 character.CharacterId, character.CharacterRevision, character.OriginRevision,
-                committed = false, opportunities = open, feats, result });
+                committed = false, opportunities = open, feats, trainingOptions, result });
         });
     }
 
@@ -85,7 +100,7 @@ public static class NativeGeneralFeatEndpoints
         new(scope, history.Receipts, history.AcceptedEventIds, history.Receipts.Select(r => r.OpportunityId).ToArray());
 
     private sealed class ExactOwner(NativeRecipientFeatEvidence evidence, int? total = null,
-        IReadOnlyDictionary<string, int>? scores = null) : INativeRecipientFeatAcquisitionAuthority
+        IReadOnlyDictionary<string, int>? scores = null, IReadOnlySet<string>? trained = null) : INativeRecipientFeatAcquisitionAuthority
     {
         public NativeRecipientFeatEvidence? Load(NativeRecipientFeatScope scope) =>
             scope == evidence.Scope ? evidence : null;
@@ -93,6 +108,8 @@ public static class NativeGeneralFeatEndpoints
         public int? ReadEarnedCharacterLevel(NativeRecipientFeatScope scope) => scope == evidence.Scope ? total : null;
         public IReadOnlyDictionary<string, int>? ReadEffectiveAbilityScores(NativeRecipientFeatScope scope) =>
             scope == evidence.Scope ? scores : null;
+        public IReadOnlySet<string>? ReadTrainedSkillIds(NativeRecipientFeatScope scope) =>
+            scope == evidence.Scope ? trained : null;
         public bool AuthorizesAcquisition(NativeRecipientFeatEvidence current, NativeRecipientFeatCommand command) =>
             ReferenceEquals(current, evidence) && command.Scope == evidence.Scope && total.HasValue;
     }

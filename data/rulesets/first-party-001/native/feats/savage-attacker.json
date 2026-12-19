@@ -1,0 +1,19 @@
+{
+  "id": "feat.savage-attacker",
+  "name": "Savage Attacker",
+  "kind": "feat",
+  "description": "Once per turn when you hit with a weapon attack, you may roll the weapon’s base damage dice twice and use either complete roll. This does not change static modifiers, extra critical dice, or any other damage source.",
+  "generalFeat": true,
+  "mechanicsMode": "tabletop",
+  "recipientGrants": [
+    {
+      "id": "feat.savage-attacker",
+      "recipient": "character",
+      "effectKind": "tabletop-procedure",
+      "effectId": "feat.savage-attacker",
+      "persistence": "entitlement",
+      "repeatable": false
+    }
+  ],
+  "combatFeat": true
+}

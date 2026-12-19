@@ -21,8 +21,119 @@ public sealed class NativeGeneralFeatProgressionTests
             scope == evidence.Scope ? evidence : null;
         public bool AuthorizesAcquisition(NativeRecipientFeatEvidence current, NativeRecipientFeatCommand command) => true;
         public int? ReadEarnedCharacterLevel(NativeRecipientFeatScope scope) => level;
+        public IReadOnlySet<string>? ReadTrainedSkillIds(NativeRecipientFeatScope scope) => new HashSet<string>(StringComparer.Ordinal) { "skill.arcana" };
         public IReadOnlyDictionary<string, int>? ReadEffectiveAbilityScores(NativeRecipientFeatScope scope) =>
             new Dictionary<string, int> { ["strength"] = strength };
+    }
+
+    [Fact]
+    public void OneCatalogCanFilterFighterCombatFeatsWithoutMintingAnyCombatChoices()
+    {
+        var catalog = Catalog();
+        var tagged = catalog.Search(category: "feat", limit: 100).Items
+            .Where(feat => NativeGeneralFeatProgression.IsCombatFeat(catalog, feat.Id)).Select(f => f.Id)
+            .Order(StringComparer.Ordinal).ToArray();
+        Assert.Equal(new[] { "feat.archery", "feat.defense", "feat.grappler", "feat.great-weapon-fighting",
+            "feat.savage-attacker", "feat.two-weapon-fighting" }, tagged);
+        var scope = new NativeRecipientFeatScope(Guid.NewGuid(), Guid.NewGuid(), 4, catalog.RulesetId, catalog.Fingerprint);
+        var owner = new Owner(new(scope, [], [], []), 4, 13);
+        var selection = new NativeRecipientFeatCommand(scope, "fighting", "feat.savage-attacker",
+            "general-feat:character-level:4", NativeGeneralFeatProgression.RuleId);
+        var plan = NativeRecipientFeatAcquisition.Plan(catalog, selection, owner);
+        Assert.Equal("ready-for-owner-commit", plan.Status);
+        var receipt = plan.Receipt!;
+        var next = scope with { CharacterRevision = receipt.AcceptedRevision };
+        var restored = NativeRecipientFeatAcquisition.Restore(catalog, next, new Owner(
+            new(next, [receipt], [receipt.EventId], [receipt.OpportunityId]), 4, 13)).Restored;
+        Assert.NotNull(restored);
+        var grant = Assert.Single(Assert.Single(Assert.Single(restored.Scopes).Acquisitions).Grants);
+        Assert.Equal("tabletop-procedure", grant.EffectKind);
+        Assert.Null(grant.Amount);
+        Assert.Null(grant.Executor);
+    }
+
+    [Fact]
+    public void RestoredCombatFeatsOnlyChangeTheirOwningProfiles()
+    {
+        var catalog = Catalog();
+        const string schedule = NativeGeneralFeatProgression.RuleId;
+        var scope = new NativeRecipientFeatScope(Guid.NewGuid(), Guid.NewGuid(), 4, catalog.RulesetId, catalog.Fingerprint);
+        var receipts = new[] {
+            new NativeRecipientFeatReceipt("alert", "feat.alert", "general-feat:character-level:4", schedule, 1),
+            new NativeRecipientFeatReceipt("archery", "feat.archery", "general-feat:character-level:8", schedule, 2),
+            new NativeRecipientFeatReceipt("defense", "feat.defense", "general-feat:character-level:12", schedule, 3)
+        };
+        var owner = new Owner(new(scope, receipts, receipts.Select(r => r.EventId).ToArray(),
+            receipts.Select(r => r.OpportunityId).ToArray()), 12, 13);
+        var restored = NativeRecipientFeatAcquisition.Restore(catalog, scope, owner).Restored;
+        Assert.NotNull(restored);
+        var input = new NativeCharacterRequest(catalog.RulesetId, catalog.Fingerprint,
+            new Dictionary<string, int> { ["strength"] = 13, ["dexterity"] = 14,
+                ["constitution"] = 14, ["intelligence"] = 10, ["wisdom"] = 12, ["charisma"] = 16 },
+            [new("class.warlock", 12, "warlock")], DefenseContributions: new Dictionary<string, int>(),
+            InventoryOccurrences: [new("bow", "baseitem.light-crossbow", 1, true, true, false),
+                new("javelin", "baseitem.javelin", 1, true, true, false),
+                new("armor", "baseitem.leather-armor", 1, true, true, false, ArmorManufacturedSizeIndex: 0)],
+            ArmorPreview: new("armor", 0, 0));
+        var projector = new NativeCharacterProjector(catalog);
+        var before = projector.Project(input);
+        var after = projector.ProjectWithRestoredRecipients(input, scope.CharacterId, scope.CharacterRevision, [],
+            restoredFeats: restored)!;
+        Assert.Equal(before.Values["initiative"].Value + 2, after.Values["initiative"].Value);
+        Assert.Equal(before.Values["ability.dexterity.modifier"].Value, after.Values["ability.dexterity.modifier"].Value);
+        foreach (var key in new[] { "ac.normal", "ac.flat-footed" })
+        {
+            Assert.NotNull(before.Values[key].Value);
+            Assert.Equal(before.Values[key].Value + 1, after.Values[key].Value);
+        }
+        foreach (var key in new[] { "ac.base", "ac.touch", "ac.touch-flat-footed" })
+            Assert.Equal(before.Values[key].Value, after.Values[key].Value);
+        var unarmored = input with { InventoryOccurrences = input.InventoryOccurrences!.Where(i => i.OccurrenceId != "armor").ToArray(),
+            ArmorPreview = new() };
+        var unarmoredBefore = projector.Project(unarmored);
+        var unarmoredAfter = projector.ProjectWithRestoredRecipients(unarmored, scope.CharacterId, scope.CharacterRevision, [],
+            restoredFeats: restored)!;
+        Assert.Equal(unarmoredBefore.Values["ac.normal"].Value, unarmoredAfter.Values["ac.normal"].Value);
+        NativeOrdinaryAttackOption[] Attacks(NativeCharacterProjection view) => view.ActionProjection!.Actions
+            .SelectMany(action => action.OrdinaryAccuracy?.Options ?? []).ToArray();
+        var first = Attacks(unarmoredBefore);
+        var second = Attacks(unarmoredAfter);
+        Assert.Contains(second, attack => attack.Delivery == "projectile");
+        Assert.Contains(second, attack => attack.Delivery == "thrown");
+        foreach (var row in second)
+        {
+            var prior = Assert.Single(first, a => a.ProfileId == row.ProfileId && a.Delivery == row.Delivery &&
+                a.GoverningAbility == row.GoverningAbility);
+            var bonus = row.Delivery == "projectile" ? 2 : 0;
+            Assert.Equal(bonus, row.FeatAdjustment);
+            Assert.Equal(prior.Modifier + bonus, row.Modifier);
+        }
+    }
+
+    [Fact]
+    public void SkilledGrantsThreeDistinctNativeTrainingChoicesAndRejectsExistingSkillProficiency()
+    {
+        var catalog = Catalog();
+        var scope = new NativeRecipientFeatScope(Guid.NewGuid(), Guid.NewGuid(), 4, catalog.RulesetId, catalog.Fingerprint);
+        var owner = new Owner(new(scope, [], [], []), 4, 13);
+        var cmd = new NativeRecipientFeatCommand(scope, "skilled", "feat.skilled", "general-feat:character-level:4",
+            NativeGeneralFeatProgression.RuleId);
+        Assert.Equal("ineligible", NativeRecipientFeatAcquisition.Plan(catalog, cmd, owner).Status);
+        Assert.Equal("ineligible", NativeRecipientFeatAcquisition.Plan(catalog,
+            cmd with { TrainingAllocation = "skill.acrobatics,skill.acrobatics,competency.cooking" }, owner).Status);
+        Assert.Equal("ineligible", NativeRecipientFeatAcquisition.Plan(catalog,
+            cmd with { TrainingAllocation = "skill.arcana,competency.cooking,competency.brewing" }, owner).Status);
+        var result = NativeRecipientFeatAcquisition.Plan(catalog,
+            cmd with { TrainingAllocation = "skill.spot,competency.cooking,competency.brewing" }, owner);
+        Assert.Equal("ready-for-owner-commit", result.Status);
+        var next = scope with { CharacterRevision = 5 };
+        var restored = NativeRecipientFeatAcquisition.Restore(catalog, next,
+            new Owner(new(next, [result.Receipt!], ["skilled"], [cmd.OpportunityId]), 4, 13)).Restored;
+        Assert.NotNull(restored);
+        var grants = Assert.Single(Assert.Single(restored.Scopes).Acquisitions).Grants;
+        Assert.Equal(3, grants.Count);
+        Assert.Contains(grants, g => g.EffectKind == "skill-proficiency" && g.EffectId == "skill.spot");
+        Assert.Equal(2, grants.Count(g => g.EffectKind == "competency-ranks" && g.Amount == 1));
     }
 
     [Theory]

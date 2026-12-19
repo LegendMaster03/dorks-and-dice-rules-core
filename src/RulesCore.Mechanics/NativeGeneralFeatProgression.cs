@@ -11,6 +11,13 @@ public static class NativeGeneralFeatProgression
 {
     public const string RuleId = "rule.general-feat-progression";
 
+    // Source eligibility only. A combat label never grants a bonus choice or
+    // changes how many general choices the character has earned.
+    public static bool IsCombatFeat(NativeCatalogSnapshot catalog, string featId) =>
+        catalog.TryGetById(featId, out var feat) && feat?.Category == "feat" &&
+        NativeRecipientFeatureGrants.True(feat.Definition, "combatFeat");
+
+
     public static IReadOnlyList<NativeGeneralFeatOpportunity>? Earned(
         NativeCatalogSnapshot catalog, int totalCharacterLevel)
     {

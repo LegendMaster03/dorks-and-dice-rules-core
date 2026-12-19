@@ -8,12 +8,12 @@ namespace RulesCore.Mechanics;
 public sealed record NativeRecipientFeatScope(Guid OwnerId, Guid CharacterId,
     long CharacterRevision, string RulesetId, string Fingerprint);
 public sealed record NativeRecipientFeatReceipt(string EventId, string FeatId,
-    string OpportunityId, string SourceOccurrenceId, long AcceptedRevision, string? AbilityAllocation = null);
+    string OpportunityId, string SourceOccurrenceId, long AcceptedRevision, string? AbilityAllocation = null, string? TrainingAllocation = null);
 public sealed record NativeRecipientFeatEvidence(NativeRecipientFeatScope Scope,
     IReadOnlyList<NativeRecipientFeatReceipt> ActiveReceipts,
     IReadOnlyList<string> AcceptedEventIds, IReadOnlyList<string> ConsumedOpportunityIds);
 public sealed record NativeRecipientFeatCommand(NativeRecipientFeatScope Scope, string EventId,
-    string FeatId, string OpportunityId, string SourceOccurrenceId, string? AbilityAllocation = null);
+    string FeatId, string OpportunityId, string SourceOccurrenceId, string? AbilityAllocation = null, string? TrainingAllocation = null);
 
 /// <summary>In-process existing owner contract. Load the authenticated
 /// character's actual current saved receipts and complete consumed event/
@@ -32,6 +32,7 @@ public interface INativeRecipientFeatAcquisitionAuthority
     int? ReadEarnedCharacterLevel(NativeRecipientFeatScope scope) => null;
     bool UsesGeneralFeatProgression(NativeRecipientFeatScope scope) => false;
     IReadOnlyDictionary<string, int>? ReadEffectiveAbilityScores(NativeRecipientFeatScope scope) => null;
+    IReadOnlySet<string>? ReadTrainedSkillIds(NativeRecipientFeatScope scope) => null;
 }
 
 /// <summary>Opaque in-process restored evidence. It can only be produced by
@@ -59,6 +60,9 @@ public sealed record NativeRecipientFeatAcquisitionPlan(string Status,
 
 public static class NativeRecipientFeatAcquisition
 {
+    public static bool IsTrainingOption(NativeCatalogSnapshot catalog, string id) =>
+        NativeRecipientFeatureGrants.IsGeneralFeatTrainingOption(catalog, id);
+
     private static bool Id(string? s) => s is { Length: > 0 and <= 160 } &&
         s == s.Trim() && !s.Any(char.IsControl);
     private static bool Valid(NativeCatalogSnapshot catalog, NativeRecipientFeatScope? s) =>
@@ -81,7 +85,7 @@ public static class NativeRecipientFeatAcquisition
                 general && NativeGeneralFeatProgression.Earned(catalog, int.MaxValue)
                     ?.Any(o => o.Id == receipt.OpportunityId) != true)
                 return null;
-            var source = new NativeNonClassAcquisitionIdentity("feat", receipt.EventId, receipt.AcceptedRevision, receipt.AbilityAllocation);
+            var source = new NativeNonClassAcquisitionIdentity("feat", receipt.EventId, receipt.AcceptedRevision, receipt.AbilityAllocation, receipt.TrainingAllocation);
             var identity = new NativeFeatureAcquisitionIdentity(receipt.FeatId, receipt.FeatId, null, 0, NonClass: source);
             if (NativeRecipientFeatureGrants.Read(catalog, identity) is not { } acquired) return null;
             // Canonical catalog data, not caller-supplied grant bodies.
@@ -101,7 +105,7 @@ public static class NativeRecipientFeatAcquisition
             receipts.Any(r => r is null || !Id(r.EventId) || !Id(r.FeatId) ||
                 !Id(r.OpportunityId) || !Id(r.SourceOccurrenceId) ||
                 r.AcceptedRevision < 0 || r.AcceptedRevision > scope.CharacterRevision ||
-                r.EventId == r.OpportunityId || r.AbilityAllocation?.Length > 80 ||
+                r.EventId == r.OpportunityId || r.AbilityAllocation?.Length > 80 || r.TrainingAllocation?.Length > 482 ||
                 !e.AcceptedEventIds.Contains(r.EventId, StringComparer.Ordinal) ||
                 !e.ConsumedOpportunityIds.Contains(r.OpportunityId, StringComparer.Ordinal)) ||
             receipts.Select(r => r.OpportunityId).Distinct(StringComparer.Ordinal).Count() != receipts.Count ||
@@ -134,7 +138,7 @@ public static class NativeRecipientFeatAcquisition
         NativeRecipientFeatAcquisitionPlan Fail(string status, string reason) => new(status, Reason: reason);
         if (command is null || !Valid(catalog, command.Scope) ||
             !Id(command.EventId) || !Id(command.FeatId) || !Id(command.OpportunityId) ||
-            !Id(command.SourceOccurrenceId) || command.EventId == command.OpportunityId || command.AbilityAllocation?.Length > 80)
+            !Id(command.SourceOccurrenceId) || command.EventId == command.OpportunityId || (command.AbilityAllocation?.Length > 80 || command.TrainingAllocation?.Length > 482))
             return Fail("invalid-input", "Exact current scope, source opportunity and event required.");
         if (Load(catalog, command.Scope, authority) is not { } e)
             return Fail("unauthorized", "Actual current owner-loaded receipt history required.");
@@ -161,7 +165,18 @@ public static class NativeRecipientFeatAcquisition
             return Fail("ineligible", "The current owner-verified ability scores do not meet the prerequisite.");
         var nextScope = command.Scope with { CharacterRevision = command.Scope.CharacterRevision + 1 };
         var receipt = new NativeRecipientFeatReceipt(command.EventId, command.FeatId, command.OpportunityId,
-            command.SourceOccurrenceId, nextScope.CharacterRevision, command.AbilityAllocation);
+            command.SourceOccurrenceId, nextScope.CharacterRevision, command.AbilityAllocation, command.TrainingAllocation);
+        if (command.TrainingAllocation is not null)
+        {
+            var identity = new NativeFeatureAcquisitionIdentity(command.FeatId, command.FeatId, null, 0,
+                NonClass: new("feat", command.EventId, nextScope.CharacterRevision, command.AbilityAllocation, command.TrainingAllocation));
+            if (NativeRecipientFeatureGrants.TrainingAllocation(catalog, feat.Definition, identity) is not { } training)
+                return Fail("ineligible", "Select three distinct native Skills or Competencies.");
+            var selectedSkills = training.Where(g => g.EffectKind == "skill-proficiency").Select(g => g.EffectId).ToArray();
+            if (selectedSkills.Length != 0 && (authority.ReadTrainedSkillIds(command.Scope) is not { } trained ||
+                    selectedSkills.Any(trained.Contains)))
+                return Fail("ineligible", "Choose an untrained Skill or a Competency instead.");
+        }
         if (Canonical(catalog, nextScope, e.ActiveReceipts.Append(receipt).ToArray()) is null)
             return Fail("ineligible", "Opted-in feat and earlier prerequisite receipts required.");
         return new("ready-for-owner-commit", command.Scope, receipt);
