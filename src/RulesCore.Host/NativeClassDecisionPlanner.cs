@@ -13,7 +13,8 @@ public sealed record NativeClassDecisionRequest(Guid ActorId, Guid CharacterId,
     IReadOnlyDictionary<string, string> Selections, NativeCharacterRequest Primary,
     IReadOnlyList<NativeEarnedDecisionHistory> History,
     string Operation = "advance", NativeBoundResourceAction? ResourceAction = null,
-    IReadOnlyList<NativeOtherClassDecisionHistory>? OtherClassHistories = null);
+    IReadOnlyList<NativeOtherClassDecisionHistory>? OtherClassHistories = null,
+    NativeGeneralFeatHistory? GeneralFeatHistory = null);
 // Other committed class tracks are independently restored, not inferred
 // from Primary's candidate progression or the target track's receipts.
 public sealed record NativeOtherClassDecisionHistory(string ClassId, Guid OccurrenceId, int ClassLevel,
@@ -595,7 +596,11 @@ public static class NativeClassDecisionEndpoints
                 return Error(409, "native_content_changed");
             var verified = NativeClassDecisionPlanner.Validate(actor.UserId, request, catalog.RulesetId, catalog.Fingerprint);
             if (verified is null) return Error(422, "advancement_authority_unverified");
-            var result = NativeClassDecisionPlanner.Resolve(catalog, verified, http.RequestAborted);
+            NativeRestoredRecipientFeats? feats = null;
+            if (verified.GeneralFeatHistory is { } history &&
+                (feats = NativeGeneralFeatEndpoints.Restore(catalog, verified, history)) is null)
+                return Error(422, "feat_history_unverified");
+            var result = NativeClassDecisionPlanner.Resolve(catalog, verified, http.RequestAborted, feats);
             return Results.Ok(new { contractVersion = 1, catalog.RulesetId, catalog.Fingerprint,
                 request.CharacterId, committed = false, result });
         });
