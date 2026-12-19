@@ -394,6 +394,57 @@ public sealed class NativeAuthenticatedApiTests
     }
 
     [Fact]
+    public async Task ChainFamiliarPreviewUsesWarlockLevelAndNativeCreatureTraits()
+    {
+        await using var f = await Fixture.StartAsync();
+        DirectoryInfo? checkout = new(AppContext.BaseDirectory);
+        while (checkout is not null && !File.Exists(Path.Combine(checkout.FullName, "RulesCore.slnx")))
+            checkout = checkout.Parent;
+        Assert.NotNull(checkout);
+        var snapshot = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(
+            Path.Combine(checkout.FullName, "data", "rulesets"), Ruleset));
+        f.Store.Publish(snapshot);
+
+        var prefix = $"{Catalog}/{Ruleset}/familiar-reference/";
+        var pinned = "?fingerprint=" + snapshot.Fingerprint;
+        async Task<JsonElement> Get(string path, HttpStatusCode status = HttpStatusCode.OK)
+        {
+            using var response = await f.Client.SendAsync(f.Authorized(path));
+            Assert.Equal(status, response.StatusCode);
+            Assert.True(response.Headers.CacheControl?.NoStore);
+            return await response.Content.ReadFromJsonAsync<JsonElement>();
+        }
+
+        var capabilities = (await Get(Catalog)).GetProperty("rulesets")[0].GetProperty("capabilities");
+        Assert.Equal(1, capabilities.GetProperty("familiarReferenceContractVersion").GetInt32());
+        Assert.Equal(HttpStatusCode.Unauthorized, (await f.Client.GetAsync(
+            prefix + "monster.rat" + pinned + "&warlockSize=size.medium")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await f.Client.GetAsync(
+            "/api/rulesets/" + Ruleset + "/familiar-reference/monster.rat" + pinned)).StatusCode);
+
+        var rat = await Get(prefix + "monster.rat" + pinned + "&warlockSize=size.medium");
+        Assert.Equal(1, rat.GetProperty("warlockLevel").GetInt32());
+        Assert.Equal(1, rat.GetProperty("nativeCreatureLevel").GetInt32());
+        Assert.False(rat.GetProperty("deepenedPact").GetBoolean());
+        Assert.Equal(8, rat.GetProperty("preview").GetProperty("values")
+            .GetProperty("hit-points.maximum").GetProperty("value").GetInt32());
+
+        var frog = await Get(prefix + "monster.frog" + pinned + "&warlockSize=size.medium&warlockLevel=7");
+        Assert.Equal(7, frog.GetProperty("warlockLevel").GetInt32());
+        Assert.Equal(4, frog.GetProperty("nativeCreatureLevel").GetInt32());
+        Assert.True(frog.GetProperty("deepenedPact").GetBoolean());
+        var preview = frog.GetProperty("preview");
+        Assert.Equal(32, preview.GetProperty("values").GetProperty("hit-points.maximum").GetProperty("value").GetInt32());
+        Assert.NotEmpty(preview.GetProperty("naturalAttackProfiles").EnumerateArray());
+
+        await Get(prefix + "monster.elephant" + pinned + "&warlockSize=size.medium", HttpStatusCode.UnprocessableEntity);
+        await Get(prefix + "monster.owl" + pinned + "&warlockSize=size.medium", HttpStatusCode.UnprocessableEntity);
+        await Get(prefix + "monster.rat" + pinned + "&warlockSize=size.medium&warlockLevel=21", HttpStatusCode.BadRequest);
+        await Get(prefix + "monster.rat" + pinned + "&warlockSize=size.medium&includeUnverified=true", HttpStatusCode.BadRequest);
+        await Get(prefix + "monster.rat?fingerprint=stale&warlockSize=size.medium", HttpStatusCode.Conflict);
+    }
+
+    [Fact]
     public async Task ApprovedMixedEvaluationRequiresSiteDelegatedDmRoleAndValidatedRequest()
     {
         const string path = "/api/mechanics/v1/origins/evaluate-approved-mixed";

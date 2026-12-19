@@ -127,7 +127,8 @@ class WarlockNativeAlphaTests(unittest.TestCase):
     def test_invocation_catalog_is_selected_playtest_only(self):
         self.assertTrue(self.invocations)
         self.assertNotIn("invocation.thirsting-blade", self.invocations)
-        for omitted in ("improved-pact-weapon","gift-of-the-ever-living-ones","aspect-of-the-moon","far-scribe"):
+        for omitted in ("improved-pact-weapon","gift-of-the-ever-living-ones","aspect-of-the-moon","far-scribe",
+                        "voice-of-the-chain-master","investment-of-the-chain-master"):
             self.assertNotIn("invocation."+omitted,self.invocations)
         self.assertEqual(0,sum(x["cost"]!=1 for x in self.invocations.values()))
         for inv in self.invocations.values():
@@ -138,6 +139,44 @@ class WarlockNativeAlphaTests(unittest.TestCase):
             self.assertEqual("included-in-alpha-0.3.1",inv["selectionStatus"])
         self.assertEqual("pact.warlock.blade",self.invocations["invocation.devouring-blade"]["requiredPact"])
         self.assertEqual(12,self.invocations["invocation.devouring-blade"]["minimumWarlockLevel"])
+
+    def test_chain_playtest_replaces_the_spell_based_pact(self):
+        chain = self.pacts["pact.warlock.chain"]
+        description = chain["description"]
+        deepened = chain["deepenedAtLevel5"]
+        for requirement in ("native level-1 statblock", "your size or smaller",
+                            "does not require or grant Find Familiar", "equals your Warlock level",
+                            "one d8 Hit Die", "8 plus 4", "Do not add Constitution",
+                            "shares your turn", "Bonus Action", "one ordinary attack",
+                            "can not also take a commanded Action", "share one Reaction",
+                            "your existing pool", "provided its soul is available", "same individual"):
+            self.assertIn(requirement, description)
+        self.assertNotIn("immediately after", description)
+        self.assertNotIn("referenceMechanics", chain)
+        for requirement in ("Each of you spends an Action", "one target both of you can attack",
+                            "Resolve the attacks separately", "costs no Bonus Action",
+                            "a single grant", "Charisma modifier (minimum 1)", "how to split",
+                            "instead of receiving both"):
+            self.assertIn(requirement, deepened)
+
+    def test_familiar_progression_uses_warlock_base_values(self):
+        chain = self.pacts["pact.warlock.chain"]
+        familiar = load("bestiary/advancement/warlock-familiar.json")
+        self.assertEqual([familiar["id"]], chain["creatureAdvancementIds"])
+        self.assertEqual("creature-advancement", familiar["kind"])
+        definition = familiar["definition"]
+        self.assertEqual("characterClass", definition["authority"])
+        self.assertEqual("class.warlock", definition["authoritySourceId"])
+        self.assertTrue(definition["retainNativeProgression"])
+        self.assertEqual(list(range(1, 21)), [r["milestone"] for r in definition["progression"]])
+        for row, warlock in zip(definition["progression"], self.warlock["progression"]):
+            level = warlock["level"]
+            foundation = row["foundation"]
+            self.assertEqual(warlock["baseAttackBonus"], foundation["baseAttackBonus"])
+            self.assertEqual(warlock["baseSaves"], foundation["baseSaves"])
+            self.assertEqual([{"poolId": "familiar", "count": level, "faces": 8,
+                               "baseHitPointGain": 4, "fixedBaseHitPoints": 8 + 4 * (level - 1),
+                               "excludeConstitution": True}], foundation["hitDice"])
 
     def test_three_talisman_invocations_preserve_approved_resources(self):
         entries = {entry['id']:entry for entry in self.invocations.values()
@@ -174,9 +213,6 @@ class WarlockNativeAlphaTests(unittest.TestCase):
         self.assertIn('5 feet away for one minute', blade['description'])
         self.assertIn('physical weapon remains present', blade['description'])
         self.assertIn('Extra Attack features do not automatically add', blade['deepenedAtLevel5'])
-        chain = self.pacts['pact.warlock.chain']
-        self.assertIn('give the command before', chain['description'])
-        self.assertIn('not gain a second Attack action', chain['deepenedAtLevel5'])
         tome = self.pacts['pact.warlock.tome']
         self.assertIn('Only you access its Pact magic', tome['description'])
         self.assertIn('does not add them to normal Pact-slot casting unless separately learned', tome['deepenedAtLevel5'])
@@ -186,11 +222,6 @@ class WarlockNativeAlphaTests(unittest.TestCase):
         self.assertIn('\n\nFortunate Correction:', talisman['description'])
         self.assertIn('old one becomes inactive', talisman['description'])
         self.assertIn('sight of the attacker is not required', talisman['deepenedAtLevel5'])
-        investment = self.invocations['invocation.investment-of-the-chain-master']['description']
-        self.assertIn('preserving superior base speed', investment)
-        self.assertIn('Bludgeoning, Piercing, or Slashing', investment)
-        self.assertIn('Necrotic, Psychic, or Radiant', investment)
-        self.assertIn('refill limited attacks', investment)
         self.assertIn('Paid ritual records survive book replacement', self.invocations['invocation.book-of-ancient-secrets']['description'])
         self.assertIn('erase a name with a Magic action', self.invocations['invocation.gift-of-the-protectors']['description'])
         retaliation = next(f for f in self.patron['features'] if f['level']==8)['description']
