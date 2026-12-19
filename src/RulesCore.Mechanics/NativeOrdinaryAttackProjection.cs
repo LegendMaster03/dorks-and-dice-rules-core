@@ -8,7 +8,7 @@ namespace RulesCore.Mechanics;
 public sealed record NativeOrdinaryAttackOption(string ProfileId, string Delivery, string GoverningAbility,
     int Modifier, int BaseAttackBonus, int ProficiencyModifier, int TrainingContribution,
     int AbilityModifier, int ArmorAdjustment, int ConditionAdjustment, string? RollMode,
-    string? RollModeReason = null);
+    string? RollModeReason = null, int FeatAdjustment = 0);
 
 public sealed record NativeOrdinaryWeaponAccuracy(string Status, string Scope,
     string? EquipmentTypeId = null, NativeInventoryEquipmentCoverage? Qualification = null,
@@ -193,10 +193,14 @@ internal static class NativeOrdinaryAttackProjection
                     // Roll-mode conditions can depend on the actual governing
                     // ability. Do not collapse alternate profiles to one mode.
                     var mode = AttackMode(catalog, conditions, governing, encumbrance);
-                    options.Add(new(profileId, delivery, governing, total, baseAttack, proficiency,
+                    // Archery follows the actual projectile profile; thrown
+                    // and melee attacks with a multi-mode item are distinct.
+                    var featBonus = delivery == "projectile" ? Resolved("feat.projectile-attack-bonus") ?? 0 : 0;
+                    options.Add(new(profileId, delivery, governing, total + featBonus, baseAttack, proficiency,
                         contribution, modifier, acp, conditional,
                         mode.Status == "resolved" ? mode.Mode?.ToString().ToLowerInvariant() : null,
-                        mode.Status == "resolved" ? null : mode.Issues.FirstOrDefault()?.Detail ?? "Condition roll mode requires context."));
+                        mode.Status == "resolved" ? null : mode.Issues.FirstOrDefault()?.Detail ?? "Condition roll mode requires context.",
+                        FeatAdjustment: featBonus));
                     return true;
                 }
             }

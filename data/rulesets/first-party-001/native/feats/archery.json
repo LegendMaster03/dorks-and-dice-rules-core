@@ -1,0 +1,20 @@
+{
+  "id": "feat.archery",
+  "name": "Archery",
+  "kind": "feat",
+  "description": "Gain +2 to attack rolls made using a projectile weapon attack profile. This does not apply to melee, thrown, or spell attacks.",
+  "generalFeat": true,
+  "mechanicsMode": "automated-projection",
+  "recipientGrants": [
+    {
+      "id": "projectile-attack",
+      "recipient": "character",
+      "effectKind": "combat-stat-adjustment",
+      "effectId": "projectile-attack",
+      "persistence": "entitlement",
+      "repeatable": false,
+      "amount": 2
+    }
+  ],
+  "combatFeat": true
+}

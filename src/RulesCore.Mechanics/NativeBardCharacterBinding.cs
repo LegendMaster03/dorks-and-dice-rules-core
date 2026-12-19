@@ -90,14 +90,16 @@ public static class NativeBardCharacterBinding
             return new("invalid", null, null, [], [new("recipient-acquisition-scope-invalid", "advancement.class.bard",
                 "Exact owner-restored class recipient evidence is required.")]);
         return ProjectCore(catalog, characterId, primary, artistic, authority, ct, expertiseSelections,
-            NativeCompanionRecipientBinding.ResolveIndependentCharacter(characterId, acquired), all);
+            NativeCompanionRecipientBinding.ResolveIndependentCharacter(characterId, acquired), all,
+            restoredFeats?.UsesGeneralFeatProgression == true);
     }
 
     private static NativeBardCharacterProjection ProjectCore(NativeCatalogSnapshot catalog,
         string characterId, NativeCharacterRequest primary,
         NativeBardArtisticAdvancementState artistic, INativeBardCharacterAuthority authority,
         CancellationToken ct, IReadOnlyDictionary<string, string>? expertiseSelections,
-        NativeRecipientGrantResolution? restoredRecipients, IReadOnlyList<NativeVerifiedRecipientAcquisitionProjection>? restoredScopes)
+        NativeRecipientGrantResolution? restoredRecipients, IReadOnlyList<NativeVerifiedRecipientAcquisitionProjection>? restoredScopes,
+        bool usesGeneralFeatProgression = false)
     {
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(authority);
@@ -168,7 +170,7 @@ public static class NativeBardCharacterBinding
         var projector = new NativeCharacterProjector(catalog);
         var projection = restoredRecipients is null
             ? projector.ProjectWithVerifiedExpertise(composed, verifiedExpertise, ct)
-            : projector.ProjectWithRecipientGrants(composed, characterId, restoredRecipients, verifiedExpertise, ct);
+            : projector.ProjectWithRecipientGrants(composed, characterId, restoredRecipients, verifiedExpertise, ct, usesGeneralFeatProgression);
         if (projection.Status == "invalid" ||
             !projection.RequiredChoices.Contains(ExpressionChoice, StringComparer.Ordinal))
             return Invalid("bard-progression-unresolved", "The native projector did not accept the Bard progression.");

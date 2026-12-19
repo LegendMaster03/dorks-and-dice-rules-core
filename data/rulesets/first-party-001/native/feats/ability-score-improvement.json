@@ -1,0 +1,9 @@
+{
+  "id": "feat.ability-score-improvement",
+  "name": "Ability Score Improvement",
+  "kind": "feat",
+  "description": "Increase one ability score by 2, or increase two different ability scores by 1 each. You may choose this feat again at a different earned opportunity. It imposes no permanent ability-score maximum.",
+  "generalFeat": true,
+  "repeatableFeat": true,
+  "abilityIncreaseOptions": [[2], [1, 1]]
+}

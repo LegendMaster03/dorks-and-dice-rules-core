@@ -4541,6 +4541,81 @@ public sealed class NativeMechanicsApiTests
     }
 
     [Fact]
+    public async Task GeneralFeatPlanUsesDelegatedCommittedHistoryAndReprojectsTheSavedChoice()
+    {
+        await using var fixture = new Fixture();
+        await fixture.StartAsync("PublicOnly", "character-sheet", ordinary: true,
+            realNativeContent: true, validActor: true);
+        DirectoryInfo? dir = new(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "RulesCore.slnx"))) dir = dir.Parent;
+        Assert.NotNull(dir);
+        var catalog = NativeCatalogLoader.Load(NativeRulesetLayout.Resolve(
+            Path.Combine(dir.FullName, "data", "rulesets"), "first-party-001"));
+        var occurrence = Guid.NewGuid();
+        var key = occurrence.ToString("D");
+        var history = new List<NativeEarnedDecisionHistory>();
+        var expression = NativeBardPainting.ExpressionId;
+        var state = NativeBardArtisticAdvancement.Initialize(catalog, key, expression)!;
+        var expertise = new Dictionary<string, string> {
+            [key + ":expertise:2:1"] = "skill.arcana", [key + ":expertise:2:2"] = "skill.appraise" };
+        var wire = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        for (var i = 1; i <= 2; i++)
+        {
+            state = NativeBardArtisticAdvancement.Advance(catalog, state, i - 1, i, i - 1, null).State!;
+            history.Add(new(i, [new(NativeBardAcquisition.DecisionId,
+                JsonSerializer.SerializeToElement(new NativeBardAcquisitionOutcome(expression, state.Levels[^1],
+                    i == 2 ? expertise : new Dictionary<string, string>()), wire))]));
+        }
+        var actor = Guid.Parse("d66a7a7b-bc0f-4677-829d-0ccf40470d2f");
+        var primary = new NativeCharacterRequest(catalog.RulesetId, catalog.Fingerprint,
+            new Dictionary<string, int> { ["strength"] = 20, ["dexterity"] = 12, ["constitution"] = 14,
+                ["intelligence"] = 10, ["wisdom"] = 12, ["charisma"] = 16 },
+            [new("class.bard", 3, key)], Skills: new Dictionary<string, NativeSkillTraining> {
+                ["skill.arcana"] = new(Proficient: true), ["skill.appraise"] = new(Proficient: true) },
+            Competencies: new Dictionary<string, NativeSkillTraining>(), AbilityScoresAreBaseInputs: true);
+        var input = new NativeClassDecisionRequest(actor, Guid.NewGuid(), 7, 1, catalog.RulesetId,
+            catalog.Fingerprint, "class.bard", occurrence, occurrence, 3,
+            new Dictionary<string, string> { ["specialization"] = NativeBardPaintingTechniques.CubismId }, primary, history);
+        var level3 = NativeClassDecisionPlanner.Resolve(catalog, input, default);
+        Assert.Equal("resolved", level3.Status);
+        history.Add(new(3, level3.Plan!.Decisions));
+        var level4Input = input with { TargetLevel = 4, Selections = new Dictionary<string, string>(),
+            Primary = primary with { Advancements = [new("class.bard", 4, key)] } };
+        var level4 = NativeClassDecisionPlanner.Resolve(catalog, level4Input, default);
+        Assert.Equal("resolved", level4.Status);
+        history.Add(new(4, level4.Plan!.Decisions));
+        var committed = level4Input with { Operation = "project" };
+        var selection = new NativeGeneralFeatSelection("feat-event", "general-feat:character-level:4",
+            "feat.ability-score-improvement", "strength,strength");
+        var request = new NativeGeneralFeatRequest(committed, new([], []), selection);
+        const string url = "/api/mechanics/v1/advancements/general-feats/plan";
+        async Task<HttpResponseMessage> Post(string path, object value) =>
+            await fixture.Client.SendAsync(fixture.Authenticated(HttpMethod.Post, path, JsonContent.Create(value)));
+        using var anonymous = await fixture.Client.PostAsJsonAsync(url, request);
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+        using var wrongActor = await Post(url, request with { Character = committed with { ActorId = Guid.NewGuid() } });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, wrongActor.StatusCode);
+        using var preview = await Post(url, request);
+        var envelope = await preview.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.True(preview.IsSuccessStatusCode, envelope.GetRawText());
+        Assert.False(envelope.GetProperty("committed").GetBoolean());
+        Assert.Equal(4, envelope.GetProperty("opportunities")[0].GetProperty("characterLevel").GetInt32());
+        var plan = envelope.GetProperty("result");
+        Assert.Equal("ready-for-owner-commit", plan.GetProperty("status").GetString());
+        var receipt = plan.GetProperty("receipt").Deserialize<NativeRecipientFeatReceipt>(wire)!;
+        var saved = committed with { CharacterRevision = 8, GeneralFeatHistory = new([receipt], [selection.EventId]) };
+        using var replay = await Post("/api/mechanics/v1/advancements/decisions/plan", saved);
+        var view = await replay.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.True(replay.IsSuccessStatusCode, view.GetRawText());
+        var projection = view.GetProperty("result").GetProperty("projection");
+        Assert.Equal(22, projection.GetProperty("values").GetProperty("ability.strength.score").GetProperty("value").GetInt32());
+        using var duplicate = await Post(url, new NativeGeneralFeatRequest(saved, saved.GeneralFeatHistory!,
+            selection with { EventId = "new-event" }));
+        var rejection = await duplicate.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("duplicate-acquisition", rejection.GetProperty("result").GetProperty("status").GetString());
+    }
+
+    [Fact]
     public async Task ReviewedMagicDefinitionsUseOrdinaryDelegationWithoutAnAuthorityKey()
     {
         await using var fixture = new Fixture();
