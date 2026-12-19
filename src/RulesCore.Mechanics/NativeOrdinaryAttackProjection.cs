@@ -113,9 +113,28 @@ internal static class NativeOrdinaryAttackProjection
         {
             Actions = actions.Actions.Select(action =>
                 action.SourceOccurrenceId is { } id && action.ActionKey == "weapon:" + id
-                    ? action with { OrdinaryAccuracy = Resolve(action, byOccurrence?.GetValueOrDefault(id)) }
+                    ? ResolveAction(action, byOccurrence?.GetValueOrDefault(id))
                     : action).ToArray()
         };
+
+        NativeCharacterAction ResolveAction(NativeCharacterAction action, NativeInventoryItemProjection? item)
+        {
+            var accuracy = Resolve(action, item);
+            // Use the same authored and verified profile that supplied the
+            // governing ability. Never choose Finesse or weapon delivery for the player.
+            IReadOnlyList<NativeOrdinaryActionDamage>? damage = null;
+            if (verifiedOwner && accuracy is { Status: "resolved", EquipmentTypeId: { } type, Options: { } options } &&
+                catalog.TryGetById(type, out var equipment) && equipment is not null)
+            {
+                var profiles = equipment.Definition.GetProperty("attackProfiles").EnumerateArray()
+                    .ToDictionary(profile => Text(profile, "id")!, StringComparer.Ordinal);
+                var entries = options.Select(option => NativeCharacterActions.ReadSingleDamage(
+                    profiles[option.ProfileId], option.ProfileId, option.Delivery, option.GoverningAbility,
+                    option.AbilityModifier)).ToArray();
+                if (entries.All(entry => entry is not null)) damage = entries.OfType<NativeOrdinaryActionDamage>().ToArray();
+            }
+            return action with { OrdinaryAccuracy = accuracy, OrdinaryDamage = damage };
+        }
 
         NativeOrdinaryWeaponAccuracy Resolve(NativeCharacterAction action, NativeInventoryItemProjection? item)
         {

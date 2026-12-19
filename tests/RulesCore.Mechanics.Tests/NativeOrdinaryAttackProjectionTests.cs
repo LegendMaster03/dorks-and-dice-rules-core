@@ -23,6 +23,7 @@ public sealed class NativeOrdinaryAttackProjectionTests
         Assert.NotNull(action.OrdinaryAccuracy);
         Assert.Equal("resolved", action.OrdinaryAccuracy!.Status);
         Assert.Equal("preview", action.OrdinaryAccuracy.Scope);
+        Assert.Null(action.OrdinaryDamage);
         var attack = Assert.Single(action.OrdinaryAccuracy.Options!);
         Assert.Equal("strength", attack.GoverningAbility);
         Assert.Equal(0, attack.BaseAttackBonus);
@@ -193,6 +194,33 @@ public sealed class NativeOrdinaryAttackProjectionTests
             Assert.Null(option.RollMode);
             Assert.NotNull(option.RollModeReason);
         });
+    }
+
+    [Fact]
+    public void VerifiedOrdinaryDamageKeepsFinesseChoicesAndIndependentBeamDice()
+    {
+        var catalog = Catalog();
+        var input = new NativeCharacterRequest(catalog.RulesetId, catalog.Fingerprint,
+            new Dictionary<string, int> { ["strength"] = 16, ["dexterity"] = 8, ["charisma"] = 18 },
+            [new("class.warlock", 1, "class-occurrence")],
+            InventoryOccurrences: [new("dagger", "baseitem.dagger", 1, true, true, false)],
+            ArmorPreview: new(), ConditionIds: ["condition.dazzled"]);
+        var projection = new NativeCharacterProjector(catalog).Project(input);
+        var projected = NativeOrdinaryAttackProjection.Attach(catalog, projection.ActionProjection!,
+            projection.Inventory, projection.ArmorPreview, projection.Values, input.ConditionIds!, true);
+        var dagger = projected.Actions.Single(action => action.ActionKey == "weapon:dagger");
+        Assert.Equal("partial", dagger.State);
+        Assert.Equal(4, dagger.OrdinaryDamage!.Count);
+        Assert.All(dagger.OrdinaryDamage!, row =>
+        {
+            Assert.Contains(row.Delivery, new[] { "melee", "thrown" });
+            Assert.Equal((1, 4, "piercing"), (row.Count, row.Sides, row.DamageType));
+            Assert.Equal(row.GoverningAbility == "strength" ? 3 : -1, row.Modifier);
+        });
+        var blast = projected.Actions.Single(action => action.ActionKey == "feature:class-feature.warlock.eldritch-blast");
+        Assert.Equal("partial", blast.State);
+        Assert.Equal(new NativeOrdinaryActionDamage("beam", "spell", null, 1, 10, 0, "force"),
+            Assert.Single(blast.OrdinaryDamage!));
     }
 
     private static NativeCatalogSnapshot Catalog()
