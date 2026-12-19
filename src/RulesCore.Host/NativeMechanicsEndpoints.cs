@@ -123,6 +123,7 @@ public static class NativeMechanicsEndpoints
                     nativeOriginHitPointComposition = true,
                     nativeHitDieEntitlements = "class-occurrence-pools",
                     verifiedRestPlanning = privateTunnel ? "unavailable" : "host-authority-required",
+                    nativeLongRestPolicy = privateTunnel ? "unavailable" : NativeRestResolution.FirstPartyLongRestPolicyId,
                     verifiedMagicPlanning = privateTunnel ? "unavailable" : "owner-revision-v1",
                     verifiedGeneralFeatPlanning = privateTunnel ? "unavailable" : "owner-revision-v1",
                     verifiedClassDecisionPlanning = privateTunnel ? "unavailable" : "owner-revision-v1",

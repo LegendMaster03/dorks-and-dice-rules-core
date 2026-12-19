@@ -46,6 +46,7 @@ public sealed record NativeRestResult(string Status, NativeHealthState? Health =
 
 public static class NativeRestResolution
 {
+    public const string FirstPartyLongRestPolicyId = "native-long-rest-full-hp-half-hit-dice";
     private const int Limit = 1_000_000;
     private static bool Id(string? id) => !string.IsNullOrWhiteSpace(id) && id.Length <= 160;
 
@@ -72,6 +73,11 @@ public static class NativeRestResolution
             character.Values.GetValueOrDefault("hit-points.maximum") is not { Status: "resolved", Value: int maximum } ||
             maximum != initial.MaximumHitPoints)
             return Fail("health-projection-unresolved", "Current maximum HP and exact earned class Hit Dice must match the saved state.");
+
+        var firstPartyLongRest = policy.RuleId == FirstPartyLongRestPolicyId;
+        if (firstPartyLongRest && (context.Rest != NativeRecoveryEvent.LongRest ||
+            !policy.RestoreFullHitPoints || policy.RecoverHitDice.Count != 0))
+            return Fail("rest-policy-unresolved", "Native Long Rest Hit Die recovery is calculated by Rules Core.");
 
         if (context.Rest == NativeRecoveryEvent.ShortRest &&
             (policy.RestoreFullHitPoints || policy.RecoverHitDice.Count != 0) ||
@@ -140,10 +146,11 @@ public static class NativeRestResolution
                 NativeHealthOperation.Heal, initial.MaximumHitPoints));
             if (result.Status != "resolved") return Fail(result.Status, result.Reason ?? "Rest healing failed.");
         }
-        if (policy.RecoverHitDice.Count > 0)
+        var recovery = firstPartyLongRest ? FirstPartyLongRestDice(staged.HitDice) : policy.RecoverHitDice;
+        if (recovery.Count > 0)
         {
             var result = ApplyChild(new(context.RestEventId, initial.Revision,
-                NativeHealthOperation.RecoverHitDice, HitDieRecovery: policy.RecoverHitDice));
+                NativeHealthOperation.RecoverHitDice, HitDieRecovery: recovery));
             if (result.Status != "resolved") return Fail(result.Status, result.Reason ?? "Hit Die recovery failed.");
         }
         if (policy.ExpireTemporaryGrantId is not null)
@@ -210,6 +217,24 @@ public static class NativeRestResolution
             staged.CurrentHitPoints - initial.CurrentHitPoints, [],
             RecoveredFromZero: initial.CurrentHitPoints == 0 && staged.CurrentHitPoints > 0,
             OrdinaryCasting: ordinaryPlan);
+    }
+
+    private static IReadOnlyList<NativeHitDieRecovery> FirstPartyLongRestDice(
+        IReadOnlyList<NativeHitDiePool> pools)
+    {
+        // Count earned dice across all classes before rounding. Spend recovery
+        // on larger dice first, with a canonical tie-break across class pools.
+        var budget = Math.Max(1L, pools.Sum(p => (long)p.Entitlement.Maximum) / 2);
+        var recovery = new List<NativeHitDieRecovery>();
+        foreach (var pool in pools.OrderByDescending(p => p.Entitlement.Faces)
+                     .ThenBy(p => p.Entitlement.OccurrenceId, StringComparer.Ordinal))
+        {
+            var recovered = (int)Math.Min(budget, pool.Entitlement.Maximum - pool.Remaining);
+            if (recovered > 0) recovery.Add(new(pool.Entitlement.OccurrenceId, recovered));
+            budget -= recovered;
+            if (budget == 0) break;
+        }
+        return recovery;
     }
 
     // Private, exact, nonreusable authorization for an internally constructed

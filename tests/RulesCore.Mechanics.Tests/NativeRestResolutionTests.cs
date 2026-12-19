@@ -150,4 +150,40 @@ public sealed class NativeRestResolutionTests
         Assert.Equal("invalid-recovery", NativeRestResolution.Resolve(c, cmd with
         { Policy = cmd.Policy with { RecoverHitDice = [new("warlock", 2)] } }, new Authority()).Status);
     }
+    [Theory]
+    [InlineData(1, 0, 1)]
+    [InlineData(5, 0, 2)]
+    [InlineData(5, 4, 5)]
+    [InlineData(5, 5, 5)]
+    public void FirstPartyLongRestHealsFullyAndRecoversUpToHalfSpentDice(
+        int earned, int remaining, int after)
+    {
+        var c = Context(NativeRecoveryEvent.LongRest);
+        var pool = c.Health.HitDice[0].Entitlement with { Maximum = earned };
+        c = c with { Health = c.Health with { HitDice = [new(pool, remaining)] },
+            Character = c.Character with { HitDieEntitlements = new("resolved", [pool]) } };
+        var cmd = new NativeRestCommand(5,
+            new(NativeRestResolution.FirstPartyLongRestPolicyId, 0, true, []), [], []);
+        var result = NativeRestResolution.Resolve(c, cmd, new Authority());
+        Assert.Equal("resolved", result.Status);
+        Assert.Equal(30, result.Health!.CurrentHitPoints);
+        Assert.Equal(after, Assert.Single(result.Health.HitDice).Remaining);
+        Assert.Equal(6, result.Health.Revision);
+        Assert.Equal("rest-policy-unresolved", NativeRestResolution.Resolve(c, cmd with
+            { Policy = cmd.Policy with { RecoverHitDice = [new(pool.OccurrenceId, 1)] } }, new Authority()).Status);
+    }
+
+    [Fact]
+    public void FirstPartyLongRestUsesOneBudgetAcrossAllClassPools()
+    {
+        var c = Context(NativeRecoveryEvent.LongRest);
+        c = c with { Health = c.Health with { HitDice = c.Health.HitDice
+            .Select(pool => pool with { Remaining = 0 }).ToArray() } };
+        var cmd = new NativeRestCommand(5,
+            new(NativeRestResolution.FirstPartyLongRestPolicyId, 0, true, []), [], []);
+        var result = NativeRestResolution.Resolve(c, cmd, new Authority());
+        Assert.Equal("resolved", result.Status);
+        Assert.Equal([0, 2], result.Health!.HitDice.Select(p => p.Remaining).ToArray());
+    }
+
 }
