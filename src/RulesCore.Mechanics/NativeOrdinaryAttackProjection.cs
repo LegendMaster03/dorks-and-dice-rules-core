@@ -119,35 +119,70 @@ internal static class NativeOrdinaryAttackProjection
 
         NativeCharacterAction ResolveAction(NativeCharacterAction action, NativeInventoryItemProjection? item)
         {
-            var accuracy = Resolve(action, item);
-            // Use the same authored and verified profile that supplied the
-            // governing ability. Never choose Finesse or weapon delivery for the player.
+            var profiles = Profiles(action, item);
+            var accuracy = Resolve(item, profiles);
+            // Baseline damage dice do not depend on accuracy, training, armor,
+            // or whether the target was hit. The Sheet still binds this to an
+            // exact, currently owned occurrence and resolved ability inputs.
             IReadOnlyList<NativeOrdinaryActionDamage>? damage = null;
-            if (verifiedOwner && accuracy is { Status: "resolved", EquipmentTypeId: { } type, Options: { } options } &&
-                catalog.TryGetById(type, out var equipment) && equipment is not null)
+            if (profiles is not null)
             {
-                var profiles = equipment.Definition.GetProperty("attackProfiles").EnumerateArray()
-                    .ToDictionary(profile => Text(profile, "id")!, StringComparer.Ordinal);
-                var entries = options.Select(option => NativeCharacterActions.ReadSingleDamage(
-                    profiles[option.ProfileId], option.ProfileId, option.Delivery, option.GoverningAbility,
-                    option.AbilityModifier)).ToArray();
-                if (entries.All(entry => entry is not null)) damage = entries.OfType<NativeOrdinaryActionDamage>().ToArray();
+                var entries = profiles.Select(profile => profile.Ability is string ability &&
+                    Resolved("ability." + ability + ".modifier") is int modifier
+                    ? NativeCharacterActions.ReadSingleDamage(profile.Body, profile.Id, profile.Delivery, ability, modifier)
+                    : null).ToArray();
+                if (entries.All(entry => entry is not null))
+                    damage = entries.OfType<NativeOrdinaryActionDamage>().ToArray();
             }
             return action with { OrdinaryAccuracy = accuracy, OrdinaryDamage = damage };
         }
 
-        NativeOrdinaryWeaponAccuracy Resolve(NativeCharacterAction action, NativeInventoryItemProjection? item)
+        List<(JsonElement Body, string Id, string Delivery, string Ability)>? Profiles(
+            NativeCharacterAction action, NativeInventoryItemProjection? item)
+        {
+            if (inventory?.Status == "invalid" || item is null || item.DefinitionId != action.SourceConceptKey ||
+                item.EquipmentTypeId is not { } type || item.EquipmentCategory != "weapon" || item.EffectiveCarried != true ||
+                !catalog.TryGetById(item.DefinitionId!, out var definition) || definition?.Category != "item" ||
+                Text(definition.Definition, "status") != "inventory-facts-only" || item.RequiresAttunement != false ||
+                !catalog.TryGetById(type, out var equipment) || equipment?.Category != "equipment-type" ||
+                Text(equipment.Definition, "specialProcedureStatus") is not null ||
+                !equipment.Definition.TryGetProperty("attackProfiles", out var profiles) ||
+                profiles.ValueKind != JsonValueKind.Array || profiles.GetArrayLength() is < 1 or > 32)
+                return null;
+
+            var traits = engine.ResolveEquipmentTraits(item.DefinitionId!, 0,
+                new Dictionary<string, bool>(StringComparer.Ordinal));
+            var finesse = traits.Status == "resolved" && traits.Traits.Any(t =>
+                t.TraitId == "trait.equipment.finesse" && t.Status == "available");
+            var choices = new List<(JsonElement, string, string, string)>();
+            var ids = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var profile in profiles.EnumerateArray())
+            {
+                var id = Text(profile, "id");
+                var delivery = Text(profile, "delivery");
+                var ability = Text(profile, "governingAbility");
+                var alternate = Text(profile, "alternativeAbility");
+                if (id is not { Length: > 0 } || !ids.Add(id) ||
+                    delivery is not ("melee" or "thrown" or "projectile") ||
+                    ability is not ("strength" or "dexterity") ||
+                    alternate is not (null or "strength" or "dexterity") ||
+                    Text(profile, "effectTraitId") is not null || alternate is not null && !finesse)
+                    return null;
+                choices.Add((profile, id, delivery, ability));
+                if (alternate is not null && alternate != ability)
+                    choices.Add((profile, id, delivery, alternate));
+            }
+            return choices;
+        }
+
+        NativeOrdinaryWeaponAccuracy Resolve(NativeInventoryItemProjection? item,
+            List<(JsonElement Body, string Id, string Delivery, string Ability)>? profiles)
         {
             var coverage = item?.EquipmentCoverage;
             var type = item?.EquipmentTypeId;
             NativeOrdinaryWeaponAccuracy Fail(string reason) =>
                 new("unresolved", scope, type, coverage, Reason: reason);
-            if (inventory?.Status == "invalid" || item is null || item.DefinitionId != action.SourceConceptKey ||
-                type is null || item.EquipmentCategory != "weapon" || item.EffectiveCarried != true ||
-                !catalog.TryGetById(item.DefinitionId!, out var definition) || definition?.Category != "item" ||
-                Text(definition.Definition, "status") != "inventory-facts-only" ||
-                item.RequiresAttunement != false ||
-                !catalog.TryGetById(type, out var equipment) || equipment?.Category != "equipment-type")
+            if (profiles is null)
                 return Fail("Ordinary unmodified manufactured weapon profile unavailable.");
             var qualification = coverage switch
             {
@@ -173,55 +208,22 @@ internal static class NativeOrdinaryAttackProjection
                 return Fail("Ordinary armor attack adjustment is unresolved.");
             if (condition.Result is not { Status: "resolved", Value: int conditional })
                 return Fail("Condition-based attack modifier is unresolved.");
-            if (!equipment.Definition.TryGetProperty("attackProfiles", out var profiles) ||
-                profiles.ValueKind != JsonValueKind.Array || profiles.GetArrayLength() is < 1 or > 32)
-                return Fail("Native weapon attack profile unavailable.");
             var options = new List<NativeOrdinaryAttackOption>();
-            var ids = new HashSet<string>(StringComparer.Ordinal);
-            // Finesse is intrinsic only when independently available at zero
-            // training; a mastery-dependent alternative is not inferred.
-            var traits = engine.ResolveEquipmentTraits(item.DefinitionId!, 0,
-                new Dictionary<string, bool>(StringComparer.Ordinal));
-            bool finesse = traits.Status == "resolved" && traits.Traits.Any(t =>
-                t.TraitId == "trait.equipment.finesse" && t.Status == "available");
-            foreach (var profile in profiles.EnumerateArray())
+            foreach (var (_, profileId, delivery, governing) in profiles)
             {
-                var profileId = Text(profile, "id");
-                var delivery = Text(profile, "delivery");
-                var ability = Text(profile, "governingAbility");
-                var alternative = Text(profile, "alternativeAbility");
-                if (profileId is not { Length: > 0 } || !ids.Add(profileId) ||
-                    delivery is not ("melee" or "thrown" or "projectile") ||
-                    ability is not ("strength" or "dexterity") ||
-                    alternative is not (null or "strength" or "dexterity") ||
-                    Text(profile, "effectTraitId") is not null ||
-                    Text(equipment.Definition, "specialProcedureStatus") is not null)
-                    return Fail("Native profile requires a separate authored attack procedure.");
-                if (alternative is not null && !finesse)
-                    return Fail("Alternate attack ability requires independently resolved Finesse.");
-                if (!Add(ability) || alternative is not null && alternative != ability && !Add(alternative))
+                if (Resolved("ability." + governing + ".modifier") is not int modifier)
                     return Fail("Governing ability or numeric attack modifier is unresolved.");
-
-                bool Add(string governing)
-                {
-                    if (Resolved("ability." + governing + ".modifier") is not int modifier) return false;
-                    var accuracy = NativeCombatAttackModifiers.ResolveProjectedProgression(baseAttack, proficiency,
-                        NativeCombatAttackSourceKind.Weapon, qualification, modifier, conditional, acp);
-                    if (accuracy is not { Status: "resolved", AttackBonus: int total, TrainingContribution: int contribution })
-                        return false;
-                    // Roll-mode conditions can depend on the actual governing
-                    // ability. Do not collapse alternate profiles to one mode.
-                    var mode = AttackMode(catalog, conditions, governing, encumbrance);
-                    // Archery follows the actual projectile profile; thrown
-                    // and melee attacks with a multi-mode item are distinct.
-                    var featBonus = delivery == "projectile" ? Resolved("feat.projectile-attack-bonus") ?? 0 : 0;
-                    options.Add(new(profileId, delivery, governing, total + featBonus, baseAttack, proficiency,
-                        contribution, modifier, acp, conditional,
-                        mode.Status == "resolved" ? mode.Mode?.ToString().ToLowerInvariant() : null,
-                        mode.Status == "resolved" ? null : mode.Issues.FirstOrDefault()?.Detail ?? "Condition roll mode requires context.",
-                        FeatAdjustment: featBonus));
-                    return true;
-                }
+                var accuracy = NativeCombatAttackModifiers.ResolveProjectedProgression(baseAttack, proficiency,
+                    NativeCombatAttackSourceKind.Weapon, qualification, modifier, conditional, acp);
+                if (accuracy is not { Status: "resolved", AttackBonus: int total, TrainingContribution: int contribution })
+                    return Fail("Numeric attack accuracy is unresolved.");
+                var mode = AttackMode(catalog, conditions, governing, encumbrance);
+                var featBonus = delivery == "projectile" ? Resolved("feat.projectile-attack-bonus") ?? 0 : 0;
+                options.Add(new(profileId, delivery, governing, total + featBonus, baseAttack, proficiency,
+                    contribution, modifier, acp, conditional,
+                    mode.Status == "resolved" ? mode.Mode?.ToString().ToLowerInvariant() : null,
+                    mode.Status == "resolved" ? null : mode.Issues.FirstOrDefault()?.Detail ?? "Condition roll mode requires context.",
+                    FeatAdjustment: featBonus));
             }
             return new("resolved", scope, type, coverage, options);
         }

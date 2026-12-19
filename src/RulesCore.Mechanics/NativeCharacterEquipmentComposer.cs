@@ -13,6 +13,9 @@ public sealed record NativeCharacterEquipmentDuplicateChoice(
             Provenance.SourceOccurrenceId, Provenance.GrantId, OriginalQualificationId))));
 }
 
+public sealed record NativeEquipmentTrainingSummary(string Id, string Name, string Category,
+    int? TrainingLevel = null, int? MasteryLevel = null, bool EstablishedOnly = false);
+
 public sealed record NativeCharacterEquipmentComposition(
     string Status, NativeEquipmentQualificationProjection? Equipment,
     IReadOnlyList<NativeLifeExperienceEquipmentReplacement> Replacements,
@@ -23,7 +26,8 @@ public sealed record NativeCharacterEquipmentComposition(
     NativeEquipmentQualificationProjection? EstablishedEquipment = null,
     IReadOnlyList<NativeEquipmentQualificationChoice>? SourceChoices = null,
     string? CoverageScope = null,
-    IReadOnlyList<NativeCharacterEquipmentDuplicateChoice>? DuplicateChoiceOptions = null);
+    IReadOnlyList<NativeCharacterEquipmentDuplicateChoice>? DuplicateChoiceOptions = null,
+    IReadOnlyList<NativeEquipmentTrainingSummary>? TrainingSummary = null);
 
 /// <summary>
 /// Combine native-qualified occurrences, not item ownership or proficiency
@@ -135,7 +139,8 @@ public static class NativeCharacterEquipmentComposer
             classFeatures is { Status: "resolved" } && Current(classFeatures) &&
             composed is { Status: "resolved", Equipment: not null } && issues.Length == 0 &&
             sourceChoices.All(choice => choice.Status == "resolved"))
-            return composed with { CoverageScope = "composed", SourceChoices = sourceChoices };
+            return composed with { CoverageScope = "composed", SourceChoices = sourceChoices,
+                TrainingSummary = DescribeTraining(catalog, composed.Equipment, false) };
         return composed with
         {
             Status = composed.Status == "invalid" ? "invalid" : "partial",
@@ -143,8 +148,32 @@ public static class NativeCharacterEquipmentComposer
             EstablishedEquipment = established is null ? null : established with { Status = "partial" },
             SourceChoices = sourceChoices,
             CoverageScope = "known-sources",
+            TrainingSummary = composed.Status == "invalid" ? null : DescribeTraining(catalog, established, true),
             Issues = issues
         };
+    }
+
+    private static IReadOnlyList<NativeEquipmentTrainingSummary>? DescribeTraining(NativeCatalogSnapshot catalog,
+        NativeEquipmentQualificationProjection? projection, bool partial)
+    {
+        if (projection is null) return null;
+        var resolver = new NativeEquipmentQualifications(catalog);
+        var result = new List<NativeEquipmentTrainingSummary>();
+        foreach (var qualification in projection.Qualifications)
+        {
+            if (!catalog.TryGetById(qualification.QualificationId, out var definition) ||
+                definition?.Category is not ("equipment-type" or "equipment-group"))
+                continue;
+            // Duplicate tool choices may replace the target; the known subset
+            // does not certify those choices. Keep tools in Competencies.
+            if (qualification.EquipmentCategory == "tool") continue;
+            var coverage = definition.Category == "equipment-type" ? resolver.Covers(
+                projection with { Status = "resolved" }, definition.Id) : null;
+            if (coverage is { Status: not "resolved" } || coverage is { TrainingLevel: < 1 }) continue;
+            result.Add(new(definition.Id, definition.Name, qualification.EquipmentCategory,
+                coverage?.TrainingLevel, partial ? null : coverage?.MasteryLevel, partial));
+        }
+        return result;
     }
 
     private static NativeCharacterEquipmentComposition ComposeResolved(NativeCatalogSnapshot catalog,
