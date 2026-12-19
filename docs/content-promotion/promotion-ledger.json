@@ -433,14 +433,6 @@
     "inventoryRole": "historic-snapshot-only; never gate future valid catalog additions/removals"
   },
   "sourceDivergences": {
-    "feat.magic-initiate": {
-      "reconciliationDocument": "docs/rewrite/general-feat-corpus-band-one.md",
-      "sourceBaselineStatus": "pending-native-reconciliation",
-      "changedPaths": [
-        "/candidateDefinitions",
-        "/description"
-      ]
-    },
     "feat.skilled": {
       "reconciliationDocument": "docs/rewrite/general-feat-corpus-band-one.md",
       "sourceBaselineStatus": "pending-native-reconciliation",
