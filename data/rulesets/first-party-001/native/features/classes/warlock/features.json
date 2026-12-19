@@ -23,7 +23,11 @@
         "actionPresentation": {
           "kind": "attack",
           "limitedUse": false,
-          "unresolvedReason": "Native spell mechanics and effective attack context are not yet composed; use the host cantrip procedure."
+          "unresolvedReason": "Full cast execution and contextual effects are not composed. Resolve each beam separately.",
+          "baseDamagePerBeam": {
+            "dice": { "count": 1, "sides": 10 },
+            "damageTypes": ["force"]
+          }
         },
         "alpha": "0.3.1",
         "rulesStatus": "selected-for-playtest"

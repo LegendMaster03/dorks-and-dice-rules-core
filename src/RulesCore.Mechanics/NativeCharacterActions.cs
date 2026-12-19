@@ -12,7 +12,14 @@ public sealed record NativeCharacterAction(
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     NativeActionFeatureGrant? FeatureGrant = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    NativeOrdinaryWeaponAccuracy? OrdinaryAccuracy = null);
+    NativeOrdinaryWeaponAccuracy? OrdinaryAccuracy = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<NativeOrdinaryActionDamage>? OrdinaryDamage = null);
+
+// A baseline roll input, not calculated damage, a hit, or a cast. Additional
+// modifiers, damage types, criticals and target effects have separate owners.
+public sealed record NativeOrdinaryActionDamage(string ProfileId, string Delivery, string? GoverningAbility,
+    int Count, int Sides, int Modifier, string DamageType);
 
 /// <summary>Occurrence-bound provenance of the already earned feature.
 /// This is not an action execution receipt.</summary>
@@ -92,7 +99,11 @@ internal static class NativeCharacterActions
                 actions.Add(new("feature:" + id + (suffix is null ? "" : ":" + suffix),
                     name, kind, "partial", id, ActionType: type, LimitedUse: limited.GetBoolean(),
                     Description: Text(action, "description") ?? Text(body, "description"), UnresolvedReason: reason,
-                    FeatureGrant: provenance));
+                    FeatureGrant: provenance, OrdinaryDamage:
+                        kind == "attack" && !limited.GetBoolean() && provenance is not null &&
+                        action.TryGetProperty("baseDamagePerBeam", out var beam)
+                        && ReadSingleDamage(beam, "beam", "spell", null, 0) is { } damage
+                            ? [damage] : null));
             }
         }
 
@@ -134,6 +145,23 @@ internal static class NativeCharacterActions
         }
         return new("partial", actions.OrderBy(action => action.ActionKey, StringComparer.Ordinal).ToArray(),
             issues.ToArray());
+    }
+
+    internal static NativeOrdinaryActionDamage? ReadSingleDamage(JsonElement profile, string profileId,
+        string delivery, string? ability, int modifier)
+    {
+        if (profile.ValueKind != JsonValueKind.Object ||
+            !profile.TryGetProperty("dice", out var dice) || dice.ValueKind != JsonValueKind.Object ||
+            !dice.TryGetProperty("count", out var countField) || countField.ValueKind != JsonValueKind.Number ||
+            !countField.TryGetInt32(out var count) || count is < 1 or > 100 ||
+            !dice.TryGetProperty("sides", out var sidesField) || sidesField.ValueKind != JsonValueKind.Number ||
+            !sidesField.TryGetInt32(out var sides) || sides is < 2 or > 100 ||
+            !profile.TryGetProperty("damageTypes", out var types) || types.ValueKind != JsonValueKind.Array ||
+            types.GetArrayLength() != 1 || types[0].ValueKind != JsonValueKind.String ||
+            types[0].GetString() is not { Length: > 0 and <= 32 } type ||
+            type.Any(c => !char.IsAsciiLetterLower(c) && c != '-'))
+            return null;
+        return new(profileId, delivery, ability, count, sides, modifier, type);
     }
 
     private static string? Text(JsonElement value, string name) =>
