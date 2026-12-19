@@ -66,7 +66,8 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             return null;
         var ownerId = characterId.ToString("D");
         var projection = ProjectWithRecipientGrants(primary, ownerId,
-            NativeCompanionRecipientBinding.ResolveIndependentCharacter(ownerId, acquired), ct: ct);
+            NativeCompanionRecipientBinding.ResolveIndependentCharacter(ownerId, acquired), ct: ct,
+            usesGeneralFeatProgression: restoredFeats?.UsesGeneralFeatProgression == true);
         if (projection.Status == "invalid") return projection;
         var expected = (projection.RecipientFeatureAcquisitions ?? []).Where(a => verified.Any(v =>
             a.Identity.SourceId == v.ClassId && a.Identity.ClassOccurrenceId == v.ClassOccurrenceId &&
@@ -88,12 +89,13 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
     // The ordinary request remains a base/owner-composed input, not a grant API.
     internal NativeCharacterProjection ProjectWithRecipientGrants(NativeCharacterRequest primary,
         string ownerId, NativeRecipientGrantResolution resolved,
-        IReadOnlyDictionary<string, string>? expertiseSelections = null, CancellationToken ct = default)
+        IReadOnlyDictionary<string, string>? expertiseSelections = null, CancellationToken ct = default,
+        bool usesGeneralFeatProgression = false)
     {
         var projected = ProjectCore(NativeCompanionRecipientBinding.ApplyCharacterTraining(primary, ownerId, resolved),
             expertiseSelections, null, ct, resolved.Contributions.Where(g => g.Recipient == "character" &&
                 g.RecipientOccurrenceId == ownerId).Select(g => g.Statistics())
-                .OfType<NativeCreatureStatisticInputs>().ToArray(), ownerId);
+                .OfType<NativeCreatureStatisticInputs>().ToArray(), ownerId, usesGeneralFeatProgression);
         return projected.Status != "invalid" &&
             projected.Values.GetValueOrDefault("advancement.total-level")?.Status == "resolved"
             ? projected with { RecipientSpellAccess = resolved.SpellAccess(catalog, "character", ownerId) }
@@ -103,7 +105,8 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
     private NativeCharacterProjection ProjectCore(NativeCharacterRequest request,
         IReadOnlyDictionary<string, string>? expertiseSelections,
         NativeOrdinaryArmorEffectProfile? armorEffects, CancellationToken ct,
-        IReadOnlyList<NativeCreatureStatisticInputs>? recipientLayers = null, string? recipientOwnerId = null)
+        IReadOnlyList<NativeCreatureStatisticInputs>? recipientLayers = null, string? recipientOwnerId = null,
+        bool usesGeneralFeatProgression = false)
     {
         ArgumentNullException.ThrowIfNull(request);
         var values = new SortedDictionary<string, NativeNumeric>(StringComparer.Ordinal);
@@ -217,7 +220,7 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             conditionIds = nativeConditions;
         }
         var effectiveScores = request.AbilityScores;
-        if (request.AbilityScoresAreBaseInputs)
+        if (request.AbilityScoresAreBaseInputs && !usesGeneralFeatProgression)
         {
             var allocation = ResolveAbilityImprovements(request, ct);
             effectiveScores = allocation.Scores;
@@ -1044,6 +1047,12 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             }
         }
 
+        // Once the existing owner adopts the shared path, old class schedule
+        // references must not allocate or present a second ASI for the same character.
+        if (usesGeneralFeatProgression)
+            granted.RemoveWhere(id => id == "class-feature.warlock.ability-score-improvement" ||
+                id.StartsWith("class-feature.bard.ability-score-improvement-level-", StringComparison.Ordinal));
+
         // The current native ASI feature defines an entitlement/choice, not
         // an applied allocation. Do not silently treat creation scores as
         // fully composed after a class grants this unresolved improvement.
@@ -1410,7 +1419,10 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             equipment, spellGrants, effectiveEquipment, status == "invalid" ? null : armorPreview,
             status == "invalid" ? null : shieldPreview, Encumbrance: encumbrance,
             RecipientFeatureAcquisitions: status == "invalid" || recipientAcquisitions.Count == 0
-                ? null : recipientAcquisitions.ToArray());
+                ? null : recipientAcquisitions.ToArray(),
+            GeneralFeatOpportunities: status != "invalid" &&
+                values.GetValueOrDefault("advancement.total-level") is { Status: "resolved", Value: int featLevel }
+                    ? NativeGeneralFeatProgression.Earned(catalog, featLevel) : null);
         }
 
         NativeHitDieEntitlementResult CombinedHitDice()

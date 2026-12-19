@@ -124,7 +124,7 @@ public static class NativeCompanionRecipientBinding
             return null;
         var acquired = new List<NativeRecipientFeatureAcquisition>();
         var seen = new HashSet<NativeFeatureAcquisitionIdentity>();
-        var feats = new Dictionary<string, NativeNonClassAcquisitionIdentity>(StringComparer.Ordinal);
+        var feats = new List<(string Id, NativeNonClassAcquisitionIdentity Source)>();
         foreach (var v in verified)
             foreach (var a in v.Acquisitions)
             {
@@ -138,18 +138,20 @@ public static class NativeCompanionRecipientBinding
                     return null;
                 if (!seen.Add(identity) || NativeRecipientFeatureGrants.Read(catalog, identity) is not { } canonical)
                     return null;
-                if (v.NonClass is not null && !feats.TryAdd(identity.FeatureId, v.NonClass))
-                    return null; // This bounded reader does not implement repeatable feats.
+                if (v.NonClass is not null)
+                    feats.Add((identity.FeatureId, v.NonClass));
                 acquired.Add(canonical);
             }
         // Only prerequisites with independently restored earlier feat receipts
         // are accepted. No class level, choice or free feat opportunity is invented.
+        var byId = feats.ToLookup(f => f.Id, StringComparer.Ordinal);
+        if (byId.Any(g => g.Count() > 1 && !NativeRecipientFeatureGrants.RepeatableFeat(catalog, g.Key)))
+            return null;
         foreach (var feat in feats)
         {
-            if (!catalog.TryGetById(feat.Key, out var definition) || definition is null ||
+            if (!catalog.TryGetById(feat.Id, out var definition) || definition is null ||
                 NativeRecipientFeatureGrants.RequiredFeats(definition.Definition) is not { } required ||
-                required.Any(id => !feats.TryGetValue(id, out var prior) ||
-                    prior.AcceptedRevision >= feat.Value.AcceptedRevision))
+                required.Any(id => !byId[id].Any(prior => prior.Source.AcceptedRevision < feat.Source.AcceptedRevision)))
                 return null;
         }
         return acquired;

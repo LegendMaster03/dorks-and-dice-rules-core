@@ -16,7 +16,9 @@ public sealed record NativeFeatureAcquisitionIdentity(string FeatureId, string S
 // An independently earned source occurrence from its existing owner, not a
 // substitute class track. AcquisitionLevel is zero when there is no class
 // level. AcceptedRevision pins the prior receipt order for a bounded feat chain.
-public sealed record NativeNonClassAcquisitionIdentity(string Kind, string OccurrenceId, long AcceptedRevision);
+public sealed record NativeNonClassAcquisitionIdentity(string Kind, string OccurrenceId, long AcceptedRevision,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? AbilityAllocation = null);
 
 public sealed record NativeRecipientGrantIdentity(NativeFeatureAcquisitionIdentity Acquisition, string GrantId);
 
@@ -168,7 +170,7 @@ internal static class NativeRecipientFeatureGrants
     internal static bool HasDeclaration(JsonElement definition) =>
         definition.ValueKind == JsonValueKind.Object &&
         (definition.TryGetProperty(Declaration, out _) || definition.TryGetProperty("companionInvocation", out _) ||
-            definition.TryGetProperty("creatureAdvancementIds", out _));
+            definition.TryGetProperty("creatureAdvancementIds", out _) || definition.TryGetProperty("abilityIncreaseOptions", out _));
 
     private static string? Text(JsonElement value, string key) =>
         value.ValueKind == JsonValueKind.Object && value.TryGetProperty(key, out var item) &&
@@ -188,6 +190,54 @@ internal static class NativeRecipientFeatureGrants
             ? ids.Select(id => id!).ToArray() : null;
     }
 
+    private static bool Ability(string key) =>
+        key is "strength" or "dexterity" or "constitution" or "intelligence" or "wisdom" or "charisma";
+
+    internal static bool True(JsonElement d, string property) =>
+        d.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.True;
+
+    internal static bool RepeatableFeat(NativeCatalogSnapshot catalog, string featId) =>
+        catalog.TryGetById(featId, out var feat) && feat?.Category == "feat" &&
+        True(feat.Definition, "repeatableFeat");
+
+    internal static IReadOnlyDictionary<string, int>? RequiredAbilityScores(JsonElement d)
+    {
+        var result = new Dictionary<string, int>(StringComparer.Ordinal);
+        if (!d.TryGetProperty("prerequisiteAbilityScores", out var scores)) return result;
+        if (scores.ValueKind != JsonValueKind.Object) return null;
+        foreach (var score in scores.EnumerateObject())
+        {
+            if (!Ability(score.Name) || score.Value.ValueKind != JsonValueKind.Number ||
+                !score.Value.TryGetInt32(out var minimum) || minimum is < 1 or > 1000 ||
+                !result.TryAdd(score.Name, minimum)) return null;
+        }
+        return result;
+    }
+
+    private static IReadOnlyList<NativeRecipientGrantOccurrence>? AbilityAllocation(
+        JsonElement d, NativeFeatureAcquisitionIdentity identity)
+    {
+        var selection = identity.NonClass?.AbilityAllocation;
+        if (!d.TryGetProperty("abilityIncreaseOptions", out var options))
+            return selection is null ? [] : null;
+        if (!True(d, "generalFeat") || !True(d, "repeatableFeat") ||
+            options.ValueKind != JsonValueKind.Array || options.GetArrayLength() is < 1 or > 10 ||
+            selection is not { Length: > 0 and <= 80 }) return null;
+        var abilities = selection.Split(',');
+        if (abilities.Length != 2 || abilities.Any(a => !Ability(a))) return null;
+        var allocation = abilities.GroupBy(a => a, StringComparer.Ordinal)
+            .OrderBy(g => g.Key, StringComparer.Ordinal).ToArray();
+        var distribution = allocation.Select(g => g.Count()).ToArray();
+        if (!options.EnumerateArray().Any(o => o.ValueKind == JsonValueKind.Array &&
+                o.GetArrayLength() == distribution.Length && o.EnumerateArray().Zip(distribution)
+                    .All(p => p.First.ValueKind == JsonValueKind.Number &&
+                        p.First.TryGetInt32(out var value) && value == p.Second)))
+            return null;
+        return allocation.Select(g => new NativeRecipientGrantOccurrence(
+            new(identity, "ability-score:" + g.Key), "character", "ability-addition", g.Key,
+            g.Count(), "entitlement", true, null, null, null)).ToArray();
+    }
+
     // The initial opt-in format is exclusive of legacy personal mechanics.
     // Reject rather than accidentally route one feature down both grant paths.
     internal static NativeRecipientFeatureAcquisition? Read(NativeCatalogSnapshot catalog,
@@ -205,16 +255,18 @@ internal static class NativeRecipientFeatureGrants
               !Key(identity.ClassOccurrenceId) || identity.AcquisitionLevel is < 1 or > 1000)
             return null;
         var d = feature.Definition;
-        if (feat ? RequiredFeats(d) is null || d.TryGetProperty("parentClass", out _) ||
+        if (feat ? RequiredFeats(d) is null || RequiredAbilityScores(d) is null || d.TryGetProperty("parentClass", out _) ||
                 d.TryGetProperty("classLevel", out _) || d.TryGetProperty("parentSubclass", out _) ||
                 d.TryGetProperty("parentSpecialization", out _) || d.TryGetProperty("minimumBardLevel", out _) :
-                d.TryGetProperty("prerequisiteFeatIds", out _))
+                (d.TryGetProperty("prerequisiteFeatIds", out _) ||
+                 d.TryGetProperty("prerequisiteAbilityScores", out _) || d.TryGetProperty("abilityIncreaseOptions", out _) ||
+                 d.TryGetProperty("generalFeat", out _) || d.TryGetProperty("repeatableFeat", out _)))
             return null;
         if (!HasDeclaration(d) || d.EnumerateObject().Any(p => p.Name is not
             ("id" or "name" or "kind" or "source" or "description" or "parentClass" or "classLevel" or
              "parentSubclass" or "parentSpecialization" or "minimumBardLevel" or "definition" or
              "baselineStatus" or "rulesStatus" or Declaration or "companionInvocation" or "prerequisiteFeatIds" or
-             "creatureAdvancementIds")) ||
+             "creatureAdvancementIds" or "prerequisiteAbilityScores" or "generalFeat" or "repeatableFeat" or "abilityIncreaseOptions")) ||
             (d.TryGetProperty("definition", out var body) &&
                 (body.ValueKind != JsonValueKind.Object ||
                  body.EnumerateObject().Any(p => p.Name is not ("description" or "name")))) ||
@@ -239,9 +291,15 @@ internal static class NativeRecipientFeatureGrants
         }
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var grants = new List<NativeRecipientGrantOccurrence>();
+        if (feat)
+        {
+            if (AbilityAllocation(d, identity) is not { } allocation) return null;
+            grants.AddRange(allocation);
+            foreach (var grant in allocation) seen.Add(grant.Identity.GrantId);
+        }
         if (!d.TryGetProperty(Declaration, out var entries))
-            return invocation is null && advancementIds is null ? null :
-                new(identity, feature.Name, [], invocation, advancementIds);
+            return invocation is null && advancementIds is null && grants.Count == 0 ? null :
+                new(identity, feature.Name, grants.ToArray(), invocation, advancementIds);
         if (entries.ValueKind != JsonValueKind.Array || entries.GetArrayLength() is < 1 or > 32) return null;
         foreach (var g in entries.EnumerateArray())
         {
@@ -352,6 +410,13 @@ internal static class NativeRecipientFeatureGrants
                     _ => null
                 };
                 if (castingMethod is not { } method || NativeSpellCompatibility.Evaluate(facts, method).Status != "compatible")
+                    return null;
+            }
+            else if (kind == "grapple-capability")
+            {
+                if (!feat || identity.FeatureId != "feat.grappler" || effectId != "throw" ||
+                    recipient != "character" || persistence != "entitlement" || repeatable.GetBoolean() ||
+                    amount is not null || eligibility is not null || executor is not null || provider is not null)
                     return null;
             }
             else if (kind == "capability")

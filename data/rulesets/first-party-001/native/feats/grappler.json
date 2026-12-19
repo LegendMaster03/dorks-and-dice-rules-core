@@ -1,0 +1,11 @@
+{
+  "id": "feat.grappler",
+  "name": "Grappler",
+  "kind": "feat",
+  "description": "Prerequisite: Strength 13. You can use Throw against a creature you hold in an ordinary limb-based grapple. Replace one eligible attack and make the existing opposed grapple check. On a win, displace the target up to 5 feet, apply Prone, and release that hold. Throw deals no inherent damage. This feat does not alter Grapple or Pin.",
+  "generalFeat": true,
+  "prerequisiteAbilityScores": {"strength": 13},
+  "recipientGrants": [
+    {"id": "throw", "recipient": "character", "effectKind": "grapple-capability", "effectId": "throw", "persistence": "entitlement", "repeatable": false}
+  ]
+}

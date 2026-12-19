@@ -1,0 +1,13 @@
+{
+  "id": "rule.general-feat-progression",
+  "name": "General Feat Progression",
+  "kind": "ruleChapter",
+  "description": "General feat opportunities use total character level, not levels in any one class. Class-specific grants are separate. Level Band 2 and later are not defined here.",
+  "definition": {
+    "maximumCharacterLevel": 20,
+    "segments": [
+      { "interval": 4, "opportunities": 4 },
+      { "interval": 3, "opportunities": 1 }
+    ]
+  }
+}

@@ -433,6 +433,28 @@
     "inventoryRole": "historic-snapshot-only; never gate future valid catalog additions/removals"
   },
   "sourceDivergences": {
+    "feat.ability-score-improvement": {
+      "sourceBaselineStatus": "retained-native-definition",
+      "reconciliationDocument": "docs/rewrite/general-feats-band-one.md",
+      "changedPaths": [
+        "/abilityIncreaseOptions",
+        "/definition",
+        "/description",
+        "/generalFeat",
+        "/repeatableFeat"
+      ]
+    },
+    "feat.grappler": {
+      "sourceBaselineStatus": "pending-native-reconciliation",
+      "reconciliationDocument": "docs/rewrite/general-feats-band-one.md",
+      "changedPaths": [
+        "/candidateDefinitions",
+        "/description",
+        "/generalFeat",
+        "/prerequisiteAbilityScores",
+        "/recipientGrants"
+      ]
+    },
     "monster.owl": {
       "reconciliationDocument": "docs/rewrite/companion-system-integrated-core-completion-20261209.md",
       "sourceBaselineStatus": "retained-native-definition",

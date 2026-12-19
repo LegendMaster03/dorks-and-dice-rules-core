@@ -8,12 +8,12 @@ namespace RulesCore.Mechanics;
 public sealed record NativeRecipientFeatScope(Guid OwnerId, Guid CharacterId,
     long CharacterRevision, string RulesetId, string Fingerprint);
 public sealed record NativeRecipientFeatReceipt(string EventId, string FeatId,
-    string OpportunityId, string SourceOccurrenceId, long AcceptedRevision);
+    string OpportunityId, string SourceOccurrenceId, long AcceptedRevision, string? AbilityAllocation = null);
 public sealed record NativeRecipientFeatEvidence(NativeRecipientFeatScope Scope,
     IReadOnlyList<NativeRecipientFeatReceipt> ActiveReceipts,
     IReadOnlyList<string> AcceptedEventIds, IReadOnlyList<string> ConsumedOpportunityIds);
 public sealed record NativeRecipientFeatCommand(NativeRecipientFeatScope Scope, string EventId,
-    string FeatId, string OpportunityId, string SourceOccurrenceId);
+    string FeatId, string OpportunityId, string SourceOccurrenceId, string? AbilityAllocation = null);
 
 /// <summary>In-process existing owner contract. Load the authenticated
 /// character's actual current saved receipts and complete consumed event/
@@ -26,6 +26,12 @@ public interface INativeRecipientFeatAcquisitionAuthority
 {
     NativeRecipientFeatEvidence? Load(NativeRecipientFeatScope scope);
     bool AuthorizesAcquisition(NativeRecipientFeatEvidence current, NativeRecipientFeatCommand command);
+
+    // Loaded from the actual owner state. An uncommitted requested level or an
+    // ability score asserted by the client is not evidence of eligibility.
+    int? ReadEarnedCharacterLevel(NativeRecipientFeatScope scope) => null;
+    bool UsesGeneralFeatProgression(NativeRecipientFeatScope scope) => false;
+    IReadOnlyDictionary<string, int>? ReadEffectiveAbilityScores(NativeRecipientFeatScope scope) => null;
 }
 
 /// <summary>Opaque in-process restored evidence. It can only be produced by
@@ -34,12 +40,14 @@ public interface INativeRecipientFeatAcquisitionAuthority
 public sealed class NativeRestoredRecipientFeats
 {
     internal NativeRestoredRecipientFeats(NativeRecipientFeatScope scope,
-        IReadOnlyList<NativeVerifiedRecipientAcquisitionProjection> scopes)
+        IReadOnlyList<NativeVerifiedRecipientAcquisitionProjection> scopes, bool usesGeneralFeatProgression = false)
     {
         Scope = scope;
         Scopes = Array.AsReadOnly(scopes.ToArray());
+        UsesGeneralFeatProgression = usesGeneralFeatProgression;
     }
     public NativeRecipientFeatScope Scope { get; }
+    internal bool UsesGeneralFeatProgression { get; }
     public IReadOnlyList<NativeVerifiedRecipientAcquisitionProjection> Scopes { get; }
 }
 
@@ -66,7 +74,14 @@ public static class NativeRecipientFeatAcquisition
         var scopes = new List<NativeVerifiedRecipientAcquisitionProjection>();
         foreach (var receipt in receipts)
         {
-            var source = new NativeNonClassAcquisitionIdentity("feat", receipt.EventId, receipt.AcceptedRevision);
+            if (!catalog.TryGetById(receipt.FeatId, out var feat) || feat?.Category != "feat")
+                return null;
+            var general = NativeRecipientFeatureGrants.True(feat.Definition, "generalFeat");
+            if (general != (receipt.SourceOccurrenceId == NativeGeneralFeatProgression.RuleId) ||
+                general && NativeGeneralFeatProgression.Earned(catalog, int.MaxValue)
+                    ?.Any(o => o.Id == receipt.OpportunityId) != true)
+                return null;
+            var source = new NativeNonClassAcquisitionIdentity("feat", receipt.EventId, receipt.AcceptedRevision, receipt.AbilityAllocation);
             var identity = new NativeFeatureAcquisitionIdentity(receipt.FeatId, receipt.FeatId, null, 0, NonClass: source);
             if (NativeRecipientFeatureGrants.Read(catalog, identity) is not { } acquired) return null;
             // Canonical catalog data, not caller-supplied grant bodies.
@@ -86,12 +101,13 @@ public static class NativeRecipientFeatAcquisition
             receipts.Any(r => r is null || !Id(r.EventId) || !Id(r.FeatId) ||
                 !Id(r.OpportunityId) || !Id(r.SourceOccurrenceId) ||
                 r.AcceptedRevision < 0 || r.AcceptedRevision > scope.CharacterRevision ||
-                r.EventId == r.OpportunityId ||
+                r.EventId == r.OpportunityId || r.AbilityAllocation?.Length > 80 ||
                 !e.AcceptedEventIds.Contains(r.EventId, StringComparer.Ordinal) ||
                 !e.ConsumedOpportunityIds.Contains(r.OpportunityId, StringComparer.Ordinal)) ||
             receipts.Select(r => r.OpportunityId).Distinct(StringComparer.Ordinal).Count() != receipts.Count ||
             receipts.Select(r => r.EventId).Distinct(StringComparer.Ordinal).Count() != receipts.Count ||
-            receipts.Select(r => r.FeatId).Distinct(StringComparer.Ordinal).Count() != receipts.Count)
+            receipts.GroupBy(r => r.FeatId, StringComparer.Ordinal).Any(g => g.Count() > 1 &&
+                !NativeRecipientFeatureGrants.RepeatableFeat(catalog, g.Key)))
             return null;
         return e;
     }
@@ -104,7 +120,8 @@ public static class NativeRecipientFeatAcquisition
         var canonical = Canonical(catalog, scope, e.ActiveReceipts);
         return canonical is null
             ? new("unresolved-feat-history", Reason: "Exact current catalog definitions and prior prerequisite receipts required.")
-            : new("resolved", new NativeRestoredRecipientFeats(scope, canonical));
+            : new("resolved", new NativeRestoredRecipientFeats(scope, canonical, authority.UsesGeneralFeatProgression(scope) ||
+                e.ActiveReceipts.Any(r => r.SourceOccurrenceId == NativeGeneralFeatProgression.RuleId)));
     }
 
     /// <summary>Stage one receipt, never a committed entitlement. Only the
@@ -117,7 +134,7 @@ public static class NativeRecipientFeatAcquisition
         NativeRecipientFeatAcquisitionPlan Fail(string status, string reason) => new(status, Reason: reason);
         if (command is null || !Valid(catalog, command.Scope) ||
             !Id(command.EventId) || !Id(command.FeatId) || !Id(command.OpportunityId) ||
-            !Id(command.SourceOccurrenceId) || command.EventId == command.OpportunityId)
+            !Id(command.SourceOccurrenceId) || command.EventId == command.OpportunityId || command.AbilityAllocation?.Length > 80)
             return Fail("invalid-input", "Exact current scope, source opportunity and event required.");
         if (Load(catalog, command.Scope, authority) is not { } e)
             return Fail("unauthorized", "Actual current owner-loaded receipt history required.");
@@ -125,13 +142,26 @@ public static class NativeRecipientFeatAcquisition
             return Fail("unresolved-feat-history", "Existing earned feat history unresolved.");
         if (NativeAcquisitionReceiptHistory.Consumed(e.AcceptedEventIds, e.ConsumedOpportunityIds,
                 command.EventId, command.OpportunityId) ||
-            e.ActiveReceipts.Any(r => r.FeatId == command.FeatId))
+            e.ActiveReceipts.Any(r => r.FeatId == command.FeatId) &&
+                !NativeRecipientFeatureGrants.RepeatableFeat(catalog, command.FeatId))
             return Fail("duplicate-acquisition", "The event, opportunity or nonrepeatable feat is already used.");
         if (!authority.AuthorizesAcquisition(e, command))
             return Fail("unauthorized", "The existing acquisition owner did not verify the source opportunity and costs.");
+        if (!catalog.TryGetById(command.FeatId, out var feat) || feat?.Category != "feat" ||
+            NativeRecipientFeatureGrants.RequiredAbilityScores(feat.Definition) is not { } minima)
+            return Fail("ineligible", "A valid native feat definition and prerequisites are required.");
+        if (NativeRecipientFeatureGrants.True(feat.Definition, "generalFeat") &&
+            (command.SourceOccurrenceId != NativeGeneralFeatProgression.RuleId ||
+             authority.ReadEarnedCharacterLevel(command.Scope) is not int total ||
+             NativeGeneralFeatProgression.Earned(catalog, total)?.Any(o => o.Id == command.OpportunityId) != true))
+            return Fail("ineligible", "The owner has not earned this shared character-level feat opportunity.");
+        if (minima.Count > 0 &&
+            (authority.ReadEffectiveAbilityScores(command.Scope) is not { } scores ||
+             minima.Any(p => !scores.TryGetValue(p.Key, out var score) || score < p.Value)))
+            return Fail("ineligible", "The current owner-verified ability scores do not meet the prerequisite.");
         var nextScope = command.Scope with { CharacterRevision = command.Scope.CharacterRevision + 1 };
         var receipt = new NativeRecipientFeatReceipt(command.EventId, command.FeatId, command.OpportunityId,
-            command.SourceOccurrenceId, nextScope.CharacterRevision);
+            command.SourceOccurrenceId, nextScope.CharacterRevision, command.AbilityAllocation);
         if (Canonical(catalog, nextScope, e.ActiveReceipts.Append(receipt).ToArray()) is null)
             return Fail("ineligible", "Opted-in feat and earlier prerequisite receipts required.");
         return new("ready-for-owner-commit", command.Scope, receipt);
