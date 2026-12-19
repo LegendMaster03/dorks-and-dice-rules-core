@@ -23,7 +23,7 @@ public sealed class NativeOrdinaryAttackProjectionTests
         Assert.NotNull(action.OrdinaryAccuracy);
         Assert.Equal("resolved", action.OrdinaryAccuracy!.Status);
         Assert.Equal("preview", action.OrdinaryAccuracy.Scope);
-        Assert.Null(action.OrdinaryDamage);
+        Assert.Equal(3, Assert.Single(action.OrdinaryDamage!).Modifier);
         var attack = Assert.Single(action.OrdinaryAccuracy.Options!);
         Assert.Equal("strength", attack.GoverningAbility);
         Assert.Equal(0, attack.BaseAttackBonus);

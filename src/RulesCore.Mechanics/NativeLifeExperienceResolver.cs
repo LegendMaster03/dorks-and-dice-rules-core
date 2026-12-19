@@ -89,7 +89,8 @@ public sealed record NativeLifeExperienceResult(
     IReadOnlyList<string>? UnresolvedAppliedTrainingTargetIds = null,
     // Only source-local independently selected qualifications, not inventory
     // acquisition or whole-character authority. Null denotes missing coverage.
-    NativeEquipmentQualificationProjection? ResolvedEquipment = null);
+    NativeEquipmentQualificationProjection? ResolvedEquipment = null,
+    IReadOnlyList<NativeLifeExperienceGrant>? ResolvedLanguageGrants = null);
 
 /// <summary>
 /// Source-local selection and grant derivation over the native snapshot. The
@@ -189,7 +190,9 @@ public sealed class NativeLifeExperienceResolver(NativeCatalogSnapshot catalog)
                 localTraining is not null && !unknownTrainingCoverage
                     ? unresolvedAppliedTraining.Order(StringComparer.Ordinal).ToArray() : null,
                 resolveIndependentTraining && sourcesValidated && authorization is not null &&
-                    !invalid && equipmentPathsComplete && equipment?.Status == "resolved" ? equipment : null);
+                    !invalid && equipmentPathsComplete && equipment?.Status == "resolved" ? equipment : null,
+                resolveIndependentTraining && sourcesValidated && authorization is not null
+                    ? grants.Where(grant => grant.Kind == "language").ToArray() : null);
         }
 
         if (!ValidProposal(proposal, resolveIndependentTraining))
