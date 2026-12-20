@@ -83,6 +83,7 @@ public static class NativeMechanicsEndpoints
             group.MapVerifiedClassDecisionPlanning();
             group.MapVerifiedGeneralFeatPlanning();
             group.MapVerifiedRestPlanning();
+            group.MapVerifiedManualHealthPlanning();
             group.MapVerifiedMagicPlanning();
             group.MapVerifiedScopedSkillCheck();
             group.MapVerifiedOriginDirectChoices();

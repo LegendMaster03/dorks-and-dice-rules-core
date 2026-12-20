@@ -27,6 +27,40 @@ public sealed class NativeAuthenticatedApiTests
          {"id":"condition.prone","name":"Prone","kind":"condition"}]
         """;
 
+    [Fact]
+    public async Task ManualHealthPlanRequiresSheetDelegationAndReturnsBoundBeforeAndAfter()
+    {
+        const string endpoint = "/api/mechanics/v1/characters/health/adjust/plan";
+        await using var f = await Fixture.StartAsync(source: "character-sheet");
+        var id = Guid.NewGuid();
+        var eventId = Guid.NewGuid();
+        var fingerprint = f.Store.Snapshot!.Fingerprint;
+        var payload = new NativeManualHealthEndpoints.Request(id, 2, Ruleset, fingerprint, eventId, "damage", 7,
+            false, new(id.ToString("D"), 2, 7, 4, new("active-grant", 2), false, false, []));
+        using var denied = await f.Client.PostAsJsonAsync(endpoint, payload);
+        Assert.Equal(HttpStatusCode.Unauthorized, denied.StatusCode);
+        async Task<HttpResponseMessage> Send(NativeManualHealthEndpoints.Request body)
+        {
+            using var request = f.Authorized(endpoint);
+            request.Method = HttpMethod.Post;
+            request.Content = JsonContent.Create(body);
+            return await f.Client.SendAsync(request);
+        }
+        using var wrongOwner = await Send(payload with { CharacterId = Guid.NewGuid() });
+        Assert.Equal(HttpStatusCode.BadRequest, wrongOwner.StatusCode);
+        using var response = await Send(payload);
+        response.EnsureSuccessStatusCode();
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var plan = json.RootElement;
+        Assert.Equal(eventId, plan.GetProperty("eventId").GetGuid());
+        Assert.Equal(4, plan.GetProperty("previousHealth").GetProperty("currentHitPoints").GetInt32());
+        var result = plan.GetProperty("result");
+        Assert.Equal(2, result.GetProperty("temporaryHitPointsLost").GetInt32());
+        Assert.Equal(0, result.GetProperty("state").GetProperty("currentHitPoints").GetInt32());
+        Assert.Equal(JsonValueKind.Null, result.GetProperty("state").GetProperty("temporaryHitPoints").ValueKind);
+        Assert.Equal(0, result.GetProperty("state").GetProperty("deathSaveFailures").GetInt32());
+    }
+
     private sealed class SiteHandler(string? source = null, string mode = "dorks-and-dice",
         bool dm = false) : HttpMessageHandler
     {
