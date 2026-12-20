@@ -2,7 +2,8 @@
   "id": "feat.two-weapon-fighting",
   "name": "Two-Weapon Fighting",
   "kind": "feat",
-  "baselineStatus": "deferred-from-beta",
+  "baselineStatus": "retained-native-definition",
+  "nativeSelection": "deferred-from-beta",
   "definition": {
     "category": "FS",
     "prerequisite": [

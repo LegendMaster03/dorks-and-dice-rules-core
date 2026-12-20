@@ -51,7 +51,7 @@ class SelectedSharedRulesTests(unittest.TestCase):
         self.assertEqual("independent", economy["defaultBudgetPolicyId"])
         self.assertFalse((NATIVE / "feats/two-weapon-fighting.json").exists())
         self.assertEqual("deferred-from-beta", json.loads(
-            (NATIVE.parent / "working/feats/two-weapon-fighting.json").read_text())["baselineStatus"])
+            (NATIVE.parent / "working/feats/two-weapon-fighting.json").read_text())["nativeSelection"])
 
     def test_grapple_requires_touch_then_opposed_check(self):
         grapple=self.read("grapple-procedure.json")
