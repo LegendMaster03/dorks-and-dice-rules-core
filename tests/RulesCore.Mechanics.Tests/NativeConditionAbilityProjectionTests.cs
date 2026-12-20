@@ -55,4 +55,28 @@ public sealed class NativeConditionAbilityProjectionTests
         Assert.Equal(10, Value(overlap, "ac.base"));
         Assert.Equal(8, Value(overlap, "ability.strength.score"));
     }
+    [Fact]
+    public void FractionalWalkingSpeedSurvivesTheCharacterProjection()
+    {
+        var catalog = Catalog();
+        var projector = new NativeCharacterProjector(catalog);
+        var scores = new Dictionary<string, int> {
+            ["strength"] = 10, ["dexterity"] = 12, ["constitution"] = 10,
+            ["intelligence"] = 10, ["wisdom"] = 10, ["charisma"] = 10
+        };
+        var root = new NativeCharacterRequest(catalog.RulesetId, catalog.Fingerprint, scores, [],
+            ConditionIds: ["condition.blinded"], BaseWalkSpeed: 25);
+        var fraction = projector.Project(root).Values["movement.walk"];
+        Assert.Equal("resolved", fraction.Status);
+        Assert.Null(fraction.Value);
+        Assert.Equal(12.5m, fraction.ExactValue);
+
+        var whole = projector.Project(root with { BaseWalkSpeed = 30 }).Values["movement.walk"];
+        Assert.Equal(15, whole.Value);
+        Assert.Null(whole.ExactValue);
+        var grappled = projector.Project(root with
+            { ConditionIds = ["condition.blinded", "condition.grappled"] }).Values["movement.walk"];
+        Assert.Equal(0, grappled.Value);
+        Assert.Null(grappled.ExactValue);
+    }
 }

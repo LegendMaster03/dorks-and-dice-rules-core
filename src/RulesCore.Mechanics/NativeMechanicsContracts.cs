@@ -58,7 +58,11 @@ public sealed record NativeNumeric(string Status, int? Value = null, string? Rea
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     string? LevelName = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    int? MaximumLevel = null);
+    int? MaximumLevel = null,
+    // Movement can resolve to a fractional number of feet. Leave the existing
+    // integer shape unchanged everywhere else.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    decimal? ExactValue = null);
 public sealed record NativeIssue(string Code, string Path, string Detail);
 public sealed record NativeResource(string Id, int Maximum, int? Current,
     string Recovery, int? SpellLevel = null);

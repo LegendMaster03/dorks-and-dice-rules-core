@@ -168,6 +168,7 @@ public static partial class NativeConditionEffects
         var effective = new Dictionary<string, int>(contributions, StringComparer.Ordinal);
         var positiveDexterityDenied = false;
         var dodgeDenied = false;
+        int? replacementDexterity = null;
         if (relativeSize is int size) effective["size"] = size;
         var additive = new List<int>();
         var groups = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -211,6 +212,23 @@ public static partial class NativeConditionEffects
                         }
                     }
                     break;
+                case "set-effective-ability-score" when
+                    ReadString(effect, "defense") == "armor-class" &&
+                    ReadString(effect, "ability") == "dexterity" &&
+                    ReadInt(effect, "value") is int score && score == 0 &&
+                    ReadInt(effect, "modifier") is int modifierFromScore &&
+                    modifierFromScore == NativeStatisticArithmetic.AbilityModifier(score) &&
+                    HasExactStrings(effect, "supersedes", ["positive-dexterity", "dodge"]) &&
+                    HasExactStrings(effect, "appliesTo", ["normal", "touch", "flat-footed", "touch-flat-footed"]):
+                    if (replacementDexterity is int prior && prior != modifierFromScore)
+                        issues.Add(new("defense-stacking-unresolved", id,
+                            "Distinct effective Dexterity replacements require a stacking decision."));
+                    else
+                        replacementDexterity = modifierFromScore;
+                    positiveDexterityDenied = true;
+                    dodgeDenied = true;
+                    effective["dodge"] = 0;
+                    break;
                 case "add-modifier" when ReadString(effect, "defense") == "armor-class" &&
                     ReadInt(effect, "value") is int modifier:
                     var group = ReadString(effect, "nonStackingGroup");
@@ -224,6 +242,9 @@ public static partial class NativeConditionEffects
                     break;
             }
         }
+        // Apply the replacement once after scanning suppression effects. It
+        // supersedes the Dexterity contribution, not the actor's saved score.
+        if (replacementDexterity.HasValue) effective["dexterity"] = replacementDexterity.Value;
         if (additive.Count > 1)
             issues.Add(new("defense-stacking-unresolved", "armor-class",
                 "Multiple ungrouped condition modifiers need a stacking decision."));
@@ -240,6 +261,12 @@ public static partial class NativeConditionEffects
         return new(new("resolved", checked(baseValue + profileModifier)), issues);
     }
 
+    private static bool HasExactStrings(JsonElement effect, string key, string[] expected) =>
+        effect.TryGetProperty(key, out var property) && property.ValueKind == JsonValueKind.Array &&
+        property.GetArrayLength() == expected.Length &&
+        property.EnumerateArray().All(x => x.ValueKind == JsonValueKind.String) &&
+        expected.ToHashSet(StringComparer.Ordinal).SetEquals(property.EnumerateArray().Select(x => x.GetString()!));
+
     public static NativeConditionCalculation WalkSpeed(NativeCatalogSnapshot catalog,
         IReadOnlyList<string> conditionIds, int baseSpeed,
         NativeEffectContext? facts = null)
@@ -247,7 +274,7 @@ public static partial class NativeConditionEffects
         var issues = new List<NativeIssue>();
         if (baseSpeed < 0) return new(new("invalid-input", null, "Base speed can not be negative."),
             [new("invalid-speed", "movement.walk", "Negative speed.")]);
-        var value = (double)baseSpeed;
+        var value = (decimal)baseSpeed;
         var forcedZero = false;
         foreach (var (id, effect) in Effects(catalog, conditionIds, issues))
         {
@@ -267,7 +294,7 @@ public static partial class NativeConditionEffects
                     value = 0;
                     break;
                 case "multiply" when effect.TryGetProperty("factor", out var factor) &&
-                     factor.ValueKind == JsonValueKind.Number && factor.TryGetDouble(out var multiplier) &&
+                     factor.ValueKind == JsonValueKind.Number && factor.TryGetDecimal(out var multiplier) &&
                      multiplier >= 0 && multiplier <= 1:
                     if (!forcedZero) value *= multiplier;
                     break;
@@ -277,9 +304,10 @@ public static partial class NativeConditionEffects
                     break;
             }
         }
-        if (issues.Count != 0 || !double.IsFinite(value) || value % 1 != 0 || value > int.MaxValue)
-            return new(new("unsupported", null, "Speed modifiers or rounding remain unresolved."), issues);
-        return new(new("resolved", (int)value), issues);
+        if (issues.Count != 0 || value > int.MaxValue)
+            return new(new("unsupported", null, "Speed modifiers remain unresolved."), issues);
+        return new(value % 1 == 0 ? new("resolved", (int)value) :
+            new("resolved", ExactValue: value), issues);
     }
 
     /// <summary>
