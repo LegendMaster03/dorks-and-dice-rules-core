@@ -88,6 +88,14 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
                "definition":{"str":10,"dex":12,"hp":{"average":6},"ac":[12],"action":[{"name":"Bite","entries":["Source prose"]}]}}
             ]}
             """);
+        File.WriteAllText(Path.Combine(native, "speed-condition-fixtures.json"), """
+            [
+              {"id":"condition.speed-fixture-a","kind":"condition","name":"Speed Fixture A",
+               "effects":[{"type":"speed","operation":"multiply","factor":0.5}]},
+              {"id":"condition.speed-fixture-b","kind":"condition","name":"Speed Fixture B",
+               "effects":[{"type":"speed","operation":"multiply","factor":0.5}]}
+            ]
+            """);
         File.WriteAllText(Path.Combine(native, "rider-condition.json"),
             """{"id":"condition.rider-fixture","name":"Rider Fixture","kind":"condition","effects":[]}""");
         File.WriteAllText(Path.Combine(native, "skill.json"),
@@ -476,6 +484,24 @@ public sealed class NativeEffectiveCreatureTests : IDisposable
         string definition = "monster.native-test-runner") =>
         new(catalog.RulesetId, catalog.Fingerprint, definition, occurrence, [],
             VerifiedFunctionalAnatomyIds: definition == "monster.native-test-runner" ? ["jaw"] : ["talons"]);
+
+    [Fact]
+    public void EffectiveCreaturePreservesFractionalMovementWithoutChangingBaseSpeeds()
+    {
+        var request = Request(definition: "monster.native-test-winged");
+        var projection = projector.ProjectEffective(request with
+            { ConditionIds = ["condition.speed-fixture-a", "condition.speed-fixture-b"] });
+        var walk = projection.Values["movement.walk"];
+        var fly = projection.Values["movement.fly"];
+        Assert.Equal("resolved", walk.Status);
+        Assert.Null(walk.Value);
+        Assert.Equal(2.5m, walk.ExactValue);
+        Assert.Equal("resolved", fly.Status);
+        Assert.Null(fly.Value);
+        Assert.Equal(12.5m, fly.ExactValue);
+        Assert.Equal(10, projection.Values["movement.walk.base"].Value);
+        Assert.Equal(50, projection.Values["movement.fly.base"].Value);
+    }
 
     private sealed class FoundationAuthority(NativeCreatureFoundationEvidence? evidence)
         : INativeCreatureFoundationReadAuthority

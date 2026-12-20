@@ -631,8 +631,9 @@ internal static class NativeEffectiveCreature
                 else
                 {
                     var adjusted = factors.HardZero ? 0m : speed * factors.Multiplier;
-                    if (adjusted % 1 != 0) Unknown(key, "Speed rounding unresolved.");
-                    else values[key] = new("resolved", (int)adjusted);
+                    values[key] = adjusted % 1 == 0
+                        ? new("resolved", (int)adjusted)
+                        : new("resolved", ExactValue: adjusted);
                 }
             }
         }

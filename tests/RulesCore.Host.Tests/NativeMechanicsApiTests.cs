@@ -1431,6 +1431,60 @@ public sealed class NativeMechanicsApiTests
     }
 
     [Fact]
+    public async Task VerifiedBiologicalPreviewProjectsManifestedNativeTremorsense()
+    {
+        await using var fixture = new Fixture();
+        await fixture.StartAsync("PublicOnly", "character-sheet", ordinary: true,
+            realNativeContent: true, dm: true);
+        var catalog = fixture.App.Services.GetRequiredService<NativeCatalogStore>().Snapshot!;
+        var draft = new NativeOriginProposal("verified-native-tremorsense", NativeOriginIntent.Mixed,
+            new("rule.creature-origination", "biological"),
+            [new("dwarf", new(NativeOriginInputKind.BiologicalParent),
+                new(NativeOriginSourceKind.Native, "species.dwarf")),
+             new("human", new(NativeOriginInputKind.BiologicalParent),
+                new(NativeOriginSourceKind.Native, "species.human"))], [], []);
+        async Task<(HttpStatusCode, JsonElement)> Send(NativeOriginProposal proposal)
+        {
+            using var request = fixture.Authenticated(HttpMethod.Post,
+                "/api/mechanics/v1/origins/biological/verified-preview", JsonContent.Create(new
+                {
+                    characterId = SupernaturalCharacter, rulesetId = catalog.RulesetId,
+                    fingerprint = catalog.Fingerprint, proposal
+                }));
+            using var response = await fixture.Client.SendAsync(request);
+            return (response.StatusCode, await response.Content.ReadFromJsonAsync<JsonElement>());
+        }
+        var (discoveryStatus, discovery) = await Send(draft);
+        Assert.Equal(HttpStatusCode.OK, discoveryStatus);
+        Assert.False(discovery.GetProperty("committed").GetBoolean());
+        var offers = discovery.GetProperty("result").GetProperty("evaluatedProposal")
+            .GetProperty("candidates").Deserialize<NativeOriginCandidate[]>(
+                new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+        var foundation = offers.Where(x => x.ContributorId == "dwarf" &&
+            x.Identity.IntrinsicSlotId is "creatureType" or "size" or "walkingSpeedFeet").ToArray();
+        Assert.Equal(3, foundation.Length);
+        var tremorsense = Assert.Single(offers, x => x.ContributorId == "dwarf" &&
+            x.Identity.MechanicalDefinitionId == "trait.stonebound-tremorsense");
+        var selected = draft with
+        {
+            Manifestations = [..foundation.Select((x, i) =>
+                new NativeOriginManifestation("foundation-" + i, x.Id, SelectedValue: x.OfferedValue)),
+                new("stonebound-sense", tremorsense.Id)],
+            BiologicalTransmission = new(foundation.Append(tremorsense).Select(x => x.Id).ToArray())
+        };
+        var (status, body) = await Send(selected);
+        Assert.Equal(HttpStatusCode.OK, status);
+        var result = body.GetProperty("result");
+        Assert.Equal((int)NativeOriginConstructionStatus.Authorized, result.GetProperty("status").GetInt32());
+        Assert.Equal("within-allowance", result.GetProperty("creationAllocation").GetProperty("status").GetString());
+        Assert.False(body.GetProperty("committed").GetBoolean());
+        var sense = Assert.Single(body.GetProperty("tremorsense").GetProperty("senses").EnumerateArray());
+        Assert.Equal("trait.stonebound-tremorsense", sense.GetProperty("definitionId").GetString());
+        Assert.Equal(60, sense.GetProperty("rangeFeet").GetInt32());
+        Assert.Equal("stone", Assert.Single(sense.GetProperty("contactMaterials").EnumerateArray()).GetString());
+    }
+
+    [Fact]
     public async Task VerifiedMixedBiologicalHttpAuthorizesNativeSkillChoices()
     {
         var provider = new VerifiedBiologicalTestAuthority();
