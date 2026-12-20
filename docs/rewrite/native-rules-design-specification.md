@@ -95,7 +95,7 @@ Dorks & Dice is designed to be played with or without computer assistance. Digit
 
 **Legitimate exceptions:** Rules whose fiction or operation genuinely depends on a day boundary or elapsed calendar time may retain day-based tracking; the owner cited **some magic items** and **optional survival rules**. Do not automatically make every magic item daily or change explicitly selected longer cooldowns, multi-day consequences, environmental calendars, or other justified durations into Long-Rest recovery. In particular, previously approved class-specific cooldowns such as Cleric Divine Supplication's seven-day success cooldown remain in effect unless separately revisited.
 
-**Implementation distinction:** “Once per Long Rest” means a use resets when the character completes a qualifying Long Rest, not merely at midnight or the passage of 24 hours. The rules controlling when rests can be taken remain shared subsystem rules; this policy does not grant additional rests, uses, or reaction resources.
+**Implementation distinction:** “Once per Long Rest” means a use resets when the character completes a qualifying Long Rest, not merely at midnight or the passage of 24 hours. The approved beta qualification rules are in [Short and Long Rests](../../data/rulesets/first-party-001/native/rest-recovery-policy.json). The GM confirms completion; the Sheet does not time, qualify, or ration rests.
 
 ### Revision-family source review — owner clarification (2026-10-23)
 
@@ -620,7 +620,7 @@ These examples exclude static damage bonuses and other dice deliberately. The ow
 
 ### November 24 combat-kernel integration status (implementation branch, not an approval)
 
-The emerging combat kernel retains the Standard and Complex Combatant classification as distinct statblock models with shared attack and condition contracts. The [combatant model specification](combatant-models-design-20261112.md) and native `combatant-models.json` identify which capabilities are approved direction and which require further design. A separate [resource-budget protocol](combat-action-budget-playtest.md) supports two **unapproved** encounter-level reaction/Bonus Action availability policies without altering abilities, and the [first attack-check slice](combat-kernel-first-slice-20261124.md) reuses NativeRolls, NativeDefenses and NativeConditionEffects. This is a calculation preview, not a complete combat executor or an active encounter rule. Hit-point application, critical damage, attack authorization, complex creature transitions and consumer integration remain unfinished. The parked relative-size Touch AC idea is recorded in native `defenses.json`, not applied.
+The emerging combat kernel retains the Standard and Complex Combatant classification as distinct statblock models with shared attack and condition contracts. The [combatant model specification](combatant-models-design-20261112.md) and native `combatant-models.json` identify which capabilities are approved direction and which require further design. A separate [resource-budget protocol](combat-action-budget-playtest.md) supports two encounter-level Reaction/Bonus Action policies (independent is the approved tabletop beta default; shared-end-turn is experimental) without altering abilities, and the [first attack-check slice](combat-kernel-first-slice-20261124.md) reuses NativeRolls, NativeDefenses and NativeConditionEffects. This is a calculation preview, not a complete combat executor or an active encounter rule. Hit-point application, critical damage, attack authorization, complex creature transitions and consumer integration remain unfinished. The parked relative-size Touch AC idea is recorded in native `defenses.json`, not applied.
 
 ## Unified action economy — design direction and provisional mapping
 
@@ -675,7 +675,7 @@ A 5e-style Extra Attack and a 3.5-style full attack must be allowed to have diff
 
 **Owner-approved default (2026-12-03):** Under Standard Initiative, a combatant's turn begins and ends at its individual initiative boundaries. Under Block Initiative, all members' turns begin when their block begins and end when their block ends. Allies may interleave eligible activities without declaring separate turns or losing participation merely because they have spent their ordinary Action. Full-Turn Action restrictions apply across that combatant's turn, which ordinarily spans the block under Block Initiative. Resources, restrictions and effects remain individual; no party-wide resource pool is created. Apply resource refresh and start/end-of-turn effects at the corresponding boundaries, with the DM determining sequence if simultaneous effects interact. Spending all resources does not itself end a turn or trigger a refresh. The DM may adjudicate individual boundaries instead; ordinarily each combatant receives one start and one end event per round, without duplicate processing. Explicit additional turns or initiative-specific exceptions retain their own rules.
 
-This sets boundary timing, not the selection of either experimental Bonus Action/Reaction policy, or a change to Block Initiative's existing grouping rules; shared duration and interruption rules apply separately.
+These boundaries do not change Block Initiative grouping. The approved beta uses independent Bonus Action and Reaction allowances, both refreshing at the start of the combatant’s own turn. Shared end-of-turn accounting remains a comparison only.
 
 
 **Standard initiative and Block Initiative are alternative turn-order procedures**; neither is a hidden prerequisite for normal attacks, maneuvers, Weapon Mastery or optional combos. The table's selected procedure governs **whose turn or block is active**. The unified action model governs **what each actor can do** without imposing an initiative choice. Use the approved boundaries for start/end-of-turn effects and selected resource refresh; reconcile duration arithmetic, opportunity attacks, interrupts and cooperative contributions under **both** turn-order options. Never assume one pooled party-wide action budget from Block Initiative.
@@ -690,7 +690,7 @@ Reaction timing is before, during, or after the triggering event's resolution as
 
 An interruption may leave the original activity unaffected, change its circumstances, remove a prerequisite, delay it, or explicitly cancel it. Re-evaluate eligibility and resume if valid; specific rules govern failure, cancellation and resource commitment or settlement. No universal refund or forfeiture policy is imposed. This preserves the native casting lifecycle's separately gated interruption settlement.
 
-Reconcile 3.x Immediate Actions into native Reactions, reviewing individual timing, requirements, effects and meaningful additional costs. Do not automatically import historical expenditure against the next Swift Action. The two experimental Bonus Action/Reaction resource policies remain independent and unselected.
+Reconcile 3.x Immediate Actions into native Reactions, reviewing individual timing, requirements, effects and meaningful additional costs. Do not automatically import historical expenditure against the next Swift Action. Use the independent allowances for the beta baseline.
 
 ### Combat Group terminology — owner approval (2026-12-03)
 
@@ -748,9 +748,9 @@ Persistent effects continue through entering, leaving and subsequent combat enco
 
 - **Move-equivalent conversion:** Establish individual activity costs and restrictions using the approved Action, Bonus Action, movement allowance or free activity categories; the choice to reconcile individually and retain movement as an available cost is settled.
 - **Full-turn operations:** The ordinary Full-Turn Action restrictions are established above; reconcile individual activity costs, movement exceptions, interruption and resolution timing. There is no default five-foot allowance or separate universal five-foot-step action; an activity may expressly permit limited movement.
-- **Bonus Action/Reaction relationship:** Swift and Bonus Action unification and Immediate Action mapping to Reaction are approved. Select the experimental resource policy through playtesting; reconcile individual additional costs, opportunity triggers and any exceptional Reaction grants.
+- **Bonus Action/Reaction relationship:** Swift and Bonus Action unification and Immediate Action mapping to Reaction are approved. Independent allowances are the beta default. Compare the shared policy separately; reconcile any exceptional Reaction grants individually.
 - **Action substitution:** The ordinary Action can pay for an eligible Bonus Action or provide extra movement via Dash; reverse substitution is not permitted. Determine individual activity restrictions and implementation edge cases without reopening this rule.
-- **Eligibility and refresh:** The ordinary turn boundaries and object interaction allowance are approved; the experimental Bonus Action/Reaction policy selection, explicit exceptional grants, and interruption interactions remain open.
+- **Eligibility and refresh:** The ordinary turn boundaries and object interaction allowance are approved; explicit exceptional grants and interruption interactions remain open.
 
 These questions refine the unified action economy; **they do not reopen the owner's decisions to unify action economy, use 5.x-style splittable movement by default, or retain explicit full-turn restrictions where a rule requires them**.
 
