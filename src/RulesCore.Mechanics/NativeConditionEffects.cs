@@ -168,6 +168,7 @@ public static partial class NativeConditionEffects
         var effective = new Dictionary<string, int>(contributions, StringComparer.Ordinal);
         var positiveDexterityDenied = false;
         var dodgeDenied = false;
+        int? replacementDexterity = null;
         if (relativeSize is int size) effective["size"] = size;
         var additive = new List<int>();
         var groups = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -211,6 +212,23 @@ public static partial class NativeConditionEffects
                         }
                     }
                     break;
+                case "set-effective-ability-score" when
+                    ReadString(effect, "defense") == "armor-class" &&
+                    ReadString(effect, "ability") == "dexterity" &&
+                    ReadInt(effect, "value") is int score && score == 0 &&
+                    ReadInt(effect, "modifier") is int modifierFromScore &&
+                    modifierFromScore == NativeStatisticArithmetic.AbilityModifier(score) &&
+                    HasExactStrings(effect, "supersedes", ["positive-dexterity", "dodge"]) &&
+                    HasExactStrings(effect, "appliesTo", ["normal", "touch", "flat-footed", "touch-flat-footed"]):
+                    if (replacementDexterity is int prior && prior != modifierFromScore)
+                        issues.Add(new("defense-stacking-unresolved", id,
+                            "Distinct effective Dexterity replacements require a stacking decision."));
+                    else
+                        replacementDexterity = modifierFromScore;
+                    positiveDexterityDenied = true;
+                    dodgeDenied = true;
+                    effective["dodge"] = 0;
+                    break;
                 case "add-modifier" when ReadString(effect, "defense") == "armor-class" &&
                     ReadInt(effect, "value") is int modifier:
                     var group = ReadString(effect, "nonStackingGroup");
@@ -224,6 +242,9 @@ public static partial class NativeConditionEffects
                     break;
             }
         }
+        // Apply the replacement once after scanning suppression effects. It
+        // supersedes the Dexterity contribution, not the actor's saved score.
+        if (replacementDexterity.HasValue) effective["dexterity"] = replacementDexterity.Value;
         if (additive.Count > 1)
             issues.Add(new("defense-stacking-unresolved", "armor-class",
                 "Multiple ungrouped condition modifiers need a stacking decision."));
@@ -240,6 +261,12 @@ public static partial class NativeConditionEffects
         return new(new("resolved", checked(baseValue + profileModifier)), issues);
     }
 
+    private static bool HasExactStrings(JsonElement effect, string key, string[] expected) =>
+        effect.TryGetProperty(key, out var property) && property.ValueKind == JsonValueKind.Array &&
+        property.GetArrayLength() == expected.Length &&
+        property.EnumerateArray().All(x => x.ValueKind == JsonValueKind.String) &&
+        expected.ToHashSet(StringComparer.Ordinal).SetEquals(property.EnumerateArray().Select(x => x.GetString()!));
+
     public static NativeConditionCalculation WalkSpeed(NativeCatalogSnapshot catalog,
         IReadOnlyList<string> conditionIds, int baseSpeed,
         NativeEffectContext? facts = null)
@@ -247,7 +274,7 @@ public static partial class NativeConditionEffects
         var issues = new List<NativeIssue>();
         if (baseSpeed < 0) return new(new("invalid-input", null, "Base speed can not be negative."),
             [new("invalid-speed", "movement.walk", "Negative speed.")]);
-        var value = (double)baseSpeed;
+        var value = (decimal)baseSpeed;
         var forcedZero = false;
         foreach (var (id, effect) in Effects(catalog, conditionIds, issues))
         {
@@ -267,7 +294,7 @@ public static partial class NativeConditionEffects
                     value = 0;
                     break;
                 case "multiply" when effect.TryGetProperty("factor", out var factor) &&
-                     factor.ValueKind == JsonValueKind.Number && factor.TryGetDouble(out var multiplier) &&
+                     factor.ValueKind == JsonValueKind.Number && factor.TryGetDecimal(out var multiplier) &&
                      multiplier >= 0 && multiplier <= 1:
                     if (!forcedZero) value *= multiplier;
                     break;
@@ -277,9 +304,10 @@ public static partial class NativeConditionEffects
                     break;
             }
         }
-        if (issues.Count != 0 || !double.IsFinite(value) || value % 1 != 0 || value > int.MaxValue)
-            return new(new("unsupported", null, "Speed modifiers or rounding remain unresolved."), issues);
-        return new(new("resolved", (int)value), issues);
+        if (issues.Count != 0 || value > int.MaxValue)
+            return new(new("unsupported", null, "Speed modifiers remain unresolved."), issues);
+        return new(value % 1 == 0 ? new("resolved", (int)value) :
+            new("resolved", ExactValue: value), issues);
     }
 
     /// <summary>
@@ -345,6 +373,39 @@ public static partial class NativeConditionEffects
         return matched;
     }
 
+    // Resolve one unconditional, bounded condition delta for the authored
+    // Strength/Dexterity cases. Constitution needs a separate HP transition
+    // policy; distinct overlapping effects still need a stacking policy.
+    internal sealed record AbilityScoreAdjustment(int Amount, int Minimum)
+    {
+        internal int? Apply(int basis)
+        {
+            var score = Math.Max(Minimum, basis + Amount);
+            return score is >= 0 and <= 1000 ? score : null;
+        }
+    }
+
+    internal static IReadOnlyDictionary<string, AbilityScoreAdjustment> AbilityScoreAdjustments(
+        NativeCatalogSnapshot catalog, IReadOnlyList<string> conditionIds)
+    {
+        return Effects(catalog, conditionIds, [])
+            .Select(pair => pair.Effect)
+            .Where(effect => ReadString(effect, "type") == "effective-ability-score")
+            .GroupBy(effect => ReadString(effect, "ability"))
+            .Where(group => group.Key is "strength" or "dexterity")
+            .Where(group => group.Count() == 1)
+            .Select(group => (Ability: group.Key!, Effect: group.Single()))
+            .Where(pair => ReadString(pair.Effect, "operation") == "add" &&
+                !pair.Effect.TryGetProperty("when", out _) &&
+                pair.Effect.TryGetProperty("affectsDerivedStatistics", out var derived) &&
+                derived.ValueKind == JsonValueKind.True &&
+                ReadInt(pair.Effect, "value") is >= -1000 and <= 1000 &&
+                ReadInt(pair.Effect, "minimum") is >= 0 and <= 1000)
+            .ToDictionary(pair => pair.Ability,
+                pair => new AbilityScoreAdjustment(ReadInt(pair.Effect, "value")!.Value,
+                    ReadInt(pair.Effect, "minimum")!.Value), StringComparer.Ordinal);
+    }
+
     /// <summary>
     /// Keep unrelated character numbers when a condition only changes roll mode.
     /// Numeric condition effects not yet evaluated must invalidate their dependent
@@ -352,7 +413,7 @@ public static partial class NativeConditionEffects
     /// </summary>
     public static void WithholdUnsupportedCharacterValues(NativeCatalogSnapshot catalog,
         IReadOnlyList<string> conditionIds, IDictionary<string, NativeNumeric> values,
-        List<NativeIssue> issues)
+        List<NativeIssue> issues, IReadOnlySet<string>? appliedAbilityEffects = null)
     {
         var conditionIssues = new List<NativeIssue>();
         var abilities = new HashSet<string>(StringComparer.Ordinal);
@@ -367,7 +428,7 @@ public static partial class NativeConditionEffects
                 var ability = ReadString(effect, "ability");
                 if (ability is null) conditionIssues.Add(new(
                     "condition-ability-unresolved", id, "Condition ability target is missing."));
-                else abilities.Add(ability);
+                else if (appliedAbilityEffects?.Contains(ability) != true) abilities.Add(ability);
             }
             if (type == "saving-throw" ||
                 type == "roll-modifier" && ReadString(effect, "appliesTo") == "saving-throw")
