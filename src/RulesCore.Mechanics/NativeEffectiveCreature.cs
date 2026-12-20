@@ -531,6 +531,8 @@ internal static class NativeEffectiveCreature
             .Concat((request.CompetencyGrants ?? []).Where(g => g is not null).Select(g => g.OccurrenceId))
             .Where(Id).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal));
 
+        var conditionAbilityEffects = NativeConditionEffects.AbilityScoreAdjustments(catalog, request.ConditionIds);
+        var appliedConditionAbilities = new HashSet<string>(StringComparer.Ordinal);
         foreach (var ability in Abilities)
         {
             var key = "ability." + ability;
@@ -540,6 +542,17 @@ internal static class NativeEffectiveCreature
                 Unknown(key + ".score", "Ability basis, replacement composition or effective range unresolved.");
                 Unknown(key + ".modifier", "Effective ability score unresolved.");
                 continue;
+            }
+            if (conditionAbilityEffects.TryGetValue(ability, out var conditionAdjustment))
+            {
+                if (conditionAdjustment.Apply(score) is not int adjusted)
+                {
+                    Unknown(key + ".score", "Effective ability score is out of range.");
+                    Unknown(key + ".modifier", "Effective ability score is out of range.");
+                    continue;
+                }
+                score = adjusted;
+                appliedConditionAbilities.Add(ability);
             }
             values[key + ".score"] = new("resolved", score);
             values[key + ".modifier"] = new("resolved", NativeStatisticArithmetic.AbilityModifier(score));
@@ -798,7 +811,8 @@ internal static class NativeEffectiveCreature
             qualifications.Status == "resolved") equipment = qualifications;
         else Issue("equipment-qualification-unresolved", "equipment", "Verified native qualification coverage required.");
 
-        NativeConditionEffects.WithholdUnsupportedCharacterValues(catalog, request.ConditionIds, values, issues);
+        NativeConditionEffects.WithholdUnsupportedCharacterValues(catalog, request.ConditionIds, values, issues,
+            appliedConditionAbilities);
         foreach (var save in saveBases.Keys.Where(save=>Number("save."+save) is null ||
             Mod(saveBases[save].GoverningAbility) is null).ToArray()) saveBases.Remove(save);
         if (Number("ac.normal") is null || Mod("dexterity") is null) defense = null;

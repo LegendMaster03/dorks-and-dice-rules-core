@@ -345,6 +345,39 @@ public static partial class NativeConditionEffects
         return matched;
     }
 
+    // Resolve one unconditional, bounded condition delta for the authored
+    // Strength/Dexterity cases. Constitution needs a separate HP transition
+    // policy; distinct overlapping effects still need a stacking policy.
+    internal sealed record AbilityScoreAdjustment(int Amount, int Minimum)
+    {
+        internal int? Apply(int basis)
+        {
+            var score = Math.Max(Minimum, basis + Amount);
+            return score is >= 0 and <= 1000 ? score : null;
+        }
+    }
+
+    internal static IReadOnlyDictionary<string, AbilityScoreAdjustment> AbilityScoreAdjustments(
+        NativeCatalogSnapshot catalog, IReadOnlyList<string> conditionIds)
+    {
+        return Effects(catalog, conditionIds, [])
+            .Select(pair => pair.Effect)
+            .Where(effect => ReadString(effect, "type") == "effective-ability-score")
+            .GroupBy(effect => ReadString(effect, "ability"))
+            .Where(group => group.Key is "strength" or "dexterity")
+            .Where(group => group.Count() == 1)
+            .Select(group => (Ability: group.Key!, Effect: group.Single()))
+            .Where(pair => ReadString(pair.Effect, "operation") == "add" &&
+                !pair.Effect.TryGetProperty("when", out _) &&
+                pair.Effect.TryGetProperty("affectsDerivedStatistics", out var derived) &&
+                derived.ValueKind == JsonValueKind.True &&
+                ReadInt(pair.Effect, "value") is >= -1000 and <= 1000 &&
+                ReadInt(pair.Effect, "minimum") is >= 0 and <= 1000)
+            .ToDictionary(pair => pair.Ability,
+                pair => new AbilityScoreAdjustment(ReadInt(pair.Effect, "value")!.Value,
+                    ReadInt(pair.Effect, "minimum")!.Value), StringComparer.Ordinal);
+    }
+
     /// <summary>
     /// Keep unrelated character numbers when a condition only changes roll mode.
     /// Numeric condition effects not yet evaluated must invalidate their dependent
@@ -352,7 +385,7 @@ public static partial class NativeConditionEffects
     /// </summary>
     public static void WithholdUnsupportedCharacterValues(NativeCatalogSnapshot catalog,
         IReadOnlyList<string> conditionIds, IDictionary<string, NativeNumeric> values,
-        List<NativeIssue> issues)
+        List<NativeIssue> issues, IReadOnlySet<string>? appliedAbilityEffects = null)
     {
         var conditionIssues = new List<NativeIssue>();
         var abilities = new HashSet<string>(StringComparer.Ordinal);
@@ -367,7 +400,7 @@ public static partial class NativeConditionEffects
                 var ability = ReadString(effect, "ability");
                 if (ability is null) conditionIssues.Add(new(
                     "condition-ability-unresolved", id, "Condition ability target is missing."));
-                else abilities.Add(ability);
+                else if (appliedAbilityEffects?.Contains(ability) != true) abilities.Add(ability);
             }
             if (type == "saving-throw" ||
                 type == "roll-modifier" && ReadString(effect, "appliesTo") == "saving-throw")

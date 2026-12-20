@@ -227,6 +227,8 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             effectiveScores = allocation.Scores;
             improvementChoices = allocation.Choices;
         }
+        var conditionAbilityEffects = NativeConditionEffects.AbilityScoreAdjustments(catalog, conditionIds);
+        var appliedConditionAbilities = new HashSet<string>(StringComparer.Ordinal);
         var abilityMods = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var key in AbilityKeys)
         {
@@ -248,6 +250,17 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
                     continue;
                 }
                 score = composed;
+            }
+            if (conditionAbilityEffects.TryGetValue(key, out var conditionAdjustment))
+            {
+                if (conditionAdjustment.Apply(score) is not int adjusted)
+                {
+                    values[$"ability.{key}.score"] = new("unsupported", null, "Effective ability score is out of range.");
+                    values[$"ability.{key}.modifier"] = new("unsupported", null, "Effective ability score is out of range.");
+                    continue;
+                }
+                score = adjusted;
+                appliedConditionAbilities.Add(key);
             }
             var modifier = NativeStatisticArithmetic.AbilityModifier(score);
             abilityMods[key] = modifier;
@@ -1173,7 +1186,7 @@ public sealed class NativeCharacterProjector(NativeCatalogSnapshot catalog)
             Issue("hit-point-input-required", "hit-points", "Per-level hit point gains required; no assumed dice rolls.");
 
         NativeConditionEffects.WithholdUnsupportedCharacterValues(catalog,
-            conditionIds, values, issues);
+            conditionIds, values, issues, appliedConditionAbilities);
         if (unallocatedAbilityImprovement)
         {
             foreach (var key in values.Keys.Where(key => key.StartsWith("ability.", StringComparison.Ordinal) ||
