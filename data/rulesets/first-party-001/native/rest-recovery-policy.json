@@ -1,6 +1,6 @@
 {
   "id": "rule.rest-recovery-policy",
-  "name": "Rest-based resource recovery",
+  "name": "Short and Long Rests",
   "kind": "rule",
   "rulesStatus": "selected-native-rule; active-design",
   "category": "rest",
@@ -11,5 +11,19 @@
     "Completing a qualifying Long Rest is not the same as midnight or mere passage of 24 hours.",
     "Do not replace already selected longer recovery schedules, such as an explicit seven-day cooldown.",
     "This policy does not grant additional rests or restore independent resource pools."
-  ]
+  ],
+  "description": "The GM confirms a qualifying rest before recovery is recorded.",
+  "playerFacingRule": "A Short Rest requires at least 1 uninterrupted hour of light activity. Fighting or other strenuous activity restarts the hour. An explicitly permitted rest activity, such as replacing a Pact of the Talisman talisman, counts as light activity. Replacing the talisman does not restore its charges.\n\nA Long Rest requires at least 8 hours of rest, including at least 6 hours of sleep unless an Origin or feature provides a different requirement. If combat interrupts the rest and you resume it, add 1 hour to the required rest time for that interruption. Combat does not count as rest or sleep. You can benefit from only one Long Rest in any 24-hour period.\n\nOn completion of a qualifying Long Rest, restore full HP and recover spent Hit Dice up to half your maximum (round down, minimum one). Other resources recover only as their rules specify. The GM determines when a rest qualifies; the Character Sheet records its recovery, not time or eligibility.",
+  "shortRest": {
+    "minimumMinutes": 60,
+    "requiresUninterruptedLightActivity": true,
+    "restartOnCombatOrStrenuousActivity": true
+  },
+  "longRest": {
+    "minimumHours": 8,
+    "minimumSleepHours": 6,
+    "combatInterruptionAdditionalHours": 1,
+    "benefitIntervalHours": 24,
+    "authoredSleepExceptionsApply": true
+  }
 }

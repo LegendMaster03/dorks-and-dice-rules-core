@@ -34,7 +34,8 @@ public sealed class NativeGeneralFeatProgressionTests
             .Where(feat => NativeGeneralFeatProgression.IsCombatFeat(catalog, feat.Id)).Select(f => f.Id)
             .Order(StringComparer.Ordinal).ToArray();
         Assert.Equal(new[] { "feat.archery", "feat.defense", "feat.grappler", "feat.great-weapon-fighting",
-            "feat.savage-attacker", "feat.two-weapon-fighting" }, tagged);
+            "feat.savage-attacker" }, tagged);
+        Assert.False(catalog.TryGetById("feat.two-weapon-fighting", out _));
         var scope = new NativeRecipientFeatScope(Guid.NewGuid(), Guid.NewGuid(), 4, catalog.RulesetId, catalog.Fingerprint);
         var owner = new Owner(new(scope, [], [], []), 4, 13);
         var selection = new NativeRecipientFeatCommand(scope, "fighting", "feat.savage-attacker",

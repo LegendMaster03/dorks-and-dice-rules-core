@@ -34,6 +34,25 @@ class SelectedSharedRulesTests(unittest.TestCase):
         rest=self.read("rest-recovery-policy.json")
         self.assertIn("Long Rest",rest["default"])
 
+    def test_approved_beta_baseline_keeps_recovery_and_eligibility_separate(self):
+        rest = self.read("rest-recovery-policy.json")
+        self.assertEqual({"minimumMinutes": 60, "requiresUninterruptedLightActivity": True,
+                          "restartOnCombatOrStrenuousActivity": True}, rest["shortRest"])
+        self.assertEqual({"minimumHours": 8, "minimumSleepHours": 6,
+                          "combatInterruptionAdditionalHours": 1, "benefitIntervalHours": 24,
+                          "authoredSleepExceptionsApply": True}, rest["longRest"])
+        self.assertIn("minimum one", rest["playerFacingRule"])
+        aid = self.read("rules/first-aid.json")
+        self.assertEqual(("action", "wisdom", "skill.medicine", 10),
+                         tuple(aid["procedure"][key] for key in ("actionCost", "ability", "skillId", "dc")))
+        self.assertEqual(("1d4", 1), (aid["procedure"]["passiveRecoveryHours"],
+                                      aid["procedure"]["passiveRecoveryHitPoints"]))
+        economy = self.read("rules/action-economy.json")
+        self.assertEqual("independent", economy["defaultBudgetPolicyId"])
+        self.assertFalse((NATIVE / "feats/two-weapon-fighting.json").exists())
+        self.assertEqual("deferred-from-beta", json.loads(
+            (NATIVE.parent / "working/feats/two-weapon-fighting.json").read_text())["baselineStatus"])
+
     def test_grapple_requires_touch_then_opposed_check(self):
         grapple=self.read("grapple-procedure.json")
         self.assertEqual([1,2,3,4],[s["order"] for s in grapple["steps"]])

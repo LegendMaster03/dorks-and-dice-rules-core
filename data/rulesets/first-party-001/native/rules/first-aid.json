@@ -1,0 +1,20 @@
+{
+  "id": "rule.first-aid",
+  "name": "First Aid",
+  "kind": "rule",
+  "category": "combat",
+  "rulesStatus": "selected-native-rule; beta-baseline",
+  "description": "Stabilize a living creature at 0 HP without restoring HP.",
+  "playerFacingRule": "As an Action, administer first aid to a living creature at 0 HP and make a DC 10 Wisdom (Medicine) check. On a success, the creature becomes stable, clears its death-save counters, and stops making death saves. It remains unconscious at 0 HP. Damage ends stability and follows the ordinary damage-at-zero rules. If the stable creature remains undisturbed and receives no healing, it regains 1 HP after 1d4 hours.",
+  "procedure": {
+    "actionCost": "action",
+    "ability": "wisdom",
+    "skillId": "skill.medicine",
+    "dc": 10,
+    "target": "living creature at 0 HP",
+    "success": "stabilize",
+    "passiveRecoveryHours": "1d4",
+    "passiveRecoveryHitPoints": 1
+  },
+  "implementationBoundary": "Use the existing Stabilize operation when applicable. The table adjudicates the check, elapsed time, and any interruption. This rule does not add Healer’s Kit automation."
+}

@@ -2,7 +2,7 @@
   "id": "feat.two-weapon-fighting",
   "name": "Two-Weapon Fighting",
   "kind": "feat",
-  "baselineStatus": "retained-native-definition",
+  "baselineStatus": "deferred-from-beta",
   "definition": {
     "category": "FS",
     "prerequisite": [
@@ -15,5 +15,6 @@
     "entries": [
       "When you make an extra attack as a result of using a weapon that has the {@itemProperty L|SRD52|Light} property, you can add your ability modifier to the damage of that attack if you aren't already adding it to the damage."
     ]
-  }
+  },
+  "nativeDisposition": "Ordinary native weapon attacks already use the applicable damage modifier. Revisit if a native attack grant creates a meaningful choice."
 }

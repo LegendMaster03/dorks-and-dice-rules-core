@@ -2,7 +2,10 @@
   "id": "rule.action-economy",
   "name": "Shared Action Economy — Design Decisions",
   "kind": "rule",
-  "status": "approved-unified-bonus-swift-baseline; other-action-details-pending",
+  "status": "approved-beta-action-budget; other-action-details-pending",
+  "description": "The beta uses separate Bonus Action and Reaction allowances.",
+  "playerFacingRule": "You have separate Bonus Action and Reaction allowances. Both refresh at the start of your own turn. A Bonus Action spends only your Bonus Action; a qualifying Reaction spends only your Reaction. Under Block Initiative, use each combatant’s turn boundaries without sharing allowances with allies. You still need an applicable rule or feature to use either action.",
+  "defaultBudgetPolicyId": "independent",
   "scope": "One native action economy used by all combatants regardless of Standard or Complex model, character options, or selected initiative mode.",
   "approvedDecisions": {
     "unifiedSystem": "Use one Dorks & Dice action economy for 3.x/PF1e and 5.x concepts rather than parallel edition-specific turns.",
@@ -61,7 +64,7 @@
         "reaction"
       ],
       "rule": "An Action may pay for an eligible Bonus Action without consuming the ordinary Bonus Action allowance as well. A Bonus Action cannot substitute for an Action. Substitution does not grant eligibility or waive prerequisites, timing, frequency, other resource costs or explicit restrictions.",
-      "boundary": "No decision on the experimental Bonus Action/Reaction budget policies or ability-specific exceptions is implied."
+      "boundary": "The independent beta budget applies; substitution does not grant an ability-specific exception."
     },
     "moveEquivalentReconciliation": {
       "decisionDate": "2026-12-03",
@@ -140,7 +143,7 @@
       "reactionBoundary": "The prohibition is a turn-local activity restriction, not automatic expenditure of the Reaction allowance or an additional restriction on Reactions after the turn ends. Apply the encounter's selected budget policy independently. Longer commitments may expressly extend restrictions.",
       "duration": "Activity-specific resolution timing is independent of action cost. A Full-Turn Action need not take a full round to complete.",
       "exceptions": "Explicit activity rules may authorize otherwise prohibited movement, movement expenditure, Actions, Bonus Actions or Reactions. No default five-foot step is granted. Forced displacement is not voluntary movement; its consequences follow the activity's interruption rules.",
-      "implementationBoundary": "Design only; charge, run, extended casting and individually authored offensive procedures remain separate. No generic Full Attack. Neither experimental budget policy is selected."
+      "implementationBoundary": "Design only; charge, run, extended casting and individually authored offensive procedures remain separate. No generic Full Attack. The independent beta budget does not change Full-Turn restrictions."
     },
     "turnBoundaries": {
       "decisionDate": "2026-12-03",
@@ -149,7 +152,7 @@
       "resourceOwnership": "Resources, allowances, restrictions and effect state remain per combatant. Apply the selected resource policy at the corresponding start or end boundary; do not pool resources or refresh upon spending the last resource.",
       "effects": "Resolve each combatant's applicable start-of-turn and end-of-turn effects at the corresponding boundary. The DM determines ordering when simultaneous effects require sequencing.",
       "tableDiscretion": "The DM may adjudicate individual turn boundaries instead. An ordinary combatant receives one start and one end event per round; avoid duplicate boundary processing when using individual adjudication. Explicit extra turns or initiative-specific exceptions retain their own rules.",
-      "boundary": "Default synchronization does not select either experimental Bonus Action/Reaction policy or change initiative grouping/order. Apply approved shared duration and interruption rules."
+      "boundary": "Default synchronization does not change initiative grouping/order or pool the independent allowances. Apply approved shared duration and interruption rules."
     },
     "reactionsAndInterruptions": {
       "decisionDate": "2026-12-03",
@@ -258,7 +261,7 @@
       "voluntaryDelay": {
         "existingExpiration": "Retain original effect deadlines, including Ready expiration.",
         "recurringEffects": "Resolve mandatory recurring turn-boundary effects at the original boundaries for the delayed turn; subsequent occurrences follow the new initiative schedule. Do not process the same boundary effect twice.",
-        "resourceRefresh": "Action and movement refresh at destination turn start. Bonus Action and Reaction refresh at the applicable destination boundary under the selected experimental policy. No independent refresh from delaying.",
+        "resourceRefresh": "Action and movement refresh at destination turn start. Bonus Action and Reaction refresh at the applicable destination boundary under the independent beta policy. No independent refresh from delaying.",
         "newEffects": "Newly applied turn-relative effects use the new initiative position.",
         "crossRound": "Delaying into the next round forfeits the current round's ordinary turn; no accumulated extra turn."
       },
@@ -287,7 +290,6 @@
     }
   },
   "pendingDecisions": [
-    "Whether ordinary Reactions and Bonus Actions share an allowance, including a strict shared pool versus borrowing the next turn's Bonus Action.",
     "Feature-specific exceptions to the ordinary one-Bonus-Action-per-turn allowance and timing, if justified by a distinct grant.",
     "Precise conversion of atypical 3.x/PF1e Swift Action timing restrictions, and how swift casting interacts with native spellcasting limitations.",
     "Individual Immediate Action conversion, including specific additional resource costs and exceptions. Native Reaction category mapping is approved.",
@@ -295,16 +297,16 @@
     "Individual move-equivalent activity costs, substitution implementation edge cases, and activity-specific Full-Turn Action restrictions and interruption rules.",
     "Specific interruption precedence and resource settlement, exceptional duration/boundary interactions, and condition/activity exceptions. General duration, Delay timing and Reaction ordering are approved."
   ],
-  "implementationBoundary": "The two action-budget policies have experimental, opt-in resource-only runtime evaluation. Neither policy is an approved native action-economy rule, automatically activated, integrated with combat effects, or a source-conversion default.",
+  "implementationBoundary": "Independent is the approved tabletop beta default. The resource-only endpoint still requires the caller to select a policy explicitly. It does not automatically enforce budgets in the Tracker.",
   "openDesignInvestigation": {
     "id": "shared-bonus-reaction-budget",
-    "status": "owner-proposed; undecided; not an approved gameplay rule",
+    "status": "independent approved for beta; shared allowance remains experimental",
     "ownerHypothesis": "A shared Bonus Action and Reaction resource could make unused Bonus Action capacity feel like reactive insurance, reducing the need to assign routine Bonus Actions to all classes.",
     "qualification": "In 5.x a character without an eligible Bonus Action already has a Reaction allowance. Coupling would primarily increase the cost of Bonus Actions for other characters; it grants no new Reaction.",
     "candidates": [
       {
         "id": "independent",
-        "approval": "unapproved",
+        "approval": "approved-beta-default",
         "rule": "Bonus Action and Reaction have separate allowances, as in 5.x.",
         "risk": "Some characters have no Bonus Action choice; could address separately through class design."
       },
@@ -443,7 +445,7 @@
     }
   },
   "playtestPrototype": {
-    "status": "experimental-code-slice; game-rule-selection-not-approved",
+    "status": "resource-only comparison; independent is approved for tabletop beta",
     "implementation": "RulesCore.Mechanics.NativeActionBudgetExperiment",
     "authenticatedEndpoint": "POST /api/mechanics/v1/experimental/combat/action-budget (delegated), or /api/private/mechanics/v1/experimental/combat/action-budget (private tunnel)",
     "policies": [
@@ -460,7 +462,7 @@
         "cost": "Either eligible Bonus Action or Reaction spends the combined allowance. Out-of-turn Reaction use can leave the next turn without an available Bonus Action."
       }
     ],
-    "use": "Explicitly opt into one policy for an entire playtest encounter; persist resource snapshots per combatant in the consumer. No policy is implicitly selected or activated for conversion.",
+    "use": "Use independent at the table by default. A separate comparison may explicitly select the shared policy for the entire encounter. Pass the policy explicitly to the endpoint and track each combatant separately.",
     "constraints": [
       "No changes to action kinds, named ability eligibility, legal triggers, costs other than action-resource accounting, or effects.",
       "Applies equally to Standard and Complex Combatants and to either initiative mode.",
@@ -468,6 +470,6 @@
       "This prototype cannot validate that the caller kept one policy for all combatants or that caller-submitted state is authentic; encounter tooling must enforce those boundaries.",
       "No authoritative game-rule selection, state persistence, UI integration, source conversion, or release is implied."
     ],
-    "review": "See docs/rewrite/combat-action-budget-playtest.md; neither profile is approved or balanced."
+    "review": "See docs/rewrite/combat-action-budget-playtest.md; shared-end-turn remains experimental; beta approval is not a balance conclusion."
   }
 }
