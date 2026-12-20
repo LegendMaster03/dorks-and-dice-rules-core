@@ -59,6 +59,19 @@ public sealed class NativeAuthenticatedApiTests
         Assert.Equal(0, result.GetProperty("state").GetProperty("currentHitPoints").GetInt32());
         Assert.Equal(JsonValueKind.Null, result.GetProperty("state").GetProperty("temporaryHitPoints").ValueKind);
         Assert.Equal(0, result.GetProperty("state").GetProperty("deathSaveFailures").GetInt32());
+        var stabilize = payload with
+        {
+            EventId = Guid.NewGuid(), Operation = "stabilize", Amount = 0,
+            Before = payload.Before! with { CurrentHitPoints = 0, DeathSaveFailures = 1 }
+        };
+        using var stabilization = await Send(stabilize);
+        stabilization.EnsureSuccessStatusCode();
+        using var stableJson = JsonDocument.Parse(await stabilization.Content.ReadAsStringAsync());
+        var stable = stableJson.RootElement.GetProperty("result").GetProperty("state");
+        Assert.True(stable.GetProperty("stableAtZero").GetBoolean());
+        Assert.Equal(0, stable.GetProperty("currentHitPoints").GetInt32());
+        Assert.Equal(0, stable.GetProperty("deathSaveFailures").GetInt32());
+
     }
 
     private sealed class SiteHandler(string? source = null, string mode = "dorks-and-dice",

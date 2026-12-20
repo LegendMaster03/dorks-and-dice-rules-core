@@ -31,6 +31,35 @@ public sealed class NativeManualHealthAdjustmentTests
     }
 
     [Fact]
+    public void RecordedStabilizationKeepsZeroHpAndTheNextHitBreaksStability()
+    {
+        var grant = new NativeTemporaryHitPoints("grant", 1);
+        var before = Warlock(0) with { DeathSaveFailures = 2, DeathSaveSuccesses = 1, TemporaryHitPoints = grant };
+        var action = new NativeHealthCommand("first-aid", before.Revision, NativeHealthOperation.Stabilize, 0);
+        var stable = NativeManualHealthAdjustment.Plan(before, action, false, new Owner());
+        Assert.Equal("resolved", stable.Status);
+        Assert.True(stable.State!.StableAtZero);
+        Assert.Equal(0, stable.State.CurrentHitPoints);
+        Assert.Equal(0, stable.State.DeathSaveSuccesses);
+        Assert.Equal(0, stable.State.DeathSaveFailures);
+        Assert.Equal(grant, stable.State.TemporaryHitPoints);
+        Assert.Equal(before.Revision + 1, stable.State.Revision);
+
+        var next = Damage(stable.State, 2);
+        Assert.False(next.State!.StableAtZero);
+        Assert.Equal(0, next.State.CurrentHitPoints);
+        Assert.Equal(1, next.State.DeathSaveFailures);
+
+        Assert.Equal("unauthorized", NativeManualHealthAdjustment.Plan(before, action, false, new Owner(false)).Status);
+        Assert.Equal("invalid-input", NativeManualHealthAdjustment.Plan(before, action with { Amount = 1 }, false, new Owner()).Status);
+        Assert.Equal("invalid-input", NativeManualHealthAdjustment.Plan(before, action, true, new Owner()).Status);
+        Assert.Equal("dead", NativeManualHealthAdjustment.Plan(before with { Dead = true, DeathSaveFailures = 3, DeathSaveSuccesses = 0 }, action, false, new Owner()).Status);
+        Assert.Equal("ineligible-stabilization", NativeManualHealthAdjustment.Plan(Warlock(), action, false, new Owner()).Status);
+        Assert.Equal("ineligible-stabilization", NativeManualHealthAdjustment.Plan(stable.State,
+            action with { ExpectedRevision = stable.State.Revision }, false, new Owner()).Status);
+    }
+
+    [Fact]
     public void TemporaryHitPointsAreConsumedBeforeCurrentHp()
     {
         var grant = new NativeTemporaryHitPoints("grant", 3);

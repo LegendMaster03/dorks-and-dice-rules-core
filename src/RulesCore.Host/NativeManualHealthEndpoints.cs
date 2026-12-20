@@ -25,11 +25,16 @@ public static class NativeManualHealthEndpoints
             if (request.Before is not { } before || before.OwnerId != request.CharacterId.ToString("D") ||
                 request.CharacterId == Guid.Empty || request.EventId == Guid.Empty ||
                 request.CharacterRevision < 0 || before.Revision != request.CharacterRevision ||
-                before.HitDice is not { Count: 0 } || request.Operation is not ("damage" or "heal"))
+                before.HitDice is not { Count: 0 } || request.Operation is not ("damage" or "heal" or "stabilize"))
                 return Results.BadRequest(new { error = "invalid_health_adjustment" });
 
             var command = new NativeHealthCommand(request.EventId.ToString("D"), before.Revision,
-                request.Operation == "damage" ? NativeHealthOperation.ApplyDamage : NativeHealthOperation.Heal,
+                request.Operation switch
+                {
+                    "damage" => NativeHealthOperation.ApplyDamage,
+                    "heal" => NativeHealthOperation.Heal,
+                    _ => NativeHealthOperation.Stabilize
+                },
                 request.Amount);
             var result = NativeManualHealthAdjustment.Plan(before, command, request.Critical,
                 new ExactHealthAuthority(before, command));

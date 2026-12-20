@@ -1,7 +1,7 @@
 namespace RulesCore.Mechanics;
 
 /// <summary>
-/// A recorder for an already-adjudicated amount, not an attack, mitigation,
+/// A recorder for already-adjudicated health changes, not an attack, mitigation,
 /// condition, or concentration resolver. The character owner saves the result.
 /// </summary>
 public static class NativeManualHealthAdjustment
@@ -9,10 +9,19 @@ public static class NativeManualHealthAdjustment
     public static NativeHealthResult Plan(NativeHealthState before, NativeHealthCommand command,
         bool critical, INativeHealthAuthority authority)
     {
+        if (command.ExpectedRevision >= long.MaxValue - 2)
+            return new("invalid-input", Reason: "The health revision is out of range.");
+        if (command.Operation == NativeHealthOperation.Stabilize)
+        {
+            if (command.Amount != 0 || critical)
+                return new("invalid-input", Reason: "Stabilization does not deal damage or restore HP.");
+            if (before.StableAtZero)
+                return new("ineligible-stabilization", Reason: "The creature is already stable.");
+            return NativeHealthResolution.Apply(before, command, authority);
+        }
         if (command.Amount is <= 0 or > 1_000_000 ||
             command.Operation is not (NativeHealthOperation.ApplyDamage or NativeHealthOperation.Heal) ||
-            (critical && command.Operation != NativeHealthOperation.ApplyDamage) ||
-            command.ExpectedRevision >= long.MaxValue - 2)
+            (critical && command.Operation != NativeHealthOperation.ApplyDamage))
             return new("invalid-input", Reason: "A positive, adjudicated damage or healing amount is required.");
 
         var applied = NativeHealthResolution.Apply(before, command, authority);
