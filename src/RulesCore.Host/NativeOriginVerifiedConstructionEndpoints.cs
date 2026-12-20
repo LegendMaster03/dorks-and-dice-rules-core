@@ -51,7 +51,12 @@ public sealed record VerifiedPermanentOriginAuthorization(
 public static partial class NativeOriginApiEndpoints
 {
     public sealed record VerifiedBiologicalRequest(
-        Guid CharacterId, string RulesetId, string Fingerprint, NativeOriginProposal Proposal);
+        Guid CharacterId, string RulesetId, string Fingerprint, NativeOriginProposal Proposal,
+        IReadOnlyList<DirectBiologicalDonorRecipe>? DirectDonorRecipes = null);
+
+    // Recipe inputs contain native selections only, never grants, owner claims,
+    // persisted profiles, or mutable state. They authorize a calculation only.
+    public sealed record DirectBiologicalDonorRecipe(NativeOriginProposal Proposal, string Revision);
 
     public sealed record VerifiedReconstructionRequest(
         Guid CharacterId, long OriginRevision, string RulesetId, string Fingerprint,
@@ -105,7 +110,13 @@ public static partial class NativeOriginApiEndpoints
             // Native donors contain no private character data. An authenticated
             // Sheet request may evaluate them without a second signing secret.
             // The Sheet still checks ownership and CAS before persisting.
-            if (sources.Length != 0)
+            if (request.DirectDonorRecipes is { } recipes)
+            {
+                var rebuilt = RebuildDirectDonors(catalog, recipes, sources);
+                if (rebuilt is null) return Error(422, "invalid_direct_donor_recipes");
+                verified = rebuilt;
+            }
+            else if (sources.Length != 0)
             {
                 if (provider is null) return Error(422, "biological_authority_unavailable");
                 var records = await provider.VerifyRequestAsync(actor.UserId, request,
@@ -130,6 +141,18 @@ public static partial class NativeOriginApiEndpoints
                     CreationAllocationPolicy: NativeOriginFirstPartyBiologicalPricing.Create()),
                 parentAuthority, featAuthority);
 
+            // Only the child result and candidate offers belong in the response.
+            // The verifier's source configurations are private intermediates.
+            if (request.DirectDonorRecipes is not null)
+                result = result with
+                {
+                    EvaluatedProposal = result.EvaluatedProposal with
+                    {
+                        Contributors = result.EvaluatedProposal.Contributors
+                            .Select(c => c with { ManifestedProfile = null }).ToArray()
+                    }
+                };
+
             return Results.Ok(new
             {
                 contractVersion = 1,
@@ -150,6 +173,36 @@ public static partial class NativeOriginApiEndpoints
                 result
             });
         });
+    }
+
+    private static IReadOnlyList<NativeOriginVerifiedManifestedContributor>? RebuildDirectDonors(
+        NativeCatalogSnapshot catalog, IReadOnlyList<DirectBiologicalDonorRecipe> recipes,
+        IReadOnlyList<NativeOriginSourceReference> sources)
+    {
+        if (recipes.Count != sources.Count || recipes.Count is < 1 or > 16)
+            return null;
+        var evaluator = new NativeOriginFirstPartyChoiceEvaluator(catalog);
+        var rebuilt = new List<NativeOriginVerifiedManifestedContributor>(recipes.Count);
+        foreach (var recipe in recipes)
+        {
+            if (recipe is not { Revision: "1", Proposal: { } direct } ||
+                !ValidProposal(direct) || HasUntrustedOriginState(direct) ||
+                direct.Intent != NativeOriginIntent.Direct ||
+                direct.Method is not { RuleId: "rule.creature-origination", MethodId: "biological" } ||
+                direct.Contributors.Count != 0 || direct.Candidates.Count != 0 ||
+                direct.BiologicalTransmission is not null)
+                return null;
+            var evaluation = evaluator.Evaluate(direct);
+            if (evaluation.Status != NativeOriginConstructionStatus.Authorized ||
+                !evaluation.IsMechanicallyAuthorized || evaluation.Profile is not { } profile ||
+                evaluation.Issues.Count != 0)
+                return null;
+            var source = sources.SingleOrDefault(x => x.Id == profile.Id && x.Version == recipe.Revision);
+            if (source is null || rebuilt.Any(x => x.Profile.Id == profile.Id))
+                return null;
+            rebuilt.Add(new(profile, recipe.Revision));
+        }
+        return rebuilt;
     }
 
     /// <summary>

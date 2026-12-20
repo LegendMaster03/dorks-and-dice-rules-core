@@ -1431,6 +1431,48 @@ public sealed class NativeMechanicsApiTests
     }
 
     [Fact]
+    public async Task VerifiedBiologicalPreviewReconstructsOnlyMatchingDirectDonorRecipes()
+    {
+        await using var fixture = new Fixture();
+        await fixture.StartAsync("PublicOnly", "character-sheet", ordinary: true, realNativeContent: true, dm: true);
+        var catalog = fixture.App.Services.GetRequiredService<NativeCatalogStore>().Snapshot!;
+        var method = new NativeOriginMethodReference("rule.creature-origination", "biological");
+        var direct = new NativeOriginProposal("dwarf-direct-recipe", NativeOriginIntent.Direct,
+            method, [], [], [], SelectedSpeciesId: "species.dwarf");
+        var child = new NativeOriginProposal("recipe-child", NativeOriginIntent.Mixed,
+            method, [new("dwarf", new(NativeOriginInputKind.BiologicalParent),
+                new(NativeOriginSourceKind.ManifestedProfile, "origin:dwarf-direct-recipe", "1"))],
+            [], [], BiologicalTransmission: new([]));
+        async Task<(HttpStatusCode Status, JsonElement Body)> Send(
+            NativeOriginProposal? recipe, string version = "1")
+        {
+            using var request = fixture.Authenticated(HttpMethod.Post,
+                "/api/mechanics/v1/origins/biological/verified-preview", JsonContent.Create(new
+                {
+                    characterId = SupernaturalCharacter, rulesetId = catalog.RulesetId,
+                    fingerprint = catalog.Fingerprint, proposal = child,
+                    directDonorRecipes = recipe is null ? null : new[] { new { proposal = recipe, revision = version } }
+                }));
+            using var response = await fixture.Client.SendAsync(request);
+            return (response.StatusCode, await response.Content.ReadFromJsonAsync<JsonElement>());
+        }
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Send(null)).Status);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Send(direct, "2")).Status);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Send(direct with { Id = "another-origin" })).Status);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Send(child)).Status);
+        var (status, body) = await Send(direct);
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.True(body.GetProperty("previewOnly").GetBoolean());
+        Assert.False(body.GetProperty("committed").GetBoolean());
+        var evaluated = body.GetProperty("result").GetProperty("evaluatedProposal");
+        Assert.Null(evaluated.GetProperty("contributors")[0].GetProperty("manifestedProfile").GetString());
+        Assert.Contains(evaluated.GetProperty("candidates").EnumerateArray(), candidate =>
+            candidate.GetProperty("identity").GetProperty("mechanicalDefinitionId").GetString() == "trait.stonebound-tremorsense" &&
+            candidate.GetProperty("selectionBasis").GetProperty("eligibility").GetInt32() == (int)NativeOriginEligibility.Eligible);
+    }
+
+    [Fact]
     public async Task VerifiedBiologicalPreviewProjectsManifestedNativeTremorsense()
     {
         await using var fixture = new Fixture();
