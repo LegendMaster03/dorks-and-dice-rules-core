@@ -112,13 +112,16 @@ internal static class NativeGrappleEquipmentSettlement
             new[] { r.EventId, r.BreakEventId, r.ConditionEventId }.Distinct(StringComparer.Ordinal).Count() != 3
             : r.BreakEventId is not null || r.ConditionEventId is not null)
             return Fail("invalid-input", "Receive exactly the due break and distinct condition receipts.");
-        var roots = conditions.Roots.ToHashSet();
-        foreach (var h in state.Holds)
-        {
-            var root = new NativeConditionOccurrence(h.HeldId, "condition.grappled", h.Id);
-            if (!roots.Contains(root) || roots.Contains(root with { ConditionId = "condition.pinned" }) != h.Pinned)
-                return Fail("invalid-input", "Current hold and exact condition roots disagree.");
-        }
+        // Both physical-transition receivers need the same exact hold roots.
+        // Checking only the expected targets would allow a stale extra root
+        // for a hold to survive the transaction and keep a target Grappled.
+        var expectedRoots = state.Holds.SelectMany(h => h.Pinned
+            ? new NativeConditionOccurrence[] { new(h.HeldId, "condition.grappled", h.Id),
+                new(h.HeldId, "condition.pinned", h.Id) }
+            : new NativeConditionOccurrence[] { new(h.HeldId, "condition.grappled", h.Id) }).ToHashSet();
+        if (!expectedRoots.SetEquals(conditions.Roots.Where(
+                root => root.ConditionId is "condition.grappled" or "condition.pinned")))
+            return Fail("invalid-input", "Current hold and exact condition roots disagree.");
         if (!authority.Authorizes(catalog, state, conditions, holder, r))
             return Fail("unauthorized", "Actual equipment transition and complete consequences not verified.");
         if (!due)

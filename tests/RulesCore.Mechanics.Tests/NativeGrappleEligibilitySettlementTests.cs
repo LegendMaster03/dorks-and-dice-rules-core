@@ -7,7 +7,7 @@ namespace RulesCore.Mechanics.Tests;
 public sealed class NativeGrappleEligibilitySettlementTests
 {
     private sealed class Authority(bool allow = true, bool conditions = true, bool receive = true) :
-        INativeGrappleEligibilityAuthority
+        INativeGrappleEligibilityAuthority, INativeGrappleEquipmentAuthority
     {
         public bool Authorizes(NativeGrappleState s, NativeCombatActivityState a, NativeGrappleCommand c) => allow;
         public bool Authorizes(NativeCombatActivityState s, NativeCombatActivityCommand c) => allow;
@@ -16,6 +16,10 @@ public sealed class NativeGrappleEligibilitySettlementTests
             NativeConditionOccurrenceCommand command, NativeConditionOccurrencePlan p) => conditions;
         public bool Authorizes(NativeCatalogSnapshot c, NativeGrappleState g, NativeConditionOccurrenceSnapshot s,
             IReadOnlyList<NativeCombatActivityState> a, NativeGrappleEligibilityRequest r) => allow;
+        public bool Authorizes(NativeGrappleState state, NativeGrappleEquipmentUse request) => allow;
+        public bool Authorizes(NativeCatalogSnapshot c, NativeGrappleState state,
+            NativeConditionOccurrenceSnapshot s, NativeCombatActivityState holder,
+            NativeGrappleEquipmentLossRequest request) => allow;
         public bool CanReceiveAtomically(NativeCatalogSnapshot c, NativeGrappleState g, NativeConditionOccurrenceSnapshot s,
             IReadOnlyList<NativeCombatActivityState> a, NativeGrappleEligibilityRequest r, NativeGrappleEligibilityPlan p) => receive;
     }
@@ -81,5 +85,59 @@ public sealed class NativeGrappleEligibilitySettlementTests
         Assert.Null(denied.Conditions);
         Assert.Null(denied.NewReceiptIds);
         Assert.True(g.Holds[0].Pinned);
+    }
+
+    [Fact]
+    public void LosingGripAndLaterRegainingAnatomyDoesNotRestoreTheOldWeaponHold()
+    {
+        var c = Catalog();
+        var weapon = new NativeGrappleWeaponBinding("weapon", 3, "melee", "trait.equipment.skewer", ["left", "right"]);
+        var g = new NativeGrappleState("encounter", 4, [
+            new("weapon-hold", "holder", "target", null, Weapon: weapon),
+            new("tail-hold", "holder", "other", "tail"),
+            new("independent", "bystander", "target", "left")]);
+        var roots = new NativeConditionOccurrenceSnapshot("encounter", c.RulesetId, c.Fingerprint, 2, [
+            new("target", "condition.grappled", "weapon-hold"),
+            new("other", "condition.grappled", "tail-hold"),
+            new("target", "condition.grappled", "independent"),
+            new("target", "condition.blinded", "unrelated-effect")]);
+        var holder = NativeCombatActivityResolution.Initialize(
+            "encounter", "holder", NativeActionBudgetExperiment.Independent).State!;
+        var authority = new Authority();
+        var grip = new NativeGrappleEquipmentGrip("weapon", 5, "holder", ["left", "right"]);
+        // The owner reports a grip change, not an item transfer or drop.
+        var loss = new NativeGrappleEquipmentLossRequest("encounter", "entry-grip", "form",
+            g.Revision, roots.Revision, grip, grip with { Revision = 6, HandIds = ["left"] },
+            "break-weapon-hold", "remove-weapon-roots");
+
+        var inconsistent = roots with
+        {
+            Roots = [.. roots.Roots, new("wrong-target", "condition.grappled", "weapon-hold")]
+        };
+        var rejected = NativeGrappleEquipmentSettlement.PlanLoss(c, g, inconsistent, holder, loss, authority);
+        Assert.Equal("invalid-input", rejected.Status);
+        Assert.Null(rejected.Grapples);
+        Assert.Null(rejected.Conditions);
+
+        var entry = NativeGrappleEquipmentSettlement.PlanLoss(c, g, roots, holder, loss, authority);
+        Assert.Equal("resolved", entry.Status);
+        Assert.Equal(new[] { "tail-hold", "independent" }, entry.Grapples!.Holds.Select(h => h.Id));
+        var survivingRoots = entry.Conditions!.Snapshot!;
+        Assert.DoesNotContain(survivingRoots.Roots, o => o.SourceOccurrenceId == "weapon-hold");
+        Assert.Contains(new NativeConditionOccurrence("target", "condition.grappled", "independent"), survivingRoots.Roots);
+        Assert.Contains(new NativeConditionOccurrence("target", "condition.blinded", "unrelated-effect"), survivingRoots.Roots);
+
+        var before = new NativeGrappleEligibilityFacts("size.medium", "size.medium", 5, 5, true, ["left", "tail"]);
+        var expiry = new NativeGrappleEligibilityRequest("encounter", "observe-expiry", "form",
+            "actual-expiry", "expiry-evidence", entry.Grapples.Revision, survivingRoots.Revision,
+            ["holder"], [new("tail-hold", "tail-evidence", before,
+                before with { FunctionalHolderLimbIds = ["left", "right", "tail"] })]);
+        var reverted = NativeGrappleEligibilitySettlement.Plan(
+            c, entry.Grapples, survivingRoots, [holder], expiry, authority);
+        Assert.Equal("ready-for-owner-commit", reverted.Status);
+        Assert.Equal(entry.Grapples, reverted.Grapples);
+        Assert.Null(reverted.Conditions);
+        Assert.DoesNotContain(reverted.Grapples!.Holds, h => h.Id == "weapon-hold");
+        Assert.Equal(g.Revision + 1, reverted.Grapples.Revision);
     }
 }
