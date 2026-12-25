@@ -82,7 +82,8 @@ public static class NativeStatisticArithmetic
 /// stat-block HP baseline without fabricating per-die rolls. No runtime
 /// source parsing, averaging or owner-level-to-HD conversion.</summary>
 public sealed record NativeCreatureDiePool(string PoolId, string SourceId, int Faces,
-    IReadOnlyList<int>? BaseHitPointGains = null, int? FixedCount = null, int? FixedBaseHitPoints = null)
+    IReadOnlyList<int>? BaseHitPointGains = null, int? FixedCount = null, int? FixedBaseHitPoints = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool ExcludeConstitution = false)
 {
     internal bool ValidGains => Faces is >= 1 and <= 1000 &&
         (BaseHitPointGains is { Count: > 0 and <= 1000 } gains && FixedCount is null && FixedBaseHitPoints is null &&
@@ -288,7 +289,8 @@ internal static class NativeEffectiveCreature
         NativeCreatureFoundationEvidence? foundation = null,
         IReadOnlyList<NativeCreatureCapabilityContribution>? capabilityRules = null,
         bool definitionPreview = false, bool includeAdvanced = false, string? previewImpairedComponent = null,
-        NativeCreatureLevelInputs? originPreview = null, string? previewSizeOverride = null)
+        NativeCreatureLevelInputs? originPreview = null, string? previewSizeOverride = null,
+        bool governedNativeProgression = false)
     {
         ArgumentNullException.ThrowIfNull(request);
         var values = new Dictionary<string, NativeNumeric>(StringComparer.Ordinal);
@@ -326,8 +328,8 @@ internal static class NativeEffectiveCreature
             CreatureLevel: levelInputs is null ? null : request.CreatureLevel,
             LevelAbilities: levelInputs?.Abilities,
             AdvancedComponents: includeAdvanced ? levelInputs?.AdvancedComponents : null,
-            TypeMemberships: definitionPreview ? levelInputs?.TypeMemberships : null,
-            ReferenceTraits: definitionPreview ? levelInputs?.ReferenceTraits : null);
+            TypeMemberships: definitionPreview || governedNativeProgression ? levelInputs?.TypeMemberships : null,
+            ReferenceTraits: definitionPreview || governedNativeProgression ? levelInputs?.ReferenceTraits : null);
         if (!Id(request.DefinitionId) || !Id(request.OccurrenceId) ||
             request.RulesetId != catalog.RulesetId || request.Fingerprint != catalog.Fingerprint ||
             request.ConditionIds is null || request.ConditionIds.Count > 100 ||
@@ -381,7 +383,7 @@ internal static class NativeEffectiveCreature
                     Issue("creature-progression-unresolved", request.DefinitionId, error);
                     return Result("unsupported");
                 }
-                if (!definitionPreview && levelInputs!.TypeMemberships is not null)
+                if (!definitionPreview && !governedNativeProgression && levelInputs!.TypeMemberships is not null)
                 {
                     Issue("creature-type-receiving-unavailable", request.DefinitionId,
                         "Set-based Type membership is only verified for definition previews.");
@@ -784,9 +786,10 @@ internal static class NativeEffectiveCreature
             dice.AddRange(individualPools.Pools);
             int count = dice.Sum(p => p.Maximum);
             values["hit-dice.maximum"] = new("resolved", count);
-            if (Mod("constitution") is int constitution &&
+            int constitutionDice = pools.Where(p => !p.ExcludeConstitution).Sum(p => p.Count);
+            if ((constitutionDice == 0 ? 0 : Mod("constitution")) is int constitution &&
                 NativeStatisticArithmetic.MaximumHitPoints(pools.Select(p => p.BaseTotal),
-                    constitution, count, layers.Sum(l => l.AdditionalHitPoints)) is int maximum && maximum is >= 1 and <= 1000000)
+                    constitution, constitutionDice, layers.Sum(l => l.AdditionalHitPoints)) is int maximum && maximum is >= 1 and <= 1000000)
                 values["hit-points.maximum"] = new("resolved", maximum);
             else Unknown("hit-points.maximum", "Native HP gains, Constitution or valid health maximum unresolved.");
         }

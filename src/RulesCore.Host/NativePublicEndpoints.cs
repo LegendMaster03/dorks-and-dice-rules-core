@@ -10,7 +10,8 @@ namespace RulesCore.Host;
 // Explicit transport DTOs; no internal NativeRuleEntity (including SourcePath) is serialized.
 public sealed record PublicRulesetCapabilities(bool Read, bool Write,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? CreatureReferenceContractVersion = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? NpcReferenceContractVersion = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? NpcReferenceContractVersion = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? FamiliarReferenceContractVersion = null);
 public sealed record PublicRulesetSummary(string Id, int EntityCount, string Fingerprint,
     PublicRulesetCapabilities Capabilities, NativePackageMetadata? Metadata = null);
 public sealed record PublicRulesetsResponse(PublicRulesetSummary[] Rulesets);
@@ -71,7 +72,8 @@ public static class NativePublicEndpoints
             var visible = snapshots.Where(snapshot => MayRead(snapshot, policy, referenceAccess, authenticated))
                 .Select(snapshot => new PublicRulesetSummary(snapshot.RulesetId, snapshot.Count,
                     snapshot.Fingerprint, authenticated && snapshot.RulesetId == "first-party-001"
-                        ? new PublicRulesetCapabilities(true, false, 1, 1)
+                        ? new PublicRulesetCapabilities(true, false, 1, 1,
+                            ChainAdvancementId(snapshot) is null ? null : 1)
                         : new PublicRulesetCapabilities(true, false), snapshot.Metadata)).ToArray();
             return Results.Ok(new PublicRulesetsResponse(visible));
         });
@@ -129,6 +131,10 @@ public static class NativePublicEndpoints
                 (string rulesetId, string ruleId, HttpRequest request, NativeCatalogRegistry registry,
                     NativePublicDistributionPolicy policy, NativeReferenceAccessPolicy access) =>
                         ProjectReference(rulesetId, ruleId, request, registry, policy, access, npc: true));
+            group.MapGet("/{rulesetId}/familiar-reference/{ruleId}",
+                (string rulesetId, string ruleId, HttpRequest request, NativeCatalogRegistry registry,
+                    NativePublicDistributionPolicy policy, NativeReferenceAccessPolicy access) =>
+                        ProjectFamiliarReference(rulesetId, ruleId, request, registry, policy, access));
         }
     }
 
@@ -186,6 +192,54 @@ public static class NativePublicEndpoints
             ? Results.Ok(new { contractVersion = 1, rulesetId, fingerprint, ruleId,
                 minimumLevel = range.Minimum, maximumLevel = range.Maximum, selectedPresetId = preset?.Id, presets, preview })
             : Results.Json(preview, statusCode: 422);
+    }
+
+    private static string? ChainAdvancementId(NativeCatalogSnapshot snapshot)
+    {
+        if (!snapshot.TryGetById("pact.warlock.chain", out var pact) || pact?.Category != "pact" ||
+            !pact.Definition.TryGetProperty("creatureAdvancementIds", out var ids) ||
+            ids.ValueKind != JsonValueKind.Array || ids.GetArrayLength() != 1 ||
+            ids[0].ValueKind != JsonValueKind.String || ids[0].GetString() is not { } id ||
+            !snapshot.TryGetById(id, out var advancement) || advancement?.Category != "creature-advancement")
+            return null;
+        return id;
+    }
+
+    // Hypothetical standard acquisition, not a check of a saved character, DM
+    // exception, relationship, or combat entitlement. There is no write route.
+    private static IResult ProjectFamiliarReference(string rulesetId, string ruleId, HttpRequest request,
+        NativeCatalogRegistry registry, NativePublicDistributionPolicy policy, NativeReferenceAccessPolicy access)
+    {
+        if (rulesetId != "first-party-001") return NotFound();
+        var snapshot = SelectSnapshot(rulesetId, registry);
+        if (snapshot is null) return Unavailable();
+        if (!Matches(snapshot, policy, access, rulesetId, authenticated: true)) return NotFound();
+        if (ruleId.Length > 160 || !SafeRuleId.IsMatch(ruleId) ||
+            request.Query.Keys.Any(key => key is not ("fingerprint" or "warlockLevel" or "warlockSize")) ||
+            !ReadQuery(request, "fingerprint", out var fingerprint) || string.IsNullOrWhiteSpace(fingerprint) ||
+            fingerprint.Length > 160 || !ReadQuery(request, "warlockLevel", out var rawLevel) ||
+            !PageNumber(rawLevel, 1, 1, 20, out var level) ||
+            !ReadQuery(request, "warlockSize", out var sizeId) || NativeCombatSize.Index(sizeId) is not int warlockSize)
+            return Results.BadRequest(new { error = "invalid_query" });
+        if (fingerprint != snapshot.Fingerprint)
+            return Results.Json(new { error = "ruleset_version_mismatch" }, statusCode: 409);
+        if (ChainAdvancementId(snapshot) is not { } advancementId ||
+            !snapshot.TryGetById(ruleId, out var entry) || entry?.Category != "monster")
+            return Results.NotFound(new { error = "familiar_reference_unavailable" });
+
+        var projector = new NativeCreatureProjector(snapshot);
+        if (projector.AuthoredLevelRange(ruleId) is not { Minimum: 1 })
+            return Results.Json(new { error = "familiar_level_one_required" }, statusCode: 422);
+        var basis = projector.ProjectAtLevel(ruleId, 1);
+        if (NativeCombatSize.Index(basis.SizeId) is not int familiarSize || familiarSize > warlockSize)
+            return Results.Json(new { error = "familiar_size_ineligible" }, statusCode: 422);
+        var result = projector.ProjectGovernedNativeReference(ruleId, advancementId, level);
+        if (result.Creature is not { } preview ||
+            preview.Values.GetValueOrDefault("hit-points.maximum")?.Status != "resolved")
+            return Results.Json(new { error = "familiar_progression_unavailable" }, statusCode: 422);
+        return Results.Ok(new { contractVersion = 1, rulesetId, fingerprint, ruleId,
+            warlockLevel = level, nativeCreatureLevel = preview.CreatureLevel,
+            deepenedPact = level >= 5, preview });
     }
 
     private static NativeCatalogSnapshot? SelectSnapshot(string rulesetId, NativeCatalogRegistry registry) =>

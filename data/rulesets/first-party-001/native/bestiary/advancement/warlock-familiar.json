@@ -1,0 +1,32 @@
+{
+  "id": "creature-advancement.warlock-familiar",
+  "kind": "creature-advancement",
+  "name": "Warlock Familiar",
+  "definition": {
+    "authority": "characterClass",
+    "authoritySourceId": "class.warlock",
+    "retainNativeProgression": true,
+    "progression": [
+      {"milestone": 1, "foundation": {"baseAttackBonus": 0, "baseSaves": {"fortitude": 0, "reflex": 0, "will": 2}, "hitDice": [{"poolId": "familiar", "count": 1, "faces": 8, "baseHitPointGain": 4, "fixedBaseHitPoints": 8, "excludeConstitution": true}]}},
+      {"milestone": 2, "foundation": {"baseAttackBonus": 1, "baseSaves": {"fortitude": 0, "reflex": 0, "will": 3}, "hitDice": [{"poolId": "familiar", "count": 2, "faces": 8, "baseHitPointGain": 4, "fixedBaseHitPoints": 12, "excludeConstitution": true}]}},
+      {"milestone": 3, "foundation": {"baseAttackBonus": 2, "baseSaves": {"fortitude": 1, "reflex": 1, "will": 3}, "hitDice": [{"poolId": "familiar", "count": 3, "faces": 8, "baseHitPointGain": 4, "fixedBaseHitPoints": 16, "excludeConstitution": true}]}},
+      {"milestone": 4, "foundation": {"baseAttackBonus": 3, "baseSaves": {"fortitude": 1, "reflex": 1, "will": 4}, "hitDice": [{"poolId": "familiar", "count": 4, "faces": 8, "baseHitPointGain": 4, "fixedBaseHitPoints": 20, "excludeConstitution": true}]}},
+      {"milestone": 5, "foundation": {"baseAttackBonus": 3, "baseSaves": {"fortitude": 1, "reflex": 1, "will": 4}, "hitDice": [{"poolId": "familiar", "count": 5, "faces": 8, "baseHitPointGain": 4, "fixedBaseHitPoints": 24, "excludeConstitution": true}]}},
+      {"milestone": 6, "foundation": {"baseAttackBonus": 4, "baseSaves": {"fortitude": 2, "reflex": 2, "will": 5}, "hitDice": [{"poolId": "familiar", "count": 6, "faces": 8, "baseHitPointGain": 4, "fixedBaseHitPoints": 28, "excludeConstitution": true}]}},
+      {"milestone": 7, "foundation": {"baseAttackBonus": 5, "baseSaves": {"fortitude": 2, "reflex": 2, "will": 5}, "hitDice": [{"poolId": "familiar", "count": 7, "faces": 8, "baseHitPointGain": 4, "fixedBaseHitPoints": 32, "excludeConstitution": true}]}},
+      {"milestone": 8, "foundation": {"baseAttackBonus": 6, "baseSaves": {"fortitude": 2, "reflex": 2, "will": 6}, "hitDice": [{"poolId": "familiar", "count": 8, "faces": 8, "baseHitPointGain": 4, "fixedBaseHitPoints": 36, "excludeConstitution": true}]}},
+      {"milestone": 9, "foundation": {"baseAttackBonus": 6, "baseSaves": {"fortitude": 3, "reflex": 3, "will": 6}, "hitDice": [{"poolId": "familiar", "count": 9, "faces": 8, "baseHitPointGain": 4, "fixedBaseHitPoints": 40, "excludeConstitution": true}]}},
+      {"milestone": 10, "foundation": {"baseAttackBonus": 7, "baseSaves": {"fortitude": 3, "reflex": 3, "will": 7}, "hitDice": [{"poolId": "familiar", "count": 10, "faces": 8, "baseHitPointGain": 4, "fixedBaseHitPoints": 44, "excludeConstitution": true}]}},
+      {"milestone": 11, "foundation": {"baseAttackBonus": 8, "baseSaves": {"fortitude": 3, "reflex": 3, "will": 7}, "hitDice": [{"poolId": "familiar", "count": 11, "faces": 8, "baseHitPointGain": 4, "fixedBaseHitPoints": 48, "excludeConstitution": true}]}},
+      {"milestone": 12, "foundation": {"baseAttackBonus": 9, "baseSaves": {"fortitude": 4, "reflex": 4, "will": 8}, "hitDice": [{"poolId": "familiar", "count": 12, "faces": 8, "baseHitPointGain": 4, "fixedBaseHitPoints": 52, "excludeConstitution": true}]}},
+      {"milestone": 13, "foundation": {"baseAttackBonus": 9, "baseSaves": {"fortitude": 4, "reflex": 4, "will": 8}, "hitDice": [{"poolId": "familiar", "count": 13, "faces": 8, "baseHitPointGain": 4, "fixedBaseHitPoints": 56, "excludeConstitution": true}]}},
+      {"milestone": 14, "foundation": {"baseAttackBonus": 10, "baseSaves": {"fortitude": 4, "reflex": 4, "will": 9}, "hitDice": [{"poolId": "familiar", "count": 14, "faces": 8, "baseHitPointGain": 4, "fixedBaseHitPoints": 60, "excludeConstitution": true}]}},
+      {"milestone": 15, "foundation": {"baseAttackBonus": 11, "baseSaves": {"fortitude": 5, "reflex": 5, "will": 9}, "hitDice": [{"poolId": "familiar", "count": 15, "faces": 8, "baseHitPointGain": 4, "fixedBaseHitPoints": 64, "excludeConstitution": true}]}},
+      {"milestone": 16, "foundation": {"baseAttackBonus": 12, "baseSaves": {"fortitude": 5, "reflex": 5, "will": 10}, "hitDice": [{"poolId": "familiar", "count": 16, "faces": 8, "baseHitPointGain": 4, "fixedBaseHitPoints": 68, "excludeConstitution": true}]}},
+      {"milestone": 17, "foundation": {"baseAttackBonus": 12, "baseSaves": {"fortitude": 5, "reflex": 5, "will": 10}, "hitDice": [{"poolId": "familiar", "count": 17, "faces": 8, "baseHitPointGain": 4, "fixedBaseHitPoints": 72, "excludeConstitution": true}]}},
+      {"milestone": 18, "foundation": {"baseAttackBonus": 13, "baseSaves": {"fortitude": 6, "reflex": 6, "will": 11}, "hitDice": [{"poolId": "familiar", "count": 18, "faces": 8, "baseHitPointGain": 4, "fixedBaseHitPoints": 76, "excludeConstitution": true}]}},
+      {"milestone": 19, "foundation": {"baseAttackBonus": 14, "baseSaves": {"fortitude": 6, "reflex": 6, "will": 11}, "hitDice": [{"poolId": "familiar", "count": 19, "faces": 8, "baseHitPointGain": 4, "fixedBaseHitPoints": 80, "excludeConstitution": true}]}},
+      {"milestone": 20, "foundation": {"baseAttackBonus": 15, "baseSaves": {"fortitude": 6, "reflex": 6, "will": 12}, "hitDice": [{"poolId": "familiar", "count": 20, "faces": 8, "baseHitPointGain": 4, "fixedBaseHitPoints": 84, "excludeConstitution": true}]}}
+    ]
+  }
+}

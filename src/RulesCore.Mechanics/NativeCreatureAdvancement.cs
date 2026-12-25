@@ -79,7 +79,7 @@ public sealed record NativeCreatureAdvancementReadResult(string Status,
 /// fields mean no contribution. Die gains are explicit; null faces inherit only an
 /// unambiguous ordinary die type. No default level-to-HD or average formula.</summary>
 internal sealed record NativeCreatureAdvancementDie(string PoolId, int Count,
-    int BaseHitPointGain, int? Faces = null);
+    int BaseHitPointGain, int? Faces = null, int? FixedBaseHitPoints = null, bool ExcludeConstitution = false);
 internal sealed record NativeCreatureAdvancementFoundationRow(
     IReadOnlyList<NativeCreatureAdvancementDie>? HitDice = null,
     IReadOnlyDictionary<string, int>? AbilityScores = null,
@@ -116,7 +116,8 @@ internal sealed record NativeCreatureAdvancementDefinition(
     IReadOnlyList<NativeCreatureAdvancementRow> Progression,
     IReadOnlyList<NativeCreatureAdvancementEligibility>? Eligibility = null,
     IReadOnlyList<NativeCreatureElectiveOpportunity>? ElectiveOpportunities = null,
-    IReadOnlyList<NativeCreatureElectiveOption>? ElectiveOptions = null);
+    IReadOnlyList<NativeCreatureElectiveOption>? ElectiveOptions = null,
+    bool RetainNativeProgression = false);
 
 internal static class NativeCreatureAdvancement
 {
@@ -134,6 +135,8 @@ internal static class NativeCreatureAdvancement
         dice is null || dice.Count is > 0 and <= 100 && dice.All(d =>
             d is not null && Id(d.PoolId) && d.Count is >= 1 and <= 1000 &&
             d.BaseHitPointGain is >= 1 and <= 1000 &&
+            (d.FixedBaseHitPoints is null || d.Faces is int faces &&
+                d.FixedBaseHitPoints >= d.Count && d.FixedBaseHitPoints <= d.Count * (long)faces) &&
             (d.Faces is null || d.Faces is >= 1 and <= 1000 && d.BaseHitPointGain <= d.Faces)) &&
         dice.Select(d => d.PoolId).Distinct(StringComparer.Ordinal).Count() == dice.Count;
 
@@ -220,7 +223,10 @@ internal static class NativeCreatureAdvancement
                     f.DefenseContributions is null && f.BaseSaves is null && f.ProficientSaves is null)) ||
             rows.Select(r => r.Milestone).Distinct().Count() != rows.Count ||
             !rows.Select(r => r.Milestone).SequenceEqual(rows.Select(r => r.Milestone).Order()) ||
-            rows[0].Milestone != 1)
+            rows[0].Milestone != 1 ||
+            (result.RetainNativeProgression && (originNpcPreview ||
+                result.Authority != NativeCreatureAdvancementAuthorityKind.CharacterClass ||
+                rows.Any(row => row.Foundation is not { HitDice: not null, BaseAttackBonus: not null, BaseSaves: not null }))))
             return null;
         return result.Authority switch
         {
@@ -312,13 +318,43 @@ internal static class NativeCreatureAdvancement
     {
         var pools = dice.Select(d => new NativeCreatureDiePool(Key(prefix, occurrenceKey ?? definitionId, d.PoolId),
             definitionId, d.Faces ?? inheritedFaces ?? 0,
-            FixedCount: d.Count, FixedBaseHitPoints: d.Count * d.BaseHitPointGain)).ToArray();
+            FixedCount: d.Count, FixedBaseHitPoints: d.FixedBaseHitPoints ?? d.Count * d.BaseHitPointGain,
+            ExcludeConstitution: d.ExcludeConstitution)).ToArray();
         return pools.All(p => p.ValidGains) ? pools : null;
     }
 
     internal static NativeCreatureDiePool[]? ProjectFoundationPools(string definitionId,
         IReadOnlyList<NativeCreatureAdvancementDie> dice, int? inheritedFaces = null) =>
         Pools(definitionId, dice, inheritedFaces, "foundation:");
+
+    internal static NativeCreatureAdvancementReadResult ProjectGovernedNativeReference(
+        NativeCatalogSnapshot catalog, string entityId, string advancementId, int progressionLevel)
+    {
+        NativeCreatureAdvancementReadResult Fail(string reason) => new("unresolved", Reason: reason);
+        if (!Id(entityId) || !Id(advancementId) ||
+            new NativeCreatureProjector(catalog).AuthoredLevelRange(entityId) is not { Minimum: 1 } range ||
+            Read(catalog, advancementId) is not { RetainNativeProgression: true } rule ||
+            progressionLevel < 1 || progressionLevel > rule.Progression[^1].Milestone ||
+            rule.Progression.Last(r => r.Milestone <= progressionLevel).Foundation is not { HitDice: { } dice } row ||
+            ProjectFoundationPools(advancementId, dice) is not { } pools)
+            return Fail("An authored native level-1 creature and matching governed advancement row are required.");
+
+        var request = new NativeEffectiveCreatureRequest(catalog.RulesetId, catalog.Fingerprint,
+            entityId, entityId, [], CreatureLevel: Math.Min(progressionLevel, range.Maximum));
+        var scope = new NativeCreatureFoundationScope(Guid.Empty, catalog.RulesetId, catalog.Fingerprint,
+            entityId, entityId, 0);
+        // Reference projection only. The placeholder owner can never
+        // authorize creating or advancing a persisted creature.
+        var foundation = new NativeCreatureFoundationEvidence(scope,
+            NativeCreatureFoundationEstablishment.ProgressionGovernedCreation, request,
+            [new(advancementId, pools, row.AbilityScores, row.BaseAttackBonus,
+                row.ProficiencyBonus, row.DefenseContributions, row.BaseSaves, row.ProficientSaves)]);
+        var projected = NativeEffectiveCreature.Resolve(catalog, request, foundation: foundation,
+            definitionPreview: true);
+        return projected.Status == "partial"
+            ? new("partial", projected)
+            : Fail("Governed native reference projection unresolved.");
+    }
 
     internal static IReadOnlyList<NativeHitDieEntitlement>? ElectiveDice(NativeCreatureFoundationScope scope,
         string definitionId, NativeCreatureElectiveReceipt receipt, NativeCreatureAdvancementRow row, int? inheritedFaces)
@@ -390,6 +426,7 @@ internal static class NativeCreatureAdvancement
 
         var selected = new List<(NativeCreatureResolvedAdvancement Source, NativeCreatureAdvancementRow Row)>();
         var eligibility = new List<NativeCreatureAdvancementEligibility>();
+        int? retainedNativeLevel = null;
         foreach (var s in sources)
         {
             if (Read(catalog, s.DefinitionId) is not { } definition || !ValidSuspension(s, definition))
@@ -460,6 +497,14 @@ internal static class NativeCreatureAdvancement
                 revision = milestone.Revision;
             }
             bool suspended = s.Suspension is not null;
+            if (!suspended && definition.RetainNativeProgression)
+            {
+                if (evidence.Establishment == NativeCreatureFoundationEstablishment.Ordinary ||
+                    new NativeCreatureProjector(catalog).AuthoredLevelRange(scope.DefinitionId) is not { Minimum: 1 } range ||
+                    retainedNativeLevel is not null)
+                    return Fail("An unambiguous governed familiar and native level-1 progression are required.");
+                retainedNativeLevel = Math.Min(value, range.Maximum);
+            }
             if (!suspended) eligibility.AddRange(definition.Eligibility ?? []);
             var row = definition.Progression.Last(r => r.Milestone <= value);
             selected.Add((new(s.DefinitionId, s.OccurrenceId, definition.Authority, subject,
@@ -550,6 +595,8 @@ internal static class NativeCreatureAdvancement
 
         var foundation = new NativeCreatureFoundationEvidence(scope, evidence.Establishment, request, foundations);
         var effectiveRequest = composedRequest ?? request;
+        if (retainedNativeLevel is int nativeLevel)
+            effectiveRequest = effectiveRequest with { CreatureLevel = nativeLevel };
         if (proficiencies.Count + modifiers.Count + competencies.Count > 0)
         {
             if (effectiveRequest.ApplicableRecipientOccurrenceId is { } recipient && recipient != scope.OccurrenceId)
@@ -563,7 +610,8 @@ internal static class NativeCreatureAdvancement
             };
         }
         var effective = NativeEffectiveCreature.Resolve(catalog, effectiveRequest,
-            layers.Concat(recipientLayers ?? []).ToArray(), foundation, capabilityRules);
+            layers.Concat(recipientLayers ?? []).ToArray(), foundation, capabilityRules,
+            governedNativeProgression: retainedNativeLevel is not null);
         if (effective.Status != "partial")
             return Fail("Effective advancement or foundation composition unresolved.");
         if (NativeCombatActivityResolution.ResolveAttackCapacity(attackCapacity).Status != "resolved")
@@ -593,8 +641,12 @@ internal static class NativeCreatureAdvancement
             // individual foundation before authorizing a proposed change.
             var clean = new NativeEffectiveCreatureRequest(scope.RulesetId, scope.Fingerprint,
                 scope.DefinitionId, scope.OccurrenceId, []);
-            var definitionBasis = NativeEffectiveCreature.Resolve(catalog, clean);
-            var foundationBasis = NativeEffectiveCreature.Resolve(catalog, clean, foundation: foundation);
+            var definitionBasis = NativeEffectiveCreature.Resolve(catalog,
+                clean with { CreatureLevel = retainedNativeLevel is null ? null : 1 },
+                definitionPreview: retainedNativeLevel is not null);
+            var foundationBasis = NativeEffectiveCreature.Resolve(catalog,
+                clean with { CreatureLevel = retainedNativeLevel }, foundation: foundation,
+                governedNativeProgression: retainedNativeLevel is not null);
             foreach (var rule in eligibility)
             {
                 var point = rule.ReferencePoint switch

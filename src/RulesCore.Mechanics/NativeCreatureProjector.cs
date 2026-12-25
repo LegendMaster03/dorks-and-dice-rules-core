@@ -35,6 +35,12 @@ public sealed class NativeCreatureProjector(NativeCatalogSnapshot catalog)
             entityId, entityId, [], CreatureLevel: level), definitionPreview: true, includeAdvanced: includeAdvanced,
             previewImpairedComponent: impairedComponent, previewSizeOverride: sizeOverride);
 
+    /// <summary>Read-only projection of an explicitly authored governed
+    /// foundation. No acquisition, relationship, cost or owner state is created.</summary>
+    public NativeCreatureAdvancementReadResult ProjectGovernedNativeReference(
+        string entityId, string advancementId, int progressionLevel) =>
+        NativeCreatureAdvancement.ProjectGovernedNativeReference(catalog, entityId, advancementId, progressionLevel);
+
     /// <summary>Alternative encounter procedure, never combined with the
     /// Advanced definition preview. One native member profile supplies the
     /// anatomy and attack inputs; the DM supplies the formation.</summary>
