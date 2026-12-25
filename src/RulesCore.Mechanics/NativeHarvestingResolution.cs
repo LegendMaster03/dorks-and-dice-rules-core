@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using RulesCore.Content;
 
 namespace RulesCore.Mechanics;
@@ -33,14 +34,19 @@ public sealed record NativeHarvestingEdits(
     IReadOnlyList<NativeHarvestingComponentEdit>? UpsertComponents = null);
 public sealed record NativeHarvestingTableRequest(
     string RulesetId, string Fingerprint, string? CreatureConceptKey = null,
-    string? CreatureType = null, NativeHarvestingEdits? ManualEdits = null);
+    string? CreatureType = null, NativeHarvestingEdits? ManualEdits = null,
+    int? CreatureLevel = null, string? CreaturePresetId = null);
+public sealed record NativeHarvestingCreatureProgression(int MinimumLevel, int MaximumLevel,
+    int SelectedLevel, string? SelectedPresetId, IReadOnlyList<NativeCreatureLevelPreset> Presets);
 public sealed record NativeHarvestingTable(
     NativeHarvestingSource Source, string CreatureType, string CreatureTypeDisplayName,
     string SkillKey, string SkillDisplayName,
     IReadOnlyList<NativeHarvestingComponent> Components,
     string? CreatureConceptKey = null, string? CreatureDisplayName = null,
     string? CreatureSize = null, bool CreatureOverridesApplied = false,
-    bool ManualEditsApplied = false);
+    bool ManualEditsApplied = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    NativeHarvestingCreatureProgression? CreatureProgression = null);
 public sealed record NativeHarvestingHelper(
     int ProficiencyBonus, bool IsProficient,
     bool ParticipatedForEntireDuration = true,
@@ -107,9 +113,13 @@ public sealed class NativeHarvestingResolver(NativeCatalogSnapshot catalog)
         if (string.IsNullOrWhiteSpace(request.CreatureConceptKey) ==
             string.IsNullOrWhiteSpace(request.CreatureType))
             throw new ArgumentException("Choose exactly one native monster or creature type.");
+        if ((request.CreatureLevel is not null || request.CreaturePresetId is not null) &&
+            string.IsNullOrWhiteSpace(request.CreatureConceptKey))
+            throw new ArgumentException("Choose a native monster before selecting its level or preset.");
         var rules = GetCatalog(request.Fingerprint);
         string? monsterId = null, monsterName = null, size = null;
         NativeHarvestingEdits? creatureEdits = null;
+        NativeHarvestingCreatureProgression? creatureProgression = null;
         var typeKey = request.CreatureType;
         if (!string.IsNullOrWhiteSpace(request.CreatureConceptKey))
         {
@@ -119,8 +129,17 @@ public sealed class NativeHarvestingResolver(NativeCatalogSnapshot catalog)
                 !TryObject(monster.Definition, "definition", out var definition))
                 throw new KeyNotFoundException("Selected monster has no native bestiary record.");
             monsterName = monster.Name;
-            typeKey = CreatureType(definition);
-            size = Size(definition);
+            if (NativeCreatureLevelProgression.HasProgression(definition))
+            {
+                (typeKey, size, creatureProgression) = ProgressionFacts(monsterId, definition, request);
+            }
+            else
+            {
+                if (request.CreatureLevel is not null || request.CreaturePresetId is not null)
+                    throw new ArgumentException("This creature has no authored level or preset.");
+                typeKey = CreatureType(definition);
+                size = Size(definition);
+            }
             // Preserve authored per-monster overrides; an absence of overrides
             // does not require an artificial empty placeholder.
             if (TryObject(definition, "_rulesCore", out var extra) &&
@@ -139,7 +158,7 @@ public sealed class NativeHarvestingResolver(NativeCatalogSnapshot catalog)
         ApplyEdits(components, request.ManualEdits, "manual");
         return new(rules.Source, type.Key, type.DisplayName, type.SkillKey,
             type.SkillDisplayName, components, monsterId, monsterName, size,
-            HasEdits(creatureEdits), HasEdits(request.ManualEdits));
+            HasEdits(creatureEdits), HasEdits(request.ManualEdits), creatureProgression);
     }
 
     public NativeHarvestingOutcome Evaluate(NativeHarvestingOutcomeRequest request)
@@ -250,6 +269,40 @@ public sealed class NativeHarvestingResolver(NativeCatalogSnapshot catalog)
     private static bool HasEdits(NativeHarvestingEdits? edits) =>
         (edits?.RemoveComponentKeys?.Count ?? 0) > 0 ||
         (edits?.UpsertComponents?.Count ?? 0) > 0;
+
+    private (string Type, string? Size, NativeHarvestingCreatureProgression Progression) ProgressionFacts(string id, JsonElement definition,
+        NativeHarvestingTableRequest request)
+    {
+        var projector = new NativeCreatureProjector(catalog);
+        if (projector.AuthoredLevelRange(id) is not { } range)
+            throw new InvalidOperationException("The native creature has no valid authored level range.");
+        var presets = projector.ListLevelPresets(id);
+        NativeCreatureLevelPreset? preset = null;
+        if (request.CreaturePresetId is { } requested)
+        {
+            preset = presets.SingleOrDefault(p => p.Id == requested) ??
+                throw new ArgumentException("Unknown authored harvesting creature preset.");
+        }
+        else if (request.CreatureLevel is null && Text(definition, "defaultPresetId") is { } defaultId)
+        {
+            preset = presets.SingleOrDefault(p => p.Id == defaultId) ??
+                throw new InvalidOperationException("The native creature's default preset is unavailable.");
+        }
+
+        int level = request.CreatureLevel ?? preset?.TotalLevel ?? range.Minimum;
+        if (level < range.Minimum || level > range.Maximum)
+            throw new ArgumentException("Harvesting creature level is outside its authored range.");
+        var projection = projector.ProjectAtLevel(id, level, sizeOverride: preset?.SizeId);
+        var typeId = projection.TypeMemberships is { } memberships
+            ? memberships.Count == 1 ? memberships[0].TypeId : null
+            : projection.CreatureTypeId;
+        if (projection.Status != "partial" || typeId is null ||
+            !typeId.StartsWith("creature-type.", StringComparison.Ordinal) || typeId.Length <= 14 ||
+            projection.SizeId is not { } sizeId || !sizeId.StartsWith("size.", StringComparison.Ordinal))
+            throw new InvalidOperationException("Harvesting requires a resolved native creature type and size.");
+        return (typeId["creature-type.".Length..], NormalizeSize(sizeId["size.".Length..]),
+            new(range.Minimum, range.Maximum, level, preset?.Id, presets));
+    }
 
     private static string? CreatureType(JsonElement definition)
     {

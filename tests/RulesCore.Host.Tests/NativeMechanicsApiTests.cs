@@ -4207,6 +4207,33 @@ public sealed class NativeMechanicsApiTests
     }
 
     [Fact]
+    public async Task AuthorizedNativeHarvestingResolvesCanonicalProgressionPreset()
+    {
+        await using var fixture = new Fixture();
+        await fixture.StartAsync("PublicOnly", "character-sheet", ordinary: true, realNativeContent: true);
+        var fingerprint = fixture.App.Services.GetRequiredService<NativeCatalogStore>().Snapshot!.Fingerprint;
+        const string path = "/api/mechanics/v1/harvesting/resolve";
+        using var request = fixture.Authenticated(HttpMethod.Post, path, JsonContent.Create(new
+        {
+            rulesetId = "first-party-001", fingerprint, creatureConceptKey = "monster.dragon-red",
+            creaturePresetId = "adult", creatureLevel = 16
+        }));
+        using var response = await fixture.Client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var data = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("monster.dragon-red", data.GetProperty("creatureConceptKey").GetString());
+        Assert.Equal("dragon", data.GetProperty("creatureType").GetString());
+        Assert.Equal("Huge", data.GetProperty("creatureSize").GetString());
+        var progression = data.GetProperty("creatureProgression");
+        Assert.Equal(1, progression.GetProperty("minimumLevel").GetInt32());
+        Assert.Equal(20, progression.GetProperty("maximumLevel").GetInt32());
+        Assert.Equal(16, progression.GetProperty("selectedLevel").GetInt32());
+        Assert.Equal("adult", progression.GetProperty("selectedPresetId").GetString());
+        Assert.Contains(progression.GetProperty("presets").EnumerateArray(),
+            preset => preset.GetProperty("id").GetString() == "veteran");
+    }
+
+    [Fact]
     public async Task AuthorizedHarvestingUsesNativeSnapshotAndRejectsUnsignedRequests()
     {
         await using var fixture = new Fixture();
